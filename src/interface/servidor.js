@@ -244,7 +244,7 @@ async function tratar(req, res) {
 
   if (req.method === 'GET' && (p === '/' || p === '/index.html')) return enviarFicheiro(res, path.join(PUBLICO, 'index.html'), { cabecalhos: { 'Content-Security-Policy': CSP_APP } });
   if (req.method === 'GET' && p === '/validar.html') return enviarFicheiro(res, path.join(SITE, 'validar.html'), { cabecalhos: { 'Content-Security-Policy': CSP_VALIDAR } });
-  if (req.method === 'GET' && /^\/(validar\.js|validar\.css|validacao-nucleo\.js|testes\.json|vendor\/exceljs\.min\.js)$/.test(p)) return enviarFicheiro(res, path.join(SITE, ...p.slice(1).split('/')));
+  if (req.method === 'GET' && /^\/(validar\.js|validar\.css|validacao-nucleo\.js|testes\.json|criterios\.json|vendor\/exceljs\.min\.js)$/.test(p)) return enviarFicheiro(res, path.join(SITE, ...p.slice(1).split('/')));
   if (req.method === 'GET' && /^\/(app\.js|estilos\.css)$/.test(p)) return enviarFicheiro(res, path.join(PUBLICO, p.slice(1)));
 
   if (p === '/favicon.ico') { res.writeHead(204); return res.end(); }

@@ -51,7 +51,14 @@ A página não pede nem guarda palavras-passe ou tokens: o pedido é criado com 
 
 ## Testes manuais e relatório final
 
-Abra uma auditoria e carregue em **Fazer os testes manuais**. A página tem três partes:
+**[Abrir a checklist dos testes manuais](https://pim-accessibility.github.io/auditoria-wcag/validar.html)**
+
+Há duas formas de a usar:
+
+- **Com uma auditoria:** abra-a na lista e carregue em **Fazer os testes manuais**. O relatório final junta tudo.
+- **Sozinha:** na página inicial, carregue em **Abrir a checklist**. Se depois auditar o mesmo site, pode levar as anotações para lá.
+
+A página tem três partes (sem auditoria, não aparece a segunda):
 
 1. **Testes manuais:** 58 testes que cobrem os 55 critérios. Marque Passa, Falha ou Não se aplica e aponte os erros, com captura se quiser.
 2. **Resultados automáticos:** decida se cada resultado da auditoria é mesmo um erro.

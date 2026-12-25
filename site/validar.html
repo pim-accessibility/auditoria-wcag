@@ -16,9 +16,14 @@
 <main id="principal" class="contentor" tabindex="-1">
   <h1>Testes manuais</h1>
   <p id="projeto">A carregar…</p>
+  <p id="trazer" hidden><button type="button" class="botao secundario" id="trazer-sim">Trazer as anotações da checklist sem auditoria</button></p>
   <div id="conteudo" hidden>
     <p class="aviso">O que escreve fica guardado só neste navegador e não é publicado. Se limpar os dados do navegador, perde-o: guarde uma cópia de segurança.</p>
-    <nav aria-label="Partes da validação"><ol class="partes"><li><a href="#t-testes">Testes manuais</a></li><li><a href="#t-decisoes">Resultados automáticos</a></li><li><a href="#t-final">Relatório final</a></li></ol></nav>
+    <div id="so-manual" hidden>
+      <div class="campo"><label for="nome-projeto">Site ou projeto</label><input type="text" id="nome-projeto" autocomplete="off" maxlength="120"></div>
+      <div class="campo"><label for="lingua">Língua do relatório</label><select id="lingua"><option value="es">Espanhol</option><option value="pt">Português</option></select></div>
+    </div>
+    <nav aria-label="Partes da validação"><ol class="partes"><li><a href="#t-testes">Testes manuais</a></li><li id="parte-decisoes"><a href="#t-decisoes">Resultados automáticos</a></li><li><a href="#t-final">Relatório final</a></li></ol></nav>
     <div class="progresso"><p id="progresso"></p><p id="guardado" class="ajuda"></p></div>
     <p id="alerta" role="alert"></p>
 
@@ -28,7 +33,7 @@
       <div id="testes"></div>
     </section>
 
-    <section aria-labelledby="t-decisoes">
+    <section aria-labelledby="t-decisoes" id="sec-decisoes">
       <h2 id="t-decisoes" tabindex="-1">2. Resultados automáticos</h2>
       <p>Veja cada resultado no relatório e decida se é mesmo um erro. Os erros confirmados contam como erro, a não ser que diga o contrário.</p>
       <div id="decisoes"></div>
@@ -36,7 +41,7 @@
 
     <section aria-labelledby="t-final">
       <h2 id="t-final" tabindex="-1">3. Relatório final</h2>
-      <p>Junta a auditoria automática, as suas decisões, os testes manuais e os erros que apontou.</p>
+      <p id="final-texto">Junta a auditoria automática, as suas decisões, os testes manuais e os erros que apontou.</p>
       <p id="final-estado"></p>
       <div class="campo"><label for="auditor">Nome de quem validou (opcional)</label><input type="text" id="auditor" autocomplete="name" maxlength="120"></div>
       <ul class="acoes">

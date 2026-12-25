@@ -1,0 +1,442 @@
+[
+ {
+  "id": "1.1.1",
+  "nivel": "A",
+  "nombre": {
+   "es": "Contenido no textual",
+   "pt": "Conteúdo não textual"
+  }
+ },
+ {
+  "id": "1.2.1",
+  "nivel": "A",
+  "nombre": {
+   "es": "Solo audio y solo vídeo (grabado)",
+   "pt": "Só áudio e só vídeo (pré-gravado)"
+  }
+ },
+ {
+  "id": "1.2.2",
+  "nivel": "A",
+  "nombre": {
+   "es": "Subtítulos (grabados)",
+   "pt": "Legendas (pré-gravadas)"
+  }
+ },
+ {
+  "id": "1.2.3",
+  "nivel": "A",
+  "nombre": {
+   "es": "Audiodescripción o medio alternativo (grabado)",
+   "pt": "Audiodescrição ou alternativa (pré-gravada)"
+  }
+ },
+ {
+  "id": "1.3.1",
+  "nivel": "A",
+  "nombre": {
+   "es": "Información y relaciones",
+   "pt": "Informação e relações"
+  }
+ },
+ {
+  "id": "1.3.2",
+  "nivel": "A",
+  "nombre": {
+   "es": "Secuencia significativa",
+   "pt": "Sequência com significado"
+  }
+ },
+ {
+  "id": "1.3.3",
+  "nivel": "A",
+  "nombre": {
+   "es": "Características sensoriales",
+   "pt": "Características sensoriais"
+  }
+ },
+ {
+  "id": "1.4.1",
+  "nivel": "A",
+  "nombre": {
+   "es": "Uso del color",
+   "pt": "Utilização da cor"
+  }
+ },
+ {
+  "id": "1.4.2",
+  "nivel": "A",
+  "nombre": {
+   "es": "Control del audio",
+   "pt": "Controlo de áudio"
+  }
+ },
+ {
+  "id": "2.1.1",
+  "nivel": "A",
+  "nombre": {
+   "es": "Teclado",
+   "pt": "Teclado"
+  }
+ },
+ {
+  "id": "2.1.2",
+  "nivel": "A",
+  "nombre": {
+   "es": "Sin trampas para el foco del teclado",
+   "pt": "Sem bloqueio do teclado"
+  }
+ },
+ {
+  "id": "2.1.4",
+  "nivel": "A",
+  "nombre": {
+   "es": "Atajos de teclado de un carácter",
+   "pt": "Atalhos de tecla única"
+  }
+ },
+ {
+  "id": "2.2.1",
+  "nivel": "A",
+  "nombre": {
+   "es": "Tiempo ajustable",
+   "pt": "Tempo ajustável"
+  }
+ },
+ {
+  "id": "2.2.2",
+  "nivel": "A",
+  "nombre": {
+   "es": "Poner en pausa, detener, ocultar",
+   "pt": "Pausar, parar, ocultar"
+  }
+ },
+ {
+  "id": "2.3.1",
+  "nivel": "A",
+  "nombre": {
+   "es": "Umbral de tres destellos o menos",
+   "pt": "Três flashes ou abaixo do limiar"
+  }
+ },
+ {
+  "id": "2.4.1",
+  "nivel": "A",
+  "nombre": {
+   "es": "Evitar bloques",
+   "pt": "Ignorar blocos"
+  }
+ },
+ {
+  "id": "2.4.2",
+  "nivel": "A",
+  "nombre": {
+   "es": "Titulado de páginas",
+   "pt": "Página com título"
+  }
+ },
+ {
+  "id": "2.4.3",
+  "nivel": "A",
+  "nombre": {
+   "es": "Orden del foco",
+   "pt": "Ordem do foco"
+  }
+ },
+ {
+  "id": "2.4.4",
+  "nivel": "A",
+  "nombre": {
+   "es": "Propósito de los enlaces (en contexto)",
+   "pt": "Finalidade da ligação (em contexto)"
+  }
+ },
+ {
+  "id": "2.5.1",
+  "nivel": "A",
+  "nombre": {
+   "es": "Gestos del puntero",
+   "pt": "Gestos de ponteiro"
+  }
+ },
+ {
+  "id": "2.5.2",
+  "nivel": "A",
+  "nombre": {
+   "es": "Cancelación del puntero",
+   "pt": "Cancelamento de ponteiro"
+  }
+ },
+ {
+  "id": "2.5.3",
+  "nivel": "A",
+  "nombre": {
+   "es": "Etiqueta en el nombre",
+   "pt": "Rótulo no nome"
+  }
+ },
+ {
+  "id": "2.5.4",
+  "nivel": "A",
+  "nombre": {
+   "es": "Activación mediante movimiento",
+   "pt": "Ativação por movimento"
+  }
+ },
+ {
+  "id": "3.1.1",
+  "nivel": "A",
+  "nombre": {
+   "es": "Idioma de la página",
+   "pt": "Idioma da página"
+  }
+ },
+ {
+  "id": "3.2.1",
+  "nivel": "A",
+  "nombre": {
+   "es": "Al recibir el foco",
+   "pt": "Em foco"
+  }
+ },
+ {
+  "id": "3.2.2",
+  "nivel": "A",
+  "nombre": {
+   "es": "Al recibir entradas",
+   "pt": "Na entrada"
+  }
+ },
+ {
+  "id": "3.2.6",
+  "nivel": "A",
+  "nombre": {
+   "es": "Ayuda coherente",
+   "pt": "Ajuda consistente"
+  }
+ },
+ {
+  "id": "3.3.1",
+  "nivel": "A",
+  "nombre": {
+   "es": "Identificación de errores",
+   "pt": "Identificação de erros"
+  }
+ },
+ {
+  "id": "3.3.2",
+  "nivel": "A",
+  "nombre": {
+   "es": "Etiquetas o instrucciones",
+   "pt": "Etiquetas ou instruções"
+  }
+ },
+ {
+  "id": "3.3.7",
+  "nivel": "A",
+  "nombre": {
+   "es": "Entrada redundante",
+   "pt": "Entrada redundante"
+  }
+ },
+ {
+  "id": "4.1.2",
+  "nivel": "A",
+  "nombre": {
+   "es": "Nombre, función, valor",
+   "pt": "Nome, função, valor"
+  }
+ },
+ {
+  "id": "1.2.4",
+  "nivel": "AA",
+  "nombre": {
+   "es": "Subtítulos (en directo)",
+   "pt": "Legendas (em direto)"
+  }
+ },
+ {
+  "id": "1.2.5",
+  "nivel": "AA",
+  "nombre": {
+   "es": "Audiodescripción (grabada)",
+   "pt": "Audiodescrição (pré-gravada)"
+  }
+ },
+ {
+  "id": "1.3.4",
+  "nivel": "AA",
+  "nombre": {
+   "es": "Orientación",
+   "pt": "Orientação"
+  }
+ },
+ {
+  "id": "1.3.5",
+  "nivel": "AA",
+  "nombre": {
+   "es": "Identificar el propósito de la entrada",
+   "pt": "Identificar a finalidade da entrada"
+  }
+ },
+ {
+  "id": "1.4.3",
+  "nivel": "AA",
+  "nombre": {
+   "es": "Contraste (mínimo)",
+   "pt": "Contraste (mínimo)"
+  }
+ },
+ {
+  "id": "1.4.4",
+  "nivel": "AA",
+  "nombre": {
+   "es": "Cambio de tamaño del texto",
+   "pt": "Redimensionar texto"
+  }
+ },
+ {
+  "id": "1.4.5",
+  "nivel": "AA",
+  "nombre": {
+   "es": "Imágenes de texto",
+   "pt": "Imagens de texto"
+  }
+ },
+ {
+  "id": "1.4.10",
+  "nivel": "AA",
+  "nombre": {
+   "es": "Reajuste de los elementos (reflow)",
+   "pt": "Reflow"
+  }
+ },
+ {
+  "id": "1.4.11",
+  "nivel": "AA",
+  "nombre": {
+   "es": "Contraste no textual",
+   "pt": "Contraste não textual"
+  }
+ },
+ {
+  "id": "1.4.12",
+  "nivel": "AA",
+  "nombre": {
+   "es": "Espaciado del texto",
+   "pt": "Espaçamento do texto"
+  }
+ },
+ {
+  "id": "1.4.13",
+  "nivel": "AA",
+  "nombre": {
+   "es": "Contenido con hover o foco",
+   "pt": "Conteúdo em hover ou foco"
+  }
+ },
+ {
+  "id": "2.4.5",
+  "nivel": "AA",
+  "nombre": {
+   "es": "Múltiples vías",
+   "pt": "Várias formas"
+  }
+ },
+ {
+  "id": "2.4.6",
+  "nivel": "AA",
+  "nombre": {
+   "es": "Encabezados y etiquetas",
+   "pt": "Cabeçalhos e etiquetas"
+  }
+ },
+ {
+  "id": "2.4.7",
+  "nivel": "AA",
+  "nombre": {
+   "es": "Foco visible",
+   "pt": "Foco visível"
+  }
+ },
+ {
+  "id": "2.4.11",
+  "nivel": "AA",
+  "nombre": {
+   "es": "Foco no oculto (mínimo)",
+   "pt": "Foco não tapado (mínimo)"
+  }
+ },
+ {
+  "id": "2.5.7",
+  "nivel": "AA",
+  "nombre": {
+   "es": "Movimientos de arrastre",
+   "pt": "Movimentos de arrastar"
+  }
+ },
+ {
+  "id": "2.5.8",
+  "nivel": "AA",
+  "nombre": {
+   "es": "Tamaño del objetivo (mínimo)",
+   "pt": "Tamanho do alvo (mínimo)"
+  }
+ },
+ {
+  "id": "3.1.2",
+  "nivel": "AA",
+  "nombre": {
+   "es": "Idioma de las partes",
+   "pt": "Idioma das partes"
+  }
+ },
+ {
+  "id": "3.2.3",
+  "nivel": "AA",
+  "nombre": {
+   "es": "Navegación coherente",
+   "pt": "Navegação consistente"
+  }
+ },
+ {
+  "id": "3.2.4",
+  "nivel": "AA",
+  "nombre": {
+   "es": "Identificación coherente",
+   "pt": "Identificação consistente"
+  }
+ },
+ {
+  "id": "3.3.3",
+  "nivel": "AA",
+  "nombre": {
+   "es": "Sugerencias ante errores",
+   "pt": "Sugestão de erro"
+  }
+ },
+ {
+  "id": "3.3.4",
+  "nivel": "AA",
+  "nombre": {
+   "es": "Prevención de errores (legales, financieros, datos)",
+   "pt": "Prevenção de erros (jurídicos, financeiros, dados)"
+  }
+ },
+ {
+  "id": "3.3.8",
+  "nivel": "AA",
+  "nombre": {
+   "es": "Autenticación accesible (mínima)",
+   "pt": "Autenticação acessível (mínimo)"
+  }
+ },
+ {
+  "id": "4.1.3",
+  "nivel": "AA",
+  "nombre": {
+   "es": "Mensajes de estado",
+   "pt": "Mensagens de estado"
+  }
+ }
+]

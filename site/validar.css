@@ -17,3 +17,4 @@ select { min-height: 2.75rem; padding: .4rem .6rem; border: 1px solid var(--linh
 input[type=file] { max-width: 100%; } .teste, .erro-manual, .erro-manual fieldset { min-width: 0; } .opcao { min-width: 0; } .opcao label { overflow-wrap: anywhere; }
 @media (max-width: 40em) { #conteudo .botao { max-width: 100%; white-space: normal; } #conteudo .acoes li { max-width: 100%; } }
 .teste > .campo { margin: .75rem 0 0; }
+#lingua { max-width: 20rem; }

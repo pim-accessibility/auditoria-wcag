@@ -1,20 +1,27 @@
 'use strict';
 (async () => {
   const V = window.Validacao, { esc } = V, $ = (s, r = document) => r.querySelector(s);
-  const id = new URLSearchParams(location.search).get('auditoria') || '';
+  // Sem auditoria no endereço, a checklist funciona sozinha
+  const manual = !new URLSearchParams(location.search).get('auditoria');
+  const id = manual ? V.SO_MANUAL : new URLSearchParams(location.search).get('auditoria');
   const parar = (m) => { $('#projeto').textContent = m; $('#projeto').className = 'mensagem erro'; };
   if (!/^[\w-]+$/.test(id)) return parar('Escolha primeiro uma auditoria na página inicial.');
-  $('#voltar').href = `./?auditoria=${id}`;
+  $('#voltar').href = manual ? './' : `./?auditoria=${id}`;
 
   // No GitHub os relatórios estão em relatorios/; no computador, em historico/
   let base, dados, testes, e;
-  for (const b of [`relatorios/${id}/`, `historico/${id}/`]) { try { const r = await fetch(`${b}validacao.json`, { cache: 'no-store' }); if (r.ok) { dados = await r.json(); base = b; break; } } catch (x) { /* tenta o outro */ } }
+  if (manual) { try { dados = { manual: true, proyecto: '', idioma: 'es', paginas: [], patrones: [], criterios: await (await fetch('criterios.json')).json() }; } catch (x) { return parar('Não foi possível ler os critérios. Recarregue a página.'); } } else for (const b of [`relatorios/${id}/`, `historico/${id}/`]) { try { const r = await fetch(`${b}validacao.json`, { cache: 'no-store' }); if (r.ok) { dados = await r.json(); base = b; break; } } catch (x) { /* tenta o outro */ } }
   if (!dados) return parar('Esta auditoria não existe ou foi feita com uma versão anterior do kit. Repita a auditoria para fazer os testes manuais.');
-  try { testes = await (await fetch('testes.json')).json(); } catch (x) { return parar('Não foi possível ler a lista de testes. Recarregue a página.'); }
+  try { testes = await (await fetch('testes.json')).json(); if (manual) testes = testes.filter((t) => !['T01', 'T02'].includes(t.id)); /* só confirmam a auditoria automática */ } catch (x) { return parar('Não foi possível ler a lista de testes. Recarregue a página.'); }
   try { const g = await V.armazem.ler(id); e = g ? V.limpar(g, id) : V.vazio(id); } catch (x) { e = V.vazio(id); $('#alerta').textContent = 'Este navegador não deixa guardar as anotações. Guarde uma cópia de segurança antes de fechar.'; }
-  const idioma = dados.idioma, relatorio = `${base}informe-${idioma}.html`;
-  $('#projeto').innerHTML = `<strong>${esc(dados.proyecto)}</strong> · <a href="${relatorio}">Ver o relatório automático</a>`;
-  document.title = `Testes manuais · ${dados.proyecto}`;
+  let idioma = manual ? e.idioma : dados.idioma; const relatorio = `${base}informe-${idioma}.html`;
+  if (manual) {
+    $('#projeto').textContent = 'Checklist sem auditoria automática. Se depois fizer a auditoria do mesmo site, pode levar estas anotações para lá.';
+    $('#so-manual').hidden = false; $('#sec-decisoes').hidden = true; $('#parte-decisoes').hidden = true; $('#t-final').textContent = '2. Relatório final'; $('#final-texto').textContent = 'Junta os testes manuais e os erros que apontou.';
+  } else {
+    $('#projeto').innerHTML = `<strong>${esc(dados.proyecto)}</strong> · <a href="${relatorio}">Ver o relatório automático</a>`;
+    document.title = `Testes manuais · ${dados.proyecto}`;
+  }
 
   // ---------- guardar
   let relogio = null, sujo = false;
@@ -30,9 +37,9 @@
   const fases = [...new Set(testes.map((t) => t.fase.pt))];
   function contas() {
     const n = V.contar(dados, testes, e);
-    $('#progresso').textContent = `${n.feitos} de ${n.testes} testes feitos · ${n.falhas} com falhas · ${n.erros} ${n.erros === 1 ? 'erro apontado' : 'erros apontados'} · ${n.decididos} de ${n.decisoes} resultados decididos`;
+    $('#progresso').textContent = `${n.feitos} de ${n.testes} testes feitos · ${n.falhas} com falhas · ${n.erros} ${n.erros === 1 ? 'erro apontado' : 'erros apontados'}${manual ? '' : ` · ${n.decididos} de ${n.decisoes} resultados decididos`}`;
     const f = n.testes - n.feitos, d = n.decisoes - n.decididos;
-    $('#final-estado').textContent = f || d ? `Ainda faltam ${f} testes e ${d} decisões. Pode gerar o relatório agora: esses critérios aparecem como pendentes.` : 'Todos os testes e decisões estão feitos.';
+    $('#final-estado').textContent = f || d ? `Ainda faltam ${f} testes${manual ? '' : ` e ${d} decisões`}. Pode gerar o relatório agora: esses critérios aparecem como pendentes.` : manual ? 'Todos os testes estão feitos.' : 'Todos os testes e decisões estão feitos.';
     fases.forEach((x, i) => { const l = testes.filter((t) => t.fase.pt === x); $(`#conta-${i}`).textContent = `(${l.filter((t) => V.teste(e, t.id).r).length} de ${l.length})`; });
   }
 
@@ -56,7 +63,7 @@
   function desenharTestes() {
     $('#testes').innerHTML = fases.map((f, i) => `<div class="grupo" data-fase="${i}"><h3>${esc(f)} <span id="conta-${i}"></span></h3>${testes.filter((t) => t.fase.pt === f).map((t) => { const r = V.teste(e, t.id); return `<fieldset class="teste ${r.r}" data-teste="${t.id}"><legend><h4>${esc(t.nome.pt)}</h4></legend>
       <p><strong>Como testar:</strong> ${esc(t.como)}</p><p><strong>Deve acontecer:</strong> ${esc(t.esperado)}</p>
-      <p class="ajuda">${t.criterios.length ? `Critérios: ${t.criterios.map((c) => esc(nomeCrit(c))).join('; ')}. ` : ''}${t.relatorio === 'Só manual' ? 'Só teste manual.' : `No relatório: secção «${esc(t.relatorio)}».`}</p>
+      <p class="ajuda">${t.criterios.length ? `Critérios: ${t.criterios.map((c) => esc(nomeCrit(c))).join('; ')}. ` : ''}${manual ? '' : t.relatorio === 'Só manual' ? 'Só teste manual.' : `No relatório: secção «${esc(t.relatorio)}».`}</p>
       ${radios(`r-${t.id}`, R, r.r)}
       <div id="erros-${t.id}">${r.erros.map((x, j) => htmlErro(t, x, j)).join('')}</div>
       <button type="button" class="botao secundario pequeno" data-novo-erro>Apontar erro<span class="visualmente-oculto"> em ${esc(t.nome.pt)}</span></button>
@@ -113,10 +120,11 @@
   $('#decisoes').addEventListener('input', (ev) => { const f = ev.target.closest('[data-decisao]'); if (!f) return; const d = (e.decisoes[f.dataset.decisao] = e.decisoes[f.dataset.decisao] || { d: '', nota: '' }); if (ev.target.type === 'radio') d.d = ev.target.value; else d.nota = ev.target.value; mudou(); });
 
   // ---------- relatório final
-  const nome = `auditoria-final-${id}`;
+  const nome = manual ? 'testes-manuais' : `auditoria-final-${id}`;
   function descarregar(blob, n) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = n; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
   const paraDados = (b) => new Promise((ok, no) => { const l = new FileReader(); l.onload = () => ok(l.result); l.onerror = () => no(l.error); l.readAsDataURL(b); });
   async function htmlFinal() {
+    if (manual) { dados.proyecto = e.projeto; return V.paginaManual(dados, testes, e, idioma); }
     const r = await fetch(relatorio); if (!r.ok) throw new Error(`erro ${r.status}`);
     const doc = new DOMParser().parseFromString(await r.text(), 'text/html');
     // Um só ficheiro: as capturas passam para dentro do HTML
@@ -146,16 +154,18 @@
   }));
   $('#final-xlsx').addEventListener('click', (ev) => tarefa(ev.currentTarget, 'Excel transferido.', async () => {
     if (!window.ExcelJS) await carregarScript('vendor/exceljs.min.js');
-    const r = await fetch(`${base}informe-${idioma}.xlsx`); if (!r.ok) throw new Error(`erro ${r.status}`);
-    const l = new window.ExcelJS.Workbook(); await l.xlsx.load(await r.arrayBuffer()); V.preencherExcel(l, dados, testes, e, idioma);
+    const l = new window.ExcelJS.Workbook();
+    if (!manual) { const r = await fetch(`${base}informe-${idioma}.xlsx`); if (!r.ok) throw new Error(`erro ${r.status}`); await l.xlsx.load(await r.arrayBuffer()); } V.preencherExcel(l, dados, testes, e, idioma);
     descarregar(new Blob([await l.xlsx.writeBuffer()], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `${nome}.xlsx`);
   }));
+  $('#nome-projeto').addEventListener('input', (ev) => { e.projeto = ev.target.value; mudou(); });
+  $('#lingua').addEventListener('change', (ev) => { idioma = e.idioma = ev.target.value; mudou(); });
   $('#auditor').addEventListener('input', (ev) => { e.auditor = ev.target.value; mudou(); });
 
   // ---------- cópia de segurança e apagar
   function confirmar(titulo, texto, sim, fn) { $('#t-confirmar').textContent = titulo; $('#d-confirmar').textContent = texto; const b = $('#confirmar-sim'); b.textContent = sim; b.onclick = () => { $('#confirmar').close(); fn(); }; $('#confirmar').showModal(); $('#confirmar-nao').focus(); }
   $('#confirmar-nao').addEventListener('click', () => $('#confirmar').close());
-  const temNotas = () => Object.values(e.testes).some((t) => t.r || t.nota || t.erros.length) || Object.values(e.decisoes).some((d) => d.d || d.nota);
+  const temNotas = () => Object.values(e.testes).some((t) => t.r || t.nota || t.erros.length) || Object.values(e.decisoes).some((d) => d.d || d.nota) || !!e.projeto;
   const trocar = (novo, msg) => { e = novo; tudo(); sujo = true; gravar(); $('#final-aviso').className = ''; $('#final-aviso').textContent = msg; };
   $('#copia-guardar').addEventListener('click', async () => { await gravar(); descarregar(new Blob([JSON.stringify(e)], { type: 'application/json' }), `copia-testes-manuais-${id}.json`); $('#final-aviso').className = ''; $('#final-aviso').textContent = 'Cópia guardada.'; });
   $('#copia-abrir').addEventListener('click', () => $('#copia-ficheiro').click());
@@ -167,9 +177,20 @@
     const msg = outra ? 'Cópia aberta. Vem de outra auditoria, por isso as decisões sobre os resultados automáticos ficaram de fora.' : 'Cópia aberta.';
     if (temNotas()) confirmar('Substituir as anotações atuais?', 'O que está nesta página é trocado pelo conteúdo da cópia.', 'Substituir', () => trocar(n, msg)); else trocar(n, msg);
   });
-  $('#apagar').addEventListener('click', () => confirmar('Apagar as suas anotações?', 'Apaga os resultados, os erros e as capturas desta auditoria neste navegador. Não é possível recuperar.', 'Apagar', () => trocar(V.vazio(id), 'Anotações apagadas.')));
+  $('#apagar').addEventListener('click', () => confirmar('Apagar as suas anotações?', 'Apaga os resultados, os erros e as capturas desta página neste navegador. Não é possível recuperar.', 'Apagar', () => trocar(V.vazio(id), 'Anotações apagadas.')));
 
-  function tudo() { desenharTestes(); desenharDecisoes(); $('#auditor').value = e.auditor; $('#mostrar').value = 'todos'; $('#filtro-estado').textContent = ''; contas(); }
+  // Anotações feitas antes de haver auditoria
+  if (!manual) {
+    try {
+      const g = await V.armazem.ler(V.SO_MANUAL);
+      if (g && Object.values(g.testes).some((t) => t.r || t.erros.length)) {
+        $('#trazer').hidden = false;
+        $('#trazer-sim').addEventListener('click', () => { const n = V.limpar(g, id); n.decisoes = {}; confirmar('Trazer as anotações da checklist?', `São as anotações ${g.projeto ? `de «${g.projeto}»` : 'feitas sem auditoria'}. Substituem o que está nesta página; a checklist original não muda.`, 'Trazer', () => { trocar(n, ''); $('#trazer').hidden = true; $('#t-testes').focus(); }); });
+      }
+    } catch (x) { /* sem armazenamento */ }
+  }
+
+  function tudo() { desenharTestes(); desenharDecisoes(); $('#auditor').value = e.auditor; $('#nome-projeto').value = e.projeto; $('#lingua').value = e.idioma; if (manual) idioma = e.idioma; $('#mostrar').value = 'todos'; $('#filtro-estado').textContent = ''; contas(); }
   tudo(); $('#conteudo').hidden = false;
   if (e.atualizado) $('#guardado').textContent = `Última alteração: ${new Date(e.atualizado).toLocaleString('pt-PT', { dateStyle: 'short', timeStyle: 'short' })}.`;
 })();

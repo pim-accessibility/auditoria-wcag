@@ -134,6 +134,8 @@ test('validação manual: estado final, relatório e cópia de segurança', asyn
   const et = testes.find((t) => t.criterios.length === 3); e.testes[et.id] = { r: 'falha', nota: '', erros: [{ id: 'e1', titulo: '<img src=x onerror=alert(1)>', onde: 'aqui', passos: '', criterios: [et.criterios[0]], gravidade: 'alta', img: null }] };
   assert.strictEqual(est(et.criterios[0]), 'falla'); assert.strictEqual(est(et.criterios[2]), 'sin-errores'); // só falha o critério escolhido
   const h = V.seccaoHtml(dados, testes, e, 'pt'); assert.ok(h.includes('M001') && !h.includes('<img src=x')); assert.doesNotMatch(h, /undefined/);
+  const so = V.paginaManual({ manual: true, proyecto: '<b>x', idioma: 'es', paginas: [], patrones: [], criterios: require('../site/criterios.json') }, testes, e, 'es'); assert.ok(so.includes('M001') && !so.includes('<b>x')); assert.doesNotMatch(so, /undefined/);
+  assert.strictEqual(require('../site/criterios.json').length, 55);
   assert.deepStrictEqual(V.limpar(JSON.parse(JSON.stringify(e)), 'a'), e); assert.throws(() => V.limpar({ x: 1 }, 'a'));
   assert.strictEqual(V.limpar({ v: 1, testes: { T01: { r: 'x"', erros: [{ id: '"><b>', img: 'javascript:1' }] } }, decisoes: {} }, 'a').testes.T01.erros[0].img, null);
 });
