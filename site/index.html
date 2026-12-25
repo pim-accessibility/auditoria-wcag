@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Auditoria WCAG 2.2 A/AA</title>
+<link rel="stylesheet" href="estilos.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+<a class="saltar" href="#principal">Saltar para o conteúdo principal</a>
+<header class="topo">
+  <div class="contentor topo-linha">
+    <p class="marca">Auditoria WCAG 2.2 A/AA</p>
+    <a id="ligacao-repo" href="https://github.com/">Repositório no GitHub</a>
+  </div>
+</header>
+<main id="principal" class="contentor" tabindex="-1">
+  <h1>Auditoria de acessibilidade WCAG 2.2 A/AA</h1>
+
+  <section aria-labelledby="t-nova">
+    <h2 id="t-nova">Nova auditoria</h2>
+    <p class="aviso">Os endereços e os relatórios ficam públicos. Para trabalho confidencial, use a versão instalada no computador.</p>
+    <form id="form" novalidate>
+      <div class="campo">
+        <label for="urls">Endereços a analisar</label>
+        <p class="ajuda" id="ajuda-urls">Um por linha, até 10. Exemplo: https://www.exemplo.pt/</p>
+        <textarea id="urls" rows="3" spellcheck="false" autocapitalize="none" required aria-describedby="ajuda-urls"></textarea>
+      </div>
+      <div class="campo">
+        <label for="projeto">Nome do projeto (opcional)</label>
+        <input type="text" id="projeto" autocomplete="off" maxlength="120">
+      </div>
+      <fieldset>
+        <legend>Língua do relatório</legend>
+        <div class="opcoes">
+          <div class="opcao"><input type="radio" id="idioma-es" name="idioma" value="es" checked><label for="idioma-es">Espanhol</label></div>
+          <div class="opcao"><input type="radio" id="idioma-pt" name="idioma" value="pt"><label for="idioma-pt">Português</label></div>
+        </div>
+      </fieldset>
+      <div class="campo opcao">
+        <input type="checkbox" id="leitor" checked><label for="leitor">Incluir o leitor de ecrã virtual</label>
+      </div>
+      <div class="campo opcao">
+        <input type="checkbox" id="nvda" checked aria-describedby="ajuda-nvda"><label for="nvda">Incluir o NVDA</label>
+      </div>
+      <p class="ajuda" id="ajuda-nvda">Lê as páginas com o NVDA num computador Windows do GitHub. A auditoria demora mais.</p>
+      <p class="ajuda" id="ajuda-iniciar">Abre o GitHub num novo separador, com o pedido preenchido. Carregue lá em «Create» para começar.</p>
+      <button type="submit" class="botao" aria-describedby="ajuda-iniciar">Iniciar auditoria</button>
+    </form>
+  </section>
+
+  <section aria-labelledby="t-espera" id="sec-espera" hidden>
+    <h2 id="t-espera" tabindex="-1">Auditoria pedida</h2>
+    <p id="espera-projeto"></p>
+    <p id="espera-estado" class="fase" role="status"></p>
+    <ul class="acoes">
+      <li><a id="espera-pedido" href="#" target="_blank" rel="noopener">Abrir de novo o pedido no GitHub (novo separador)</a></li>
+      <li><a id="espera-execucoes" href="#" target="_blank" rel="noopener">Ver a execução no GitHub (novo separador)</a></li>
+      <li><button type="button" id="espera-parar" class="botao secundario">Deixar de esperar</button></li>
+    </ul>
+  </section>
+
+  <section aria-labelledby="t-resultado" id="sec-resultado" hidden>
+    <h2 id="t-resultado" tabindex="-1">Resultado</h2>
+    <div id="resultado"></div>
+  </section>
+
+  <section aria-labelledby="t-historico">
+    <h2 id="t-historico">Auditorias anteriores</h2>
+    <div id="historico"><p>A carregar…</p></div>
+  </section>
+</main>
+</body>
+</html>

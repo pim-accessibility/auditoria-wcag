@@ -1,0 +1,45 @@
+name: Publicar a página
+
+on:
+  push:
+    branches: [main]
+    paths: ['site/**', '.github/workflows/pagina.yml']
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pagina
+  cancel-in-progress: false
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.publicacao.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Juntar a página e os relatórios
+        run: |
+          mkdir -p "$RUNNER_TEMP/pagina"
+          cp -R site/. "$RUNNER_TEMP/pagina/"
+          if [ -n "$(git ls-remote "https://github.com/$GITHUB_REPOSITORY.git" refs/heads/relatorios)" ]; then
+            git clone -q --depth 1 -b relatorios "https://github.com/$GITHUB_REPOSITORY.git" "$RUNNER_TEMP/pagina/relatorios"
+            rm -rf "$RUNNER_TEMP/pagina/relatorios/.git"
+          else
+            mkdir -p "$RUNNER_TEMP/pagina/relatorios"; echo '{"auditorias":[]}' > "$RUNNER_TEMP/pagina/relatorios/indice.json"
+          fi
+          node -p 'JSON.stringify({ repositorio: process.env.GITHUB_REPOSITORY })' > "$RUNNER_TEMP/pagina/config.json"
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: ${{ runner.temp }}/pagina
+      - id: publicacao
+        uses: actions/deploy-pages@v5

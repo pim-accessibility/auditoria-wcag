@@ -1,0 +1,41 @@
+{
+  "name": "auditoria-wcag",
+  "version": "0.4.0",
+  "description": "Auditoría WCAG 2.2 A/AA asistida con QualWeb, axe-core y Playwright. La validación final es siempre del auditor.",
+  "bin": {
+    "auditar": "bin/auditar.js",
+    "auditoria-interface": "bin/iniciar.js"
+  },
+  "scripts": {
+    "auditar": "node bin/auditar.js",
+    "iniciar": "node bin/iniciar.js",
+    "parar": "node bin/iniciar.js --parar",
+    "atalho": "node scripts/instalar-atalho.js",
+    "instalar": "npm ci && npx playwright install chromium && node scripts/instalar-atalho.js",
+    "test": "node --test testes/*.test.js"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "license": "UNLICENSED",
+  "dependencies": {
+    "@qualweb/act-rules": "0.8.6",
+    "@qualweb/best-practices": "0.7.14",
+    "@qualweb/core": "0.10.0",
+    "@qualweb/playwright-driver": "1.0.2",
+    "@qualweb/wcag-techniques": "0.4.9",
+    "axe-core": "4.14.1",
+    "exceljs": "4.4.0",
+    "jszip": "3.10.2",
+    "playwright": "1.66.0",
+    "pngjs": "7.0.0",
+    "@guidepup/virtual-screen-reader": "0.33.0"
+  },
+  "overrides": {
+    "unzipper": "0.12.5",
+    "uuid": "11.1.1",
+    "basic-ftp": "6.2.8",
+    "zod": "4.6.7"
+  },
+  "private": true
+}

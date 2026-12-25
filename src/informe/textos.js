@@ -1,0 +1,114 @@
+'use strict';
+// Textos del informe en español (por defecto) y portugués.
+module.exports = {
+  es: {
+    titulo: 'Informe de auditoría de accesibilidad WCAG 2.2 A/AA',
+    aviso: 'Este informe lo genera una herramienta automática. No declara la conformidad de ningún criterio: la validación final es responsabilidad del auditor.',
+    resumen: 'Resumen', paginas: 'Páginas analizadas', fecha: 'Fecha', proyecto: 'Proyecto', idioma: 'es',
+    estadosProblema: { confirmado: 'Error confirmado', validar: 'A validar', descartado: 'Descartado' },
+    estadosCriterio: {
+      'con-errores': 'Con errores confirmados', 'por-validar': 'Por validar', 'revision-pendiente': 'Revisión manual pendiente',
+      'sin-errores-auto': 'Sin errores en las pruebas automáticas', 'sin-contenido': 'Sin contenido aplicable según las reglas (confirmar)', 'no-testado': 'No testado'
+    },
+    explicacionEstados: {
+      'con-errores': 'Hay al menos un error confirmado por una regla automática.',
+      'por-validar': 'Hay resultados que necesitan la decisión del auditor.',
+      'revision-pendiente': 'Las reglas que se ejecutaron no detectaron errores, pero el criterio requiere revisión manual.',
+      'sin-errores-auto': 'Criterio automatizable en el que las reglas se ejecutaron sin errores. No equivale a conformidad.',
+      'sin-contenido': 'Ninguna regla encontró contenido al que aplicarse. Puede haber contenido que las reglas no detectan.',
+      'no-testado': 'Ninguna herramienta evalúa este criterio. Requiere revisión manual.'
+    },
+    cobertura: { A: 'Automática', S: 'Semiautomática', M: 'Manual' },
+    severidad: { alta: 'Alta', media: 'Media', baja: 'Baja' },
+    motivos: {
+      'regla-automatica': 'Detectado por una regla automática.',
+      'regla-sensible': 'Regla configurada como sensible: siempre requiere validación manual.',
+      'herramienta-no-decide': 'La herramienta no puede decidir (aviso o resultado incompleto).',
+      'desacuerdo': 'Las herramientas no coinciden: una lo detecta y la otra da el elemento por correcto.',
+      'medicion-contradice': 'La medición en píxeles contradice el resultado de la regla.',
+      'descarte-configurado': 'Descartado por una regla de descarte configurada.',
+      'sin-criterio': 'La regla no está asociada a ningún criterio WCAG 2.2 A/AA.',
+      'criterio-obsoleto': 'La regla solo está asociada al criterio 4.1.1, obsoleto en WCAG 2.2.',
+      'solo-aaa': 'La regla solo está asociada a criterios AAA, fuera del alcance A/AA.',
+      'tecnica-suficiente': 'Técnica WCAG suficiente no aplicada: no usarla no demuestra un incumplimiento; puede cumplirse de otra forma.',
+      'regla-buena-practica': 'Buena práctica del QualWeb asociada al criterio: es un indicio, no un incumplimiento.'
+    },
+    sugerencias: { 'probable-falso-positivo': 'Probable falso positivo según la medición en píxeles.', 'probable-fallo': 'Probable error según la medición en píxeles.' },
+    estadoTrabajo: 'Estado de trabajo',
+    col: { id: 'ID', criterio: 'Criterio WCAG', nivel: 'Nivel', pagina: 'Página', componente: 'Componente', problema: 'Problema', evidencia: 'Evidencia', impacto: 'Impacto', recomendacion: 'Recomendación', severidad: 'Severidad', estado: 'Estado', herramienta: 'Herramienta', regla: 'Regla', version: 'Versión', decision: 'Decisión', justificacion: 'Justificación', ocurrencias: 'Ocurrencias', cobertura: 'Cobertura', reglas: 'Reglas ejecutadas', confirmados: 'Confirmados', aValidar: 'A validar', descartados: 'Descartados', validacion: 'Validación del auditor', mensaje: 'Mensaje de la herramienta (original)', medida: 'Medición', fuentes: 'Fuentes', resultado: 'Resultado', sugerencia: 'Sugerencia' },
+    secciones: { criterios: 'Estado de los 55 criterios', confirmados: 'Errores confirmados', validar: 'Resultados a validar', descartados: 'Resultados descartados', bp: 'Buenas prácticas y reglas fuera de alcance (sin criterio A/AA)', metodo: 'Herramientas y método', paginasLista: 'Páginas analizadas', indice: 'Contenido' },
+    medidaTexto: (m) => `Contraste medido en píxeles (percentil 90 del fondo): ${String(m.p90).replace('.', ',')}:1; mediana ${String(m.mediana).replace('.', ',')}:1; mínimo ${String(m.minimo).replace('.', ',')}:1${m.sobreImagen ? '; hay imagen o degradado debajo del texto' : ''}.`,
+    sinElementos: 'Resultado de página (sin elemento concreto).',
+    captura: (pag) => `Captura del elemento marcado en «${pag}» (abre la imagen completa)`, colCaptura: 'Captura',
+    apareceEn: (n) => `Aparece en ${n} ${n === 1 ? 'página' : 'páginas'}. La medición corresponde a la primera.`,
+    distintas: 'distintas', explicaPatrones: (g, p) => `${g} problemas distintos, que corresponden a ${p} problemas por página: lo que se repite en varias páginas (cabecera, pie, componentes comunes) se agrupa y se revisa una vez. El detalle por página está en el Excel.`,
+    extra: {"tec": "Teclado", "tecx": "Orden de las paradas al pulsar Tab, desde el principio de la página. Sirve para revisar 2.1.1, 2.4.3 y 2.4.7. No se pulsa Intro ni Espacio, así que diálogos y menús desplegables necesitan prueba manual.", "papel": "Tipo", "nom": "Nombre", "avi": "Aviso", "ordem": "Orden dudoso", "invisivel": "No se ve", "semnome": "Sin nombre", "nada": "Ningún elemento recibió el foco.", "cambio": "El recorrido se detuvo: la página cambió o abrió una ventana al recibir el foco.", "esc": "Ampliación del texto (font scaling)", "escx": "La misma página a 1280×800, con zoom al 200 %, ampliando solo el texto al 200 % y con el espaciado de 1.4.12. Los elementos afectados están en «Resultados a validar», en 1.4.4 y 1.4.12. Las capturas muestran solo la parte superior de la página.", "vis": "Vista", "cort": "Textos recortados nuevos", "desb": "Desbordamiento horizontal nuevo", "vistas": {"base": "Referencia (100 %)", "zoom-200": "Zoom del navegador al 200 %", "texto-200": "Solo texto al 200 %", "espaciado": "Espaciado del texto (1.4.12)"}, "alt": "Captura", "nv": "NVDA", "nvx": "Lectura real con NVDA en Windows y Chromium, controlado con Guidepup. Los anuncios aparecen en inglés, el idioma de esta instalación de NVDA. Los indicios no cambian el estado de ningún criterio.", "nvn": "No se ejecutó NVDA en esta auditoría.", "nve": "NVDA no pudo leer", "nvl": "Lectura continua", "nvt": "Recorrido con Tab", "nvh": "Encabezados (tecla H)", "guia": "Guía de validación manual de los 55 criterios", "guiax": "Ninguna herramienta puede validar por sí sola todos los criterios. Esta tabla indica qué comprobar en cada uno; el resultado se anota en la hoja «Criterios» del Excel.", "como": "Cómo comprobarlo"},
+    leitor: {"l": "Lector de pantalla virtual", "np": "Páginas no analizadas", "npx": "Estas páginas no forman parte de los resultados.", "mot": "Motivo", "av": "Aviso", "ex": "Orden de lectura y anuncios obtenidos con un simulador (Guidepup Virtual Screen Reader). Los indicios no cambian el estado de ningún criterio y no sustituyen la prueba con NVDA o VoiceOver. Los nombres de los roles aparecen en inglés.", "ind": "Indicios a comprobar con un lector real", "sn": "Anuncia el tipo de elemento sin nombre", "ng": "Texto de enlace genérico", "an": "Anuncio", "tp": "Indicio", "tr": "Transcripción completa", "tit": "Encabezados anunciados", "zo": "Regiones anunciadas", "cor": "La lectura se cortó por el límite de tiempo o de anuncios.", "no": "Sin indicios.", "red": "Redirigida a", "sq": "QualWeb no devolvió resultados en esta página", "met": "Lector de pantalla virtual: recorrido completo de la página con Guidepup Virtual Screen Reader, solo como indicio.", "nl": "No se ejecutó el lector de pantalla virtual."},
+    ninguno: 'Ninguno.', varias: 'Varias páginas', masOcurrencias: (n) => `y ${n} ocurrencias más (ver el Excel)`,
+    metodo: [
+      'Motor principal: QualWeb (reglas ACT, técnicas WCAG y buenas prácticas), con el driver de Playwright.',
+      'Complemento: axe-core, solo con las etiquetas WCAG A y AA.',
+      'Comprobaciones Playwright: reflow a 320 px y espacio libre a 320×256, trampa de teclado, indicador de foco, foco tapado a 390×844, autenticación (pegar, autocomplete, CAPTCHA), candidatos de arrastre, orden de la ayuda entre páginas y contraste medido en píxeles cuando hay imagen o degradado.',
+      'Cada resultado conserva la herramienta, la versión, la regla y el mensaje original. Los resultados iguales de varias herramientas (misma página, mismo elemento, mismo criterio y misma regla ACT) se fusionan en un problema con varias fuentes.',
+      "Lector de pantalla virtual: recorrido completo de la página con Guidepup Virtual Screen Reader, solo como indicio.",
+      "Comprobaciones complementarias: recorrido con Tab, texto al 200 %, espaciado de 1.4.12, contenido en hover, multimedia, animaciones, gestos y coherencia entre páginas. Solo señalan casos a validar.",
+      'Las reglas sensibles y las reglas de descarte se configuran en config/reglas-sensibles.json y config/descartes.json.'
+    ],
+    excel: { resumen: 'Resumen', criterios: 'Criterios', problemas: 'Problemas', ocurrencias: 'Ocurrencias', descartados: 'Descartados', bp: 'Buenas prácticas', registro: 'Registro completo', ejecucion: 'Reglas ejecutadas', versiones: 'Versiones' }
+  },
+  pt: {
+    titulo: 'Relatório de auditoria de acessibilidade WCAG 2.2 A/AA',
+    aviso: 'Este relatório é gerado por uma ferramenta automática. Não declara a conformidade de nenhum critério: a validação final é da responsabilidade do auditor.',
+    resumen: 'Resumo', paginas: 'Páginas analisadas', fecha: 'Data', proyecto: 'Projeto', idioma: 'pt-PT',
+    estadosProblema: { confirmado: 'Erro confirmado', validar: 'A validar', descartado: 'Descartado' },
+    estadosCriterio: {
+      'con-errores': 'Com erros confirmados', 'por-validar': 'Por validar', 'revision-pendiente': 'Revisão manual pendente',
+      'sin-errores-auto': 'Sem erros nos testes automáticos', 'sin-contenido': 'Sem conteúdo aplicável segundo as regras (confirmar)', 'no-testado': 'Não testado'
+    },
+    explicacionEstados: {
+      'con-errores': 'Há pelo menos um erro confirmado por uma regra automática.',
+      'por-validar': 'Há resultados que precisam da decisão do auditor.',
+      'revision-pendiente': 'As regras executadas não detetaram erros, mas o critério exige revisão manual.',
+      'sin-errores-auto': 'Critério automatizável em que as regras correram sem erros. Não equivale a conformidade.',
+      'sin-contenido': 'Nenhuma regra encontrou conteúdo a que se aplicar. Pode haver conteúdo que as regras não detetam.',
+      'no-testado': 'Nenhuma ferramenta avalia este critério. Exige revisão manual.'
+    },
+    cobertura: { A: 'Automática', S: 'Semiautomática', M: 'Manual' },
+    severidad: { alta: 'Alta', media: 'Média', baja: 'Baixa' },
+    motivos: {
+      'regla-automatica': 'Detetado por uma regra automática.',
+      'regla-sensible': 'Regra configurada como sensível: exige sempre validação manual.',
+      'herramienta-no-decide': 'A ferramenta não consegue decidir (aviso ou resultado incompleto).',
+      'desacuerdo': 'As ferramentas não coincidem: uma deteta e a outra dá o elemento como correto.',
+      'medicion-contradice': 'A medição em píxeis contradiz o resultado da regra.',
+      'descarte-configurado': 'Descartado por uma regra de descarte configurada.',
+      'sin-criterio': 'A regra não está associada a nenhum critério WCAG 2.2 A/AA.',
+      'criterio-obsoleto': 'A regra só está associada ao critério 4.1.1, obsoleto na WCAG 2.2.',
+      'solo-aaa': 'A regra só está associada a critérios AAA, fora do âmbito A/AA.',
+      'tecnica-suficiente': 'Técnica WCAG suficiente não aplicada: não a usar não demonstra um incumprimento; pode cumprir-se de outra forma.',
+      'regla-buena-practica': 'Boa prática do QualWeb associada ao critério: é um indício, não um incumprimento.'
+    },
+    sugerencias: { 'probable-falso-positivo': 'Provável falso positivo segundo a medição em píxeis.', 'probable-fallo': 'Provável erro segundo a medição em píxeis.' },
+    estadoTrabajo: 'Estado de trabalho',
+    col: { id: 'ID', criterio: 'Critério WCAG', nivel: 'Nível', pagina: 'Página', componente: 'Componente', problema: 'Problema', evidencia: 'Evidência', impacto: 'Impacto', recomendacion: 'Recomendação', severidad: 'Severidade', estado: 'Estado', herramienta: 'Ferramenta', regla: 'Regra', version: 'Versão', decision: 'Decisão', justificacion: 'Justificação', ocurrencias: 'Ocorrências', cobertura: 'Cobertura', reglas: 'Regras executadas', confirmados: 'Confirmados', aValidar: 'A validar', descartados: 'Descartados', validacion: 'Validação do auditor', mensaje: 'Mensagem da ferramenta (original)', medida: 'Medição', fuentes: 'Fontes', resultado: 'Resultado', sugerencia: 'Sugestão' },
+    secciones: { criterios: 'Estado dos 55 critérios', confirmados: 'Erros confirmados', validar: 'Resultados a validar', descartados: 'Resultados descartados', bp: 'Boas práticas e regras fora do âmbito (sem critério A/AA)', metodo: 'Ferramentas e método', paginasLista: 'Páginas analisadas', indice: 'Conteúdo' },
+    medidaTexto: (m) => `Contraste medido em píxeis (percentil 90 do fundo): ${String(m.p90).replace('.', ',')}:1; mediana ${String(m.mediana).replace('.', ',')}:1; mínimo ${String(m.minimo).replace('.', ',')}:1${m.sobreImagen ? '; há imagem ou gradiente por baixo do texto' : ''}.`,
+    sinElementos: 'Resultado de página (sem elemento concreto).',
+    captura: (pag) => `Captura do elemento marcado em «${pag}» (abre a imagem completa)`, colCaptura: 'Captura',
+    apareceEn: (n) => `Aparece em ${n} ${n === 1 ? 'página' : 'páginas'}. A medição corresponde à primeira.`,
+    distintas: 'distintas', explicaPatrones: (g, p) => `${g} problemas distintos, que correspondem a ${p} problemas por página: o que se repete em várias páginas (cabeçalho, rodapé, componentes comuns) agrupa-se e revê-se uma vez. O detalhe por página está no Excel.`,
+    extra: {"tec": "Teclado", "tecx": "Ordem das paragens ao premir Tab, desde o início da página. Serve para rever 2.1.1, 2.4.3 e 2.4.7. Não se prime Enter nem Espaço, por isso diálogos e menus pendentes precisam de teste manual.", "papel": "Tipo", "nom": "Nome", "avi": "Aviso", "ordem": "Ordem duvidosa", "invisivel": "Não se vê", "semnome": "Sem nome", "nada": "Nenhum elemento recebeu o foco.", "cambio": "O percurso parou: a página mudou ou abriu uma janela ao receber o foco.", "esc": "Ampliação do texto (font scaling)", "escx": "A mesma página a 1280×800, com zoom a 200 %, ampliando só o texto a 200 % e com o espaçamento de 1.4.12. Os elementos afetados estão em «Resultados a validar», em 1.4.4 e 1.4.12. As capturas mostram só a parte superior da página.", "vis": "Vista", "cort": "Textos cortados novos", "desb": "Transbordo horizontal novo", "vistas": {"base": "Referência (100 %)", "zoom-200": "Zoom do navegador a 200 %", "texto-200": "Só texto a 200 %", "espaciado": "Espaçamento do texto (1.4.12)"}, "alt": "Captura", "nv": "NVDA", "nvx": "Leitura real com o NVDA em Windows e Chromium, controlado com o Guidepup. Os anúncios aparecem em inglês, a língua desta instalação do NVDA. Os indícios não mudam o estado de nenhum critério.", "nvn": "O NVDA não foi executado nesta auditoria.", "nve": "O NVDA não conseguiu ler", "nvl": "Leitura contínua", "nvt": "Percurso com Tab", "nvh": "Títulos (tecla H)", "guia": "Guia de validação manual dos 55 critérios", "guiax": "Nenhuma ferramenta consegue validar sozinha todos os critérios. Esta tabela indica o que verificar em cada um; o resultado anota-se na folha «Critérios» do Excel.", "como": "Como verificar"},
+    leitor: {"l": "Leitor de ecrã virtual", "np": "Páginas não analisadas", "npx": "Estas páginas não fazem parte dos resultados.", "mot": "Motivo", "av": "Aviso", "ex": "Ordem de leitura e anúncios obtidos com um simulador (Guidepup Virtual Screen Reader). Os indícios não mudam o estado de nenhum critério e não substituem o teste com NVDA ou VoiceOver. Os nomes dos papéis aparecem em inglês.", "ind": "Indícios a confirmar com um leitor real", "sn": "Anuncia o tipo de elemento sem nome", "ng": "Texto de ligação genérico", "an": "Anúncio", "tp": "Indício", "tr": "Transcrição completa", "tit": "Títulos anunciados", "zo": "Regiões anunciadas", "cor": "A leitura foi cortada pelo limite de tempo ou de anúncios.", "no": "Sem indícios.", "red": "Redirecionada para", "sq": "O QualWeb não devolveu resultados nesta página", "met": "Leitor de ecrã virtual: percurso completo da página com o Guidepup Virtual Screen Reader, só como indício.", "nl": "O leitor de ecrã virtual não foi executado."},
+    ninguno: 'Nenhum.', varias: 'Várias páginas', masOcurrencias: (n) => `e mais ${n} ocorrências (ver o Excel)`,
+    metodo: [
+      'Motor principal: QualWeb (regras ACT, técnicas WCAG e boas práticas), com o driver do Playwright.',
+      'Complemento: axe-core, só com as etiquetas WCAG A e AA.',
+      'Verificações Playwright: reflow a 320 px e espaço livre a 320×256, armadilha de teclado, indicador de foco, foco tapado a 390×844, autenticação (colar, autocomplete, CAPTCHA), candidatos de arrastar, ordem da ajuda entre páginas e contraste medido em píxeis quando há imagem ou gradiente.',
+      'Cada resultado guarda a ferramenta, a versão, a regra e a mensagem original. Os resultados iguais de várias ferramentas (mesma página, mesmo elemento, mesmo critério e mesma regra ACT) fundem-se num problema com várias fontes.',
+      "Leitor de ecrã virtual: percurso completo da página com o Guidepup Virtual Screen Reader, só como indício.",
+      "Verificações complementares: percurso com Tab, texto a 200 %, espaçamento de 1.4.12, conteúdo em hover, multimédia, animações, gestos e coerência entre páginas. Só assinalam casos a validar.",
+      'As regras sensíveis e as regras de descarte configuram-se em config/reglas-sensibles.json e config/descartes.json.'
+    ],
+    excel: { resumen: 'Resumo', criterios: 'Critérios', problemas: 'Problemas', ocurrencias: 'Ocorrências', descartados: 'Descartados', bp: 'Boas práticas', registro: 'Registo completo', ejecucion: 'Regras executadas', versiones: 'Versões' }
+  }
+};

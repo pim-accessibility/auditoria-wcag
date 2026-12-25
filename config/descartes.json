@@ -1,0 +1,21 @@
+{
+  "_nota": "Descartes automáticos con justificación. Solo se aplican a reglas que NO están en reglas-sensibles.json. Cada descarte se guarda en el anexo «Resultados descartados» con la regla, el elemento y la justificación, y el auditor puede revertirlo. «condicion» es el nombre de una comprobación implementada en src/consolidar.js.",
+  "descartes": [
+    {
+      "regla": "qualweb:QW-WCAG-T2",
+      "condicion": "tabla-aria-con-nombre",
+      "justificacion": {
+        "es": "La técnica H39 (caption) no es la única forma suficiente de dar nombre a una tabla. El elemento tiene un rol ARIA de cuadrícula o tabla y un nombre accesible por aria-labelledby o aria-label.",
+        "pt": "A técnica H39 (caption) não é a única forma suficiente de dar nome a uma tabela. O elemento tem um papel ARIA de grelha ou tabela e um nome acessível por aria-labelledby ou aria-label."
+      }
+    },
+    {
+      "regla": "qualweb:QW-WCAG-T28",
+      "condicion": "siempre",
+      "justificacion": {
+        "es": "La técnica C12–C14 (unidades relativas) es una técnica suficiente, no un requisito: el uso de px no incumple 1.4.4 si el zoom del navegador funciona. El zoom al 200 % se comprueba aparte.",
+        "pt": "A técnica C12–C14 (unidades relativas) é uma técnica suficiente, não um requisito: usar px não falha 1.4.4 se o zoom do navegador funcionar. O zoom a 200 % é verificado à parte."
+      }
+    }
+  ]
+}

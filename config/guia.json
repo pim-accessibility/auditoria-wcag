@@ -1,0 +1,222 @@
+{
+ "1.1.1": {
+  "es": "Compruebe con el lector que cada imagen informativa tiene una alternativa equivalente y que las decorativas se ignoran.",
+  "pt": "Verifique com o leitor que cada imagem informativa tem uma alternativa equivalente e que as decorativas são ignoradas."
+ },
+ "1.2.1": {
+  "es": "Localice los contenidos de solo audio o solo vídeo y compare la transcripción o alternativa con el original.",
+  "pt": "Localize os conteúdos só de áudio ou só de vídeo e compare a transcrição ou alternativa com o original."
+ },
+ "1.2.2": {
+  "es": "Reproduzca cada vídeo con subtítulos: deben incluir diálogos, hablantes y sonidos relevantes, sincronizados.",
+  "pt": "Reproduza cada vídeo com legendas: devem incluir diálogos, falantes e sons relevantes, sincronizados."
+ },
+ "1.2.3": {
+  "es": "Escuche el vídeo sin imagen: la información visual debe estar en la audiodescripción o en una alternativa textual completa.",
+  "pt": "Ouça o vídeo sem imagem: a informação visual deve estar na audiodescrição ou numa alternativa textual completa."
+ },
+ "1.2.4": {
+  "es": "Si hay emisiones en directo con audio, compruebe durante una emisión que tienen subtítulos.",
+  "pt": "Se houver transmissões em direto com áudio, verifique durante uma transmissão que têm legendas."
+ },
+ "1.2.5": {
+  "es": "Active la audiodescripción de cada vídeo y compruebe que describe lo que solo se ve.",
+  "pt": "Ative a audiodescrição de cada vídeo e verifique que descreve o que só se vê."
+ },
+ "1.3.1": {
+  "es": "Compare la estructura visible (encabezados, listas, tablas, grupos de campos) con lo que anuncia el lector.",
+  "pt": "Compare a estrutura visível (cabeçalhos, listas, tabelas, grupos de campos) com o que o leitor anuncia."
+ },
+ "1.3.2": {
+  "es": "Lea la página de principio a fin con el lector: el orden debe conservar el significado.",
+  "pt": "Leia a página do início ao fim com o leitor: a ordem deve manter o significado."
+ },
+ "1.3.3": {
+  "es": "Lea las instrucciones: ninguna debe depender solo de forma, color, tamaño, posición o sonido.",
+  "pt": "Leia as instruções: nenhuma deve depender só de forma, cor, tamanho, posição ou som."
+ },
+ "1.3.4": {
+  "es": "Gire un móvil: el contenido debe funcionar en vertical y en horizontal.",
+  "pt": "Rode um telemóvel: o conteúdo deve funcionar na vertical e na horizontal."
+ },
+ "1.3.5": {
+  "es": "En los campos con datos de la propia persona, compruebe que autocomplete tiene el valor correcto.",
+  "pt": "Nos campos com dados da própria pessoa, verifique que o autocomplete tem o valor correto."
+ },
+ "1.4.1": {
+  "es": "Vea la página en escala de grises: enlaces, errores, estados y gráficos deben seguir distinguiéndose.",
+  "pt": "Veja a página em escala de cinzentos: ligações, erros, estados e gráficos devem continuar a distinguir-se."
+ },
+ "1.4.2": {
+  "es": "Si algo suena solo más de 3 segundos, compruebe que se puede pausar o bajar el volumen al principio de la página.",
+  "pt": "Se algo tocar sozinho mais de 3 segundos, verifique que se pode pausar ou baixar o volume no início da página."
+ },
+ "1.4.3": {
+  "es": "Mida el contraste del texto en todos los estados, incluido el texto sobre imágenes: 4,5:1 o 3:1 si es grande.",
+  "pt": "Meça o contraste do texto em todos os estados, incluindo o texto sobre imagens: 4,5:1 ou 3:1 se for grande."
+ },
+ "1.4.4": {
+  "es": "Amplíe al 200 % y recorra la página: no debe perderse contenido ni funcionalidad. Revise las capturas de este informe.",
+  "pt": "Amplie a 200 % e percorra a página: não se deve perder conteúdo nem funcionalidade. Reveja as capturas deste relatório."
+ },
+ "1.4.5": {
+  "es": "Busque imágenes con texto. Solo se admiten logotipos o casos en que esa presentación sea esencial.",
+  "pt": "Procure imagens com texto. Só se admitem logótipos ou casos em que essa apresentação seja essencial."
+ },
+ "1.4.10": {
+  "es": "Use 320 px de ancho: no debe haber desplazamiento en dos direcciones, salvo en tablas, mapas y similares.",
+  "pt": "Use 320 px de largura: não deve haver deslocamento em duas direções, salvo em tabelas, mapas e semelhantes."
+ },
+ "1.4.11": {
+  "es": "Mida iconos, bordes de campos, foco, estados y gráficos: 3:1 con los colores adyacentes.",
+  "pt": "Meça ícones, limites de campos, foco, estados e gráficos: 3:1 com as cores adjacentes."
+ },
+ "1.4.12": {
+  "es": "Aplique el espaciado del criterio y recorra la página: no debe haber texto cortado ni superpuesto.",
+  "pt": "Aplique o espaçamento do critério e percorra a página: não deve haver texto cortado nem sobreposto."
+ },
+ "1.4.13": {
+  "es": "En menús y tooltips que aparecen con puntero o foco: se cierran con Esc, admiten el puntero encima y no desaparecen solos.",
+  "pt": "Nos menus e tooltips que aparecem com ponteiro ou foco: fecham com Esc, aceitam o ponteiro por cima e não desaparecem sozinhos."
+ },
+ "2.1.1": {
+  "es": "Sin ratón, complete todas las tareas con Tab, Mayús+Tab, Intro, Espacio, flechas y Esc.",
+  "pt": "Sem rato, conclua todas as tarefas com Tab, Shift+Tab, Enter, Espaço, setas e Esc."
+ },
+ "2.1.2": {
+  "es": "Entre y salga de cada componente (diálogos, reproductores, mapas, editores) solo con teclado, en los dos sentidos.",
+  "pt": "Entre e saia de cada componente (diálogos, leitores multimédia, mapas, editores) só com teclado, nos dois sentidos."
+ },
+ "2.1.4": {
+  "es": "Pulse letras, números y símbolos sueltos. Si activan algo, debe poder desactivarse, cambiarse o limitarse al foco.",
+  "pt": "Prima letras, números e símbolos soltos. Se ativarem algo, deve ser possível desativar, alterar ou limitar ao foco."
+ },
+ "2.2.1": {
+  "es": "Busque sesiones que caducan y cuentas atrás: debe poder ampliarse el tiempo antes de que acabe.",
+  "pt": "Procure sessões que expiram e contagens decrescentes: deve ser possível prolongar o tempo antes de acabar."
+ },
+ "2.2.2": {
+  "es": "Localice carruseles, animaciones y contenido que se actualiza solo: deben poder pausarse, pararse u ocultarse.",
+  "pt": "Localize carrosséis, animações e conteúdo que se atualiza sozinho: devem poder pausar-se, parar-se ou ocultar-se."
+ },
+ "2.3.1": {
+  "es": "Revise vídeos y animaciones: nada debe destellar más de tres veces por segundo. En caso de duda, use una herramienta de análisis.",
+  "pt": "Reveja vídeos e animações: nada deve piscar mais de três vezes por segundo. Em caso de dúvida, use uma ferramenta de análise."
+ },
+ "2.4.1": {
+  "es": "Pulse Tab al cargar: el enlace para saltar debe llevar el foco al contenido principal. Compruebe también las regiones.",
+  "pt": "Prima Tab ao carregar: a ligação para saltar deve levar o foco ao conteúdo principal. Verifique também as regiões."
+ },
+ "2.4.2": {
+  "es": "Compruebe que el título de cada página o vista describe su contenido y la distingue de las demás.",
+  "pt": "Verifique que o título de cada página ou vista descreve o seu conteúdo e a distingue das restantes."
+ },
+ "2.4.3": {
+  "es": "Recorra la página con Tab, abra y cierre diálogos y menús: el orden y el retorno del foco deben ser lógicos.",
+  "pt": "Percorra a página com Tab, abra e feche diálogos e menus: a ordem e o regresso do foco devem ser lógicos."
+ },
+ "2.4.4": {
+  "es": "Lea cada enlace con su contexto: debe entenderse adónde lleva.",
+  "pt": "Leia cada ligação com o seu contexto: deve perceber-se para onde leva."
+ },
+ "2.4.5": {
+  "es": "Compruebe que hay al menos dos formas de encontrar cada página, salvo los pasos de un proceso.",
+  "pt": "Verifique que há pelo menos duas formas de encontrar cada página, exceto os passos de um processo."
+ },
+ "2.4.6": {
+  "es": "Lea solo los encabezados y las etiquetas: deben describir el tema o la finalidad.",
+  "pt": "Leia só os cabeçalhos e as etiquetas: devem descrever o tema ou a finalidade."
+ },
+ "2.4.7": {
+  "es": "Recorra con Tab: el foco debe verse en todos los elementos, también dentro de menús y diálogos.",
+  "pt": "Percorra com Tab: o foco deve ver-se em todos os elementos, também dentro de menus e diálogos."
+ },
+ "2.4.11": {
+  "es": "Recorra con Tab con las barras fijas, avisos y chats abiertos: el elemento con foco no puede quedar totalmente tapado.",
+  "pt": "Percorra com Tab com as barras fixas, avisos e chats abertos: o elemento com foco não pode ficar totalmente tapado."
+ },
+ "2.5.1": {
+  "es": "En mapas, carruseles y galerías, compruebe que los gestos de varios dedos o de trayectoria tienen alternativa simple.",
+  "pt": "Em mapas, carrosséis e galerias, verifique que os gestos de vários dedos ou de trajeto têm alternativa simples."
+ },
+ "2.5.2": {
+  "es": "Pulse un control, arrastre fuera y suelte: la acción no debe ejecutarse, o debe poder deshacerse.",
+  "pt": "Prima um controlo, arraste para fora e largue: a ação não deve executar-se, ou deve poder anular-se."
+ },
+ "2.5.3": {
+  "es": "Compare el texto visible de cada control con el nombre que anuncia el lector: debe contenerlo.",
+  "pt": "Compare o texto visível de cada controlo com o nome que o leitor anuncia: deve contê-lo."
+ },
+ "2.5.4": {
+  "es": "Si agitar o inclinar el dispositivo hace algo, debe haber un control en pantalla y poder desactivarse.",
+  "pt": "Se agitar ou inclinar o dispositivo fizer algo, deve haver um controlo no ecrã e ser possível desativar."
+ },
+ "2.5.7": {
+  "es": "En todo lo que se arrastra (deslizadores, listas, mapas), haga lo mismo con toques o clics simples.",
+  "pt": "Em tudo o que se arrasta (cursores, listas, mapas), faça o mesmo com toques ou cliques simples."
+ },
+ "2.5.8": {
+  "es": "Revise los controles menores de 24×24 px: deben tener espacio suficiente o una excepción aplicable.",
+  "pt": "Reveja os controlos com menos de 24×24 px: devem ter espaço suficiente ou uma exceção aplicável."
+ },
+ "3.1.1": {
+  "es": "Compruebe que el idioma declarado coincide con el idioma principal de la página.",
+  "pt": "Verifique que a língua declarada coincide com a língua principal da página."
+ },
+ "3.1.2": {
+  "es": "Localice textos en otro idioma y compruebe que el lector cambia de pronunciación.",
+  "pt": "Localize textos noutra língua e verifique que o leitor muda de pronúncia."
+ },
+ "3.2.1": {
+  "es": "Recorra con Tab todos los controles: recibir el foco no debe cambiar de contexto.",
+  "pt": "Percorra com Tab todos os controlos: receber o foco não deve mudar o contexto."
+ },
+ "3.2.2": {
+  "es": "Cambie valores en listas, casillas y campos: no debe haber cambios de contexto sin aviso previo.",
+  "pt": "Altere valores em listas, caixas e campos: não deve haver mudanças de contexto sem aviso prévio."
+ },
+ "3.2.3": {
+  "es": "Compare menús, cabecera y pie en varias páginas: el orden relativo debe ser el mismo.",
+  "pt": "Compare menus, cabeçalho e rodapé em várias páginas: a ordem relativa deve ser a mesma."
+ },
+ "3.2.4": {
+  "es": "Compare iconos y controles con la misma función en varias páginas: deben llamarse igual.",
+  "pt": "Compare ícones e controlos com a mesma função em várias páginas: devem ter o mesmo nome."
+ },
+ "3.2.6": {
+  "es": "Compare la posición de contacto, ayuda o chat en varias páginas: debe seguir el mismo orden relativo.",
+  "pt": "Compare a posição do contacto, ajuda ou chat em várias páginas: deve seguir a mesma ordem relativa."
+ },
+ "3.3.1": {
+  "es": "Envíe el formulario vacío y con datos erróneos: el campo y el error deben identificarse en texto y anunciarse.",
+  "pt": "Envie o formulário vazio e com dados errados: o campo e o erro devem ser identificados em texto e anunciados."
+ },
+ "3.3.2": {
+  "es": "Compruebe que cada campo tiene etiqueta visible, formato esperado e indicación de obligatorio.",
+  "pt": "Verifique que cada campo tem etiqueta visível, formato esperado e indicação de obrigatório."
+ },
+ "3.3.3": {
+  "es": "Provoque errores de formato: el mensaje debe explicar cómo corregirlos.",
+  "pt": "Provoque erros de formato: a mensagem deve explicar como os corrigir."
+ },
+ "3.3.4": {
+  "es": "En trámites legales, económicos o de datos, compruebe que se puede revisar, corregir o anular antes de terminar.",
+  "pt": "Em processos legais, financeiros ou de dados, verifique que se pode rever, corrigir ou anular antes de terminar."
+ },
+ "3.3.7": {
+  "es": "En procesos de varios pasos, compruebe que no se pide dos veces el mismo dato, o que se puede reutilizar.",
+  "pt": "Em processos com vários passos, verifique que não se pede duas vezes o mesmo dado, ou que se pode reutilizar."
+ },
+ "3.3.8": {
+  "es": "Inicie sesión con un gestor de contraseñas y pegando el código: no debe exigirse memorizar, transcribir ni resolver pruebas.",
+  "pt": "Inicie sessão com um gestor de palavras-passe e colando o código: não se deve exigir memorizar, transcrever nem resolver testes."
+ },
+ "4.1.2": {
+  "es": "Use cada componente con el lector: debe anunciar nombre, función, estado y los cambios de estado.",
+  "pt": "Use cada componente com o leitor: deve anunciar nome, função, estado e as mudanças de estado."
+ },
+ "4.1.3": {
+  "es": "Provoque avisos (resultados, carrito, envío, carga): el lector debe anunciarlos sin mover el foco.",
+  "pt": "Provoque avisos (resultados, carrinho, envio, carregamento): o leitor deve anunciá-los sem mover o foco."
+ }
+}

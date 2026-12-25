@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Auditoria WCAG 2.2 A/AA</title>
+<link rel="stylesheet" href="estilos.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+<a class="saltar" href="#principal">Saltar para o conteúdo principal</a>
+<header class="topo">
+  <div class="contentor topo-linha">
+    <p class="marca">Auditoria WCAG 2.2 A/AA <span class="sec" id="versao"></span></p>
+    <button type="button" id="fechar" class="botao secundario">Fechar a ferramenta</button>
+  </div>
+</header>
+<main id="principal" class="contentor" tabindex="-1">
+  <h1>Auditoria de acessibilidade WCAG 2.2 A/AA</h1>
+  <p class="aviso">A ferramenta nunca declara um critério como conforme. Os resultados são para validar pelo auditor.</p>
+  <div id="mensagem-fecho" role="alert" class="mensagem" hidden></div>
+
+  <section aria-labelledby="t-nova" id="sec-nova">
+    <h2 id="t-nova">Nova auditoria</h2>
+    <form id="form" novalidate>
+      <div id="erros" class="caixa-erros" tabindex="-1" hidden>
+        <h3 id="t-erros">Corrija o seguinte antes de iniciar</h3>
+        <ul id="lista-erros"></ul>
+      </div>
+
+      <fieldset>
+        <legend>O que analisar</legend>
+        <p class="ajuda" id="ajuda-entrada">Indique URLs, carregue ficheiros, ou ambos.</p>
+        <div class="campo">
+          <label for="urls">URLs a analisar</label>
+          <p class="ajuda" id="ajuda-urls">Um por linha, a começar por https:// ou http://.</p>
+          <textarea id="urls" name="urls" rows="3" spellcheck="false" autocomplete="url" aria-describedby="ajuda-entrada ajuda-urls"></textarea>
+        </div>
+        <div class="campo">
+          <label for="ficheiro">Ficheiro ZIP ou HTML</label>
+          <p class="ajuda" id="ajuda-ficheiro">Um ZIP com o HTML e os recursos (CSS, JS, imagens), ou um único ficheiro HTML.</p>
+          <input type="file" id="ficheiro" name="ficheiro" accept=".zip,.html,.htm" aria-describedby="ajuda-ficheiro">
+        </div>
+        <div class="campo">
+          <label for="pasta">Ou uma pasta</label>
+          <p class="ajuda" id="ajuda-pasta">Escolha a pasta do site ou do protótipo. São enviadas todas as subpastas.</p>
+          <input type="file" id="pasta" name="pasta" webkitdirectory multiple aria-describedby="ajuda-pasta">
+        </div>
+        <div class="campo">
+          <label for="paginas">Lista de vistas (opcional)</label>
+          <p class="ajuda" id="ajuda-paginas">Ficheiro JSON com as páginas, âncoras e a sessão de teste, como exemplos/vistas.json. Sem ele são analisados todos os ficheiros HTML.</p>
+          <input type="file" id="paginas" name="paginas" accept=".json,application/json" aria-describedby="ajuda-paginas">
+        </div>
+      </fieldset>
+
+      <div class="campo">
+        <label for="projeto">Nome do projeto (opcional)</label>
+        <input type="text" id="projeto" name="projeto" autocomplete="off" maxlength="120">
+      </div>
+
+      <fieldset>
+        <legend>Língua do relatório</legend>
+        <div class="opcoes">
+          <div class="opcao"><input type="radio" id="idioma-es" name="idioma" value="es" checked><label for="idioma-es">Espanhol</label></div>
+          <div class="opcao"><input type="radio" id="idioma-pt" name="idioma" value="pt"><label for="idioma-pt">Português</label></div>
+        </div>
+      </fieldset>
+
+      <div class="campo opcao">
+        <input type="checkbox" id="evidencias" name="evidencias" checked aria-describedby="ajuda-evidencias">
+        <label for="evidencias">Guardar capturas de ecrã como evidência</label>
+      </div>
+      <p class="ajuda" id="ajuda-evidencias">Acrescenta alguns minutos à auditoria. As capturas ficam na pasta da auditoria e aparecem nos relatórios.</p>
+
+      <div class="campo opcao">
+        <input type="checkbox" id="leitor" name="leitor" checked>
+        <label for="leitor">Incluir o leitor de ecrã virtual</label>
+      </div>
+
+      <button type="submit" id="iniciar" class="botao">Iniciar auditoria</button>
+    </form>
+  </section>
+
+  <section aria-labelledby="t-progresso" id="sec-progresso" hidden>
+    <h2 id="t-progresso" tabindex="-1">Auditoria em curso</h2>
+    <p id="fase" class="fase">A preparar…</p>
+    <progress id="barra" aria-labelledby="t-progresso" aria-describedby="fase"></progress>
+    <p id="anuncio" class="visualmente-oculto" aria-live="polite"></p>
+    <details>
+      <summary>Registo da execução</summary>
+      <pre id="registo" role="region" tabindex="0" aria-label="Registo da execução"></pre>
+    </details>
+    <button type="button" id="cancelar" class="botao secundario">Cancelar</button>
+  </section>
+
+  <section aria-labelledby="t-resultado" id="sec-resultado" hidden>
+    <h2 id="t-resultado" tabindex="-1">Resultado</h2>
+    <div id="resultado"></div>
+  </section>
+
+  <section aria-labelledby="t-historico" id="sec-historico">
+    <h2 id="t-historico">Auditorias anteriores</h2>
+    <p class="ajuda" id="pasta-dados"></p>
+    <div id="historico"><p>A carregar…</p></div>
+  </section>
+</main>
+</body>
+</html>

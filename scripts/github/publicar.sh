@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Atualiza o ramo «relatorios», que tem sempre um único commit: apagar uma auditoria retira-a também do histórico do ramo.
+# Uso: publicar.sh guardar <pasta> | publicar.sh apagar <id>
+set -euo pipefail
+acao="$1"; alvo="$2"; aqui="$(cd "$(dirname "$0")" && pwd)"
+[ "$acao" = guardar ] && alvo="$(cd "$alvo" && pwd)"
+if [ "$acao" = guardar ]; then id="$(node -p 'require(process.argv[1]).id' "$alvo/ficha.json")"; else id="$alvo"; fi
+[[ "$id" =~ ^[0-9]{8}-[0-9]{4}-[0-9a-f]{6}$ ]] || { echo "Identificador inválido"; exit 1; }
+remoto="${REMOTO:-https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git}"
+
+for tentativa in 1 2 3 4 5 6; do
+  dir="$(mktemp -d)"
+  git -C "$dir" init -q -b relatorios
+  git -C "$dir" config user.name "github-actions[bot]"
+  git -C "$dir" config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+  anterior=""
+  if git -C "$dir" fetch -q --depth 1 "$remoto" refs/heads/relatorios 2>/dev/null; then
+    anterior="$(git -C "$dir" rev-parse FETCH_HEAD)"
+    git -C "$dir" checkout -q FETCH_HEAD -- . 2>/dev/null || true
+  elif [ -n "$(git ls-remote "$remoto" refs/heads/relatorios)" ]; then
+    sleep $((tentativa * 2)); continue   # o ramo existe mas não foi lido: nunca o substituir por um vazio
+  fi
+  if [ "$acao" = guardar ]; then rm -rf "${dir:?}/$id"; cp -R "$alvo" "$dir/$id"
+  else [ -d "$dir/$id" ] || { echo "Não existe a auditoria $id"; exit 1; }; rm -rf "${dir:?}/$id"; fi
+  node "$aqui/indice.js" "$dir"
+  git -C "$dir" add -A
+  git -C "$dir" commit -q --allow-empty -m "Relatórios de auditoria"
+  if git -C "$dir" push -q --force-with-lease="refs/heads/relatorios:$anterior" "$remoto" HEAD:refs/heads/relatorios; then echo "Ramo relatorios atualizado ($acao $id)"; exit 0; fi
+  echo "Outra auditoria publicou ao mesmo tempo; nova tentativa ($tentativa)"; sleep $((tentativa * 2))
+done
+echo "Não foi possível atualizar o ramo relatorios"; exit 1

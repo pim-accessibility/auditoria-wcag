@@ -1,0 +1,109 @@
+'use strict';
+const { test, before, after } = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs'); const os = require('os'); const path = require('path'); const http = require('http');
+const { execFileSync, spawn } = require('child_process');
+const { validar, daIssue, novoId } = require('../scripts/github/pedido');
+const { executar } = require('../scripts/github/executar');
+const { indicio } = require('../src/motores/lector');
+
+const HTML = `<!doctype html><html><head><title>Teste</title><style>.w{width:900px}</style></head><body><header><a href="/ajuda">Ajuda</a></header><main><h1>Teste</h1>
+<img src="x.png"><p style="color:#aaa">Texto fraco</p><form><input type="text"><button></button></form><a href="/x">clique aqui</a><iframe title="m" srcdoc="<a href=1>1</a><a href=2>2</a><a href=3>3</a><a href=4>4</a><a href=5>5</a>"></iframe><div class="w">largo</div></main></body></html>`;
+// Página com um caso de cada verificação complementar; a segunda muda a ordem e o nome da navegação
+const NAV = (l) => `<nav>${l.map(([h, n]) => `<a href="/${h}">${n}</a> `).join('')}</nav>`;
+const MANUAL = {
+  '/casos': `<!doctype html><html lang="pt"><head><title>Casos</title><style>body{font:16px sans-serif}.fixo{height:24px;width:260px;overflow:hidden}.dica{display:none}.t:hover .dica{display:block}@keyframes g{to{transform:rotate(360deg)}}.g{width:20px;height:20px;background:#00f;animation:g 1s linear infinite}.fraco{border:1px solid #ddd;background:#fff}.f{display:flex;flex-direction:row-reverse}</style></head><body>
+    <a href="#nada">Saltar para o conteúdo</a>${NAV([['a', 'Início'], ['b', 'Contas'], ['c', 'Contacto']])}<main><h1>Título 1</h1>
+    <div class="fixo">Texto numa caixa de altura fixa</div><div id="so">Só rato</div><p>Carregue no botão verde à direita.</p><div class="g"></div>
+    <a class="t" href="/d">Ajuda<span class="dica">Dica que aparece</span></a><input class="fraco" aria-label="Nome"><button tabindex="3">Terceiro</button><div class="f"><span>um</span><span>dois</span></div>
+    <video src="v.mp4" controls></video><div id="gesto" style="width:50px;height:50px">x</div></main>
+    <script>so.addEventListener('click',()=>{});document.addEventListener('keydown',()=>{});gesto.addEventListener('touchmove',()=>{});window.addEventListener('devicemotion',()=>{})</script></body></html>`,
+  '/limpa': `<!doctype html><html lang="pt"><head><title>Limpa</title><style>body{font:1rem sans-serif}</style></head><body>${NAV([['b', 'Contas'], ['a', 'Início'], ['c', 'Fale connosco']])}<main><h1>Horário de atendimento</h1><p>Abrimos às nove horas.</p></main></body></html>`
+};
+let srv, base, tmp;
+before(async () => {
+  tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'kit-'));
+  srv = http.createServer((q, s) => {
+    if (q.url === '/') { s.writeHead(200, { 'content-type': 'text/html', 'content-security-policy': "script-src 'none'" }); return s.end(HTML); }
+    if (MANUAL[q.url]) { s.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return s.end(MANUAL[q.url]); }
+    if (q.url === '/desafio') { s.writeHead(200, { 'content-type': 'text/html' }); return s.end('<title>Just a moment...</title><p>x</p>'); }
+    if (q.url === '/pdf') { s.writeHead(200, { 'content-type': 'application/json' }); return s.end('{}'); }
+    s.writeHead(403, { 'content-type': 'text/html' }); s.end('<html lang="pt"><title>Erro</title><h1>403</h1></html>');
+  });
+  await new Promise((ok) => srv.listen(0, '127.0.0.1', ok)); base = `http://127.0.0.1:${srv.address().port}`;
+});
+after(() => { srv.close(); fs.rmSync(tmp, { recursive: true, force: true }); });
+
+test('pedido: valida endereços e recusa o que não deve ficar público', () => {
+  assert.deepStrictEqual(validar({ urls: 'https://a.pt/ https://a.pt/' }).urls, ['https://a.pt/']);
+  assert.strictEqual(validar({ urls: ['https://a.pt'] }).idioma, 'es');
+  for (const u of ['', 'ftp://a.pt', 'file:///etc/passwd', 'nada', 'https://u:p@a.pt/']) assert.throws(() => validar({ urls: u }));
+  assert.throws(() => daIssue('sem dados'));
+  assert.strictEqual(daIssue('x\n```json\n{"urls":["https://a.pt"],"idioma":"pt","pedido":"abcdef12"}\n```').pedido, 'abcdef12');
+});
+test('leitor: reconhece elementos sem nome e texto genérico', () => {
+  assert.strictEqual(indicio('button'), 'sem-nome'); assert.strictEqual(indicio('button, not expanded'), 'sem-nome');
+  assert.strictEqual(indicio('link, clique aqui'), 'nome-generico'); assert.strictEqual(indicio('link, Ajuda'), null); assert.strictEqual(indicio('paragraph'), null);
+});
+test('auditoria: mantém o relatório quando uma página está bloqueada', { timeout: 240000 }, async () => {
+  const pub = path.join(tmp, 'pub');
+  const f = await executar({ pedido: { id: novoId(), urls: [`${base}/`, `${base}/bloqueada`, `${base}/desafio`, `${base}/pdf`], projeto: 'Teste <b>', idioma: 'pt', leitor: true }, trabalho: path.join(tmp, 't1'), publicar: pub });
+  assert.strictEqual(f.estado, 'concluida', f.erro); assert.strictEqual(f.resumen.paginas, 1); assert.strictEqual(f.falhadas.length, 3);
+  assert.match(f.falhadas[0].motivo, /403/); assert.match(f.falhadas[1].motivo, /bloqueio/);
+  const r = JSON.parse(fs.readFileSync(path.join(tmp, 't1', 'resultados.json')));
+  const estado = (id) => r.criterios.find((c) => c.id === id).estado;
+  for (const id of ['1.4.3', '1.4.10', '3.1.1']) assert.strictEqual(estado(id), 'con-errores', id);
+  assert.strictEqual(estado('1.1.1'), 'por-validar');
+  assert.notStrictEqual(estado('2.1.2'), 'con-errores'); // foco dentro de um iframe não é armadilha
+  assert.deepStrictEqual(r.lecturas[0].indicios.map((i) => i.indicio).sort(), ['nome-generico', 'sem-nome', 'sem-nome', 'sem-nome']);
+  assert.strictEqual(r.lecturas[0].frases.at(-1).frase, 'end of document');
+  const h = fs.readFileSync(path.join(pub, 'informe-pt.html'), 'utf8');
+  assert.match(h, /Páginas não analisadas/); assert.match(h, /Leitor de ecrã virtual/); assert.doesNotMatch(h, /Teste <b>/);
+  for (const n of Object.values(f.ficheiros)) assert.ok(fs.statSync(path.join(pub, n)).size > 5000, n);
+});
+test('auditoria: um site bloqueado nunca gera resultados', { timeout: 120000 }, async () => {
+  const f = await executar({ pedido: { id: novoId(), urls: [`${base}/bloqueada`], projeto: 'x', idioma: 'es', leitor: true }, trabalho: path.join(tmp, 't2'), publicar: path.join(tmp, 'pub2') });
+  assert.strictEqual(f.estado, 'erro'); assert.match(f.erro, /403/); assert.ok(!f.resumen);
+});
+test('complementares: assinala cada caso, não inventa casos e nunca confirma', { timeout: 240000 }, async () => {
+  const nv = path.join(tmp, 'nvda.json');
+  fs.writeFileSync(nv, JSON.stringify({ version: '2026.1', paginas: [{ url: `${base}/casos`, leitura: ['heading, level 1, Título 1', 'button'], tab: ['link, Ajuda'], titulos: ['Título 1, heading, level 1'] }, { url: `${base}/limpa`, erro: 'teste' }] }));
+  const dir = path.join(tmp, 't3'), pub = path.join(tmp, 'pub3');
+  const f = await executar({ pedido: { id: novoId(), urls: [`${base}/casos`, `${base}/limpa`], projeto: 'Casos', idioma: 'es', leitor: true, nvda: true }, trabalho: dir, publicar: pub, nvda: nv });
+  assert.strictEqual(f.estado, 'concluida', f.erro);
+  const r = JSON.parse(fs.readFileSync(path.join(dir, 'resultados.json')));
+  const regras = (i) => new Set(r.registro.filter((x) => x.pagina === i && x.herramienta === 'playwright').map((x) => x.codigoRegla));
+  const casos = regras(0), limpa = regras(1);
+  const novas = ['solo-raton', 'atajo-global', 'orden-foco', 'saltar-contenido', 'hover-foco', 'texto-200', 'contraste-control', 'video-grabado', 'orden-visual', 'referencia-sensorial', 'movimiento', 'gesto', 'movimiento-dispositivo', 'encabezado-generico'];
+  for (const x of novas) { assert.ok(casos.has(x), `falta ${x}`); assert.ok(!limpa.has(x), `falso alarme ${x}`); }
+  assert.ok(r.problemas.some((p) => p.clave === 'navegacion-coherente') && r.problemas.some((p) => p.clave === 'identificacion-coherente'));
+  assert.ok(r.registro.filter((x) => novas.includes(x.codigoRegla)).every((x) => x.decision.estado === 'validar'));
+  assert.deepStrictEqual(r.criterios.filter((c) => c.estado === 'no-testado').map((c) => c.id), ['3.2.6']); // sem ligações de ajuda nas páginas de teste
+  assert.strictEqual(r.escalas[0].vistas.length, 4); assert.ok(r.teclados[0].pasos.length >= 7);
+  assert.strictEqual(r.resumen.nvda.paginas, 1); assert.strictEqual(r.resumen.nvda.indicios, 1);
+  assert.ok(fs.existsSync(path.join(pub, 'evidencias', 'p01-9002.jpg')));
+  const h = fs.readFileSync(path.join(pub, 'informe-es.html'), 'utf8'); for (const x of ['id="teclado"', 'id="escala"', 'id="nvda"', 'id="guia"']) assert.ok(h.includes(x), x); assert.doesNotMatch(h, /undefined/);
+});
+test('nvda: deteta o fim da página, os indícios e a janela errada', async () => {
+  const { recolher, lerPagina } = require('../scripts/nvda/ler'); const { indicio: iN } = require('../src/motores/nvda');
+  for (const x of ['button', 'clickable, button', 'edit, blank', 'graphic', 'check box, not checked']) assert.strictEqual(iN(x), 'sem-nome', x);
+  for (const x of ['button, Enviar', 'heading, level 1, Olá', 'Tab', 'link, Ajuda', 'main landmark']) assert.strictEqual(iN(x), null, x);
+  assert.strictEqual(iN('link, ver mais'), 'nome-generico');
+  const falso = (frases) => { let i = -1, log = []; return { next: async () => { i = Math.min(i + 1, frases.length - 1); log = [frases[i]]; }, nextHeading: async () => { log = ['no next heading']; }, press: async () => {}, perform: async () => {}, clearSpokenPhraseLog: async () => { log = []; }, spokenPhraseLog: async () => log, lastSpokenPhrase: async () => 'Teste - Google Chrome for Testing' }; };
+  const n = falso(['um', 'dois', 'dois', 'fim']);
+  assert.deepStrictEqual(await recolher(n, () => n.next(), 50, Date.now() + 5000), { frases: ['um', 'dois', 'dois', 'fim'], cortado: false });
+  const page = { goto: async () => ({ status: () => 200 }), waitForTimeout: async () => {}, title: async () => 'Teste', bringToFront: async () => {}, evaluate: async (fn) => (/innerText/.test(String(fn)) ? ['horário', 'atendimento'] : null) };
+  const C = {}, k = {}; const ler = (fr) => lerPagina({ page, nvda: falso(fr), C, teclas: k, mod: k, url: 'u' });
+  assert.match((await ler(['desktop', 'recycle bin'])).erro, /não chegou/); assert.strictEqual((await ler(['heading, Horário'])).leitura.length, 1);
+});
+test('publicação: guarda em paralelo sem perder nada e apaga', { skip: process.platform === 'win32', timeout: 60000 }, async () => {
+  const remoto = path.join(tmp, 'remoto.git'); execFileSync('git', ['init', '-q', '--bare', remoto]);
+  const sh = path.join(__dirname, '../scripts/github/publicar.sh'); const env = { ...process.env, REMOTO: `file://${remoto}` };
+  const ids = [1, 2, 3].map(() => novoId());
+  await Promise.all(ids.map((id, k) => { const d = path.join(tmp, `p${k}`); fs.mkdirSync(d); fs.writeFileSync(path.join(d, 'ficha.json'), JSON.stringify({ id, criada: `2027-01-0${k + 1}` })); return new Promise((ok, no) => spawn('bash', [sh, 'guardar', d], { env }).on('close', (c) => (c ? no(new Error(`código ${c}`)) : ok()))); }));
+  const ver = () => JSON.parse(execFileSync('git', ['-C', remoto, 'show', 'relatorios:indice.json'])).auditorias.map((a) => a.id);
+  assert.deepStrictEqual(ver(), ids.slice().reverse());
+  execFileSync('bash', [sh, 'apagar', ids[1]], { env });
+  assert.deepStrictEqual(ver(), [ids[2], ids[0]]);
+  assert.strictEqual(String(execFileSync('git', ['-C', remoto, 'rev-list', '--count', 'relatorios'])).trim(), '1');
+});

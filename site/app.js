@@ -1,0 +1,144 @@
+'use strict';
+// Página pública: cria o pedido (issue pré-preenchida), espera pelo relatório e mostra-o. Não guarda nem pede palavras-passe ou tokens.
+(async () => {
+  const $ = (s) => document.querySelector(s);
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const CRITERIOS = { 'con-errores': 'Com erros confirmados', 'por-validar': 'Por validar', 'revision-pendiente': 'Revisão manual pendente', 'sin-errores-auto': 'Sem erros nos testes automáticos', 'sin-contenido': 'Sem conteúdo aplicável (confirmar)', 'no-testado': 'Não testados' };
+  const LINGUAS = { es: 'espanhol', pt: 'português' };
+  const data = (iso) => new Date(iso).toLocaleString('pt-PT', { dateStyle: 'short', timeStyle: 'short' });
+  const memoria = { ler() { try { return JSON.parse(localStorage.getItem('auditoria-pedido')); } catch (e) { return null; } }, gravar(v) { try { if (v) localStorage.setItem('auditoria-pedido', JSON.stringify(v)); else localStorage.removeItem('auditoria-pedido'); } catch (e) { /* sem armazenamento: só perde a espera ao recarregar */ } } };
+
+  let repo = '';
+  try { repo = (await (await fetch('config.json')).json()).repositorio; } catch (e) { const [, r] = location.pathname.split('/'); repo = `${location.hostname.split('.')[0]}/${r}`; }
+  const GH = `https://github.com/${repo}`;
+  $('#ligacao-repo').href = GH;
+
+  // ---------- histórico
+  let auditorias = [];
+  async function carregar() {
+    const r = await fetch(`relatorios/indice.json?t=${Date.now()}`, { cache: 'no-store' });
+    if (!r.ok) throw new Error(`erro ${r.status}`);
+    auditorias = (await r.json()).auditorias;
+    return auditorias;
+  }
+  const seguro = (id) => /^[\w-]+$/.test(id);
+  function desenhar() {
+    const lista = auditorias.filter((a) => seguro(a.id));
+    $('#historico').innerHTML = !lista.length ? '<p>Ainda não há auditorias.</p>' : `<div class="tabela" role="region" aria-labelledby="cap-historico" tabindex="0"><table>
+      <caption id="cap-historico">Auditorias guardadas (${lista.length}), da mais recente para a mais antiga</caption>
+      <thead><tr><th scope="col">Projeto</th><th scope="col">Data</th><th scope="col">Endereços</th><th scope="col">Estado</th><th scope="col">Erros confirmados</th><th scope="col">A validar</th></tr></thead>
+      <tbody>${lista.map((a) => `<tr><th scope="row"><a href="?auditoria=${a.id}">${esc(a.projeto)}</a></th><td>${esc(data(a.criada))}</td><td>${a.urls.map(esc).join('<br>')}</td>
+        <td class="estado estado-${a.estado === 'concluida' ? 'concluida' : 'erro'}">${a.estado === 'concluida' ? 'Concluída' : 'Não concluída'}</td><td>${a.resumen ? a.resumen.patrones.confirmado : '—'}</td><td>${a.resumen ? a.resumen.patrones.validar : '—'}</td></tr>`).join('')}</tbody></table></div>`;
+  }
+
+  // ---------- resultado: números, transferências e relatório na própria página
+  function mostrar(a, focar) {
+    const base = `relatorios/${a.id}/`, s = a.resumen;
+    const cab = `<p><strong>${esc(a.projeto)}</strong> · ${esc(data(a.criada))}</p>`;
+    if (a.estado !== 'concluida') {
+      $('#resultado').innerHTML = `${cab}<p class="mensagem erro">A auditoria não foi concluída. ${esc(a.erro)}</p>${a.execucao ? `<p><a href="${esc(a.execucao)}">Ver o registo da execução</a></p>` : ''}`;
+    } else {
+      const f = a.ficheiros, nome = `auditoria-${a.id}`;
+      $('#resultado').innerHTML = `${cab}
+        ${a.falhadas && a.falhadas.length ? `<div class="mensagem erro"><p>Páginas não analisadas:</p><ul>${a.falhadas.map((p) => `<li>${esc(p.url)}: ${esc(p.motivo)}</li>`).join('')}</ul></div>` : ''}
+        <h3>Problemas distintos</h3>
+        <dl class="resumo"><div><dt>Erros confirmados</dt><dd>${s.patrones.confirmado}</dd></div><div><dt>A validar</dt><dd>${s.patrones.validar}</dd></div>
+        <div><dt>Páginas analisadas</dt><dd>${s.paginas}</dd></div>${s.leitor ? `<div><dt>Indícios do leitor virtual</dt><dd>${s.leitor.indicios}</dd></div>` : ''}${s.nvda && s.nvda.paginas ? `<div><dt>Indícios do NVDA</dt><dd>${s.nvda.indicios}</dd></div>` : ''}</dl>
+        ${s.nvda && !s.nvda.paginas ? '<p class="mensagem erro">O NVDA não conseguiu ler as páginas. O motivo está na secção NVDA do relatório.</p>' : ''}
+        <details><summary>Estado dos 55 critérios</summary><ul>${Object.entries(s.criterios).map(([k, v]) => `<li>${esc(CRITERIOS[k] || k)}: ${v}</li>`).join('')}</ul></details>
+        <p>Nenhum critério é marcado como conforme: a decisão final é do auditor.</p>
+        <h3>Transferir o relatório em ${LINGUAS[a.idioma]}</h3>
+        <ul class="acoes">
+          <li><a class="botao" href="${base}${f.pdf}" download="${nome}.pdf">Transferir PDF</a></li>
+          <li><a class="botao" href="${base}${f.xlsx}" download="${nome}.xlsx">Transferir Excel</a></li>
+          <li><a class="botao" href="${base}${f.zip}" download="${nome}.zip">Transferir tudo (ZIP com HTML)</a></li>
+          <li><a class="botao secundario" href="${base}${f.html}">Abrir o relatório em página inteira</a></li>
+        </ul>
+        <h3>Relatório</h3>
+        <iframe class="moldura" title="Relatório de ${esc(a.projeto)}" src="${base}${f.html}"></iframe>
+        <p class="ajuda">Identificador: ${esc(a.id)}. Para apagar esta auditoria, use <a href="${GH}/actions/workflows/apagar.yml">Apagar uma auditoria</a> no GitHub.</p>`;
+      // As ligações externas do relatório (W3C) não abrem dentro da moldura: passam a abrir na página inteira
+      $('.moldura').addEventListener('load', (e) => { try { e.target.contentDocument.querySelectorAll('a[href^="http"]').forEach((l) => { l.target = '_top'; }); } catch (x) { /* moldura inacessível */ } });
+    }
+    $('#sec-resultado').hidden = false;
+    document.title = `${a.projeto} · Auditoria WCAG 2.2 A/AA`;
+    if (focar) $('#t-resultado').focus();
+  }
+
+  // ---------- espera pelo relatório
+  let relogio = null, voltas = 0;
+  const estado = (t) => { const e = $('#espera-estado'); if (e.textContent !== t) e.textContent = t; };
+  function pararEspera() { clearTimeout(relogio); relogio = null; memoria.gravar(null); $('#sec-espera').hidden = true; }
+  function esperar(p, focar) {
+    clearTimeout(relogio); voltas = 0;
+    $('#espera-projeto').textContent = p.projeto;
+    $('#espera-pedido').href = p.ligacao; $('#espera-execucoes').href = `${GH}/actions/workflows/auditar.yml`;
+    $('#sec-espera').hidden = false;
+    estado('À espera que confirme o pedido no GitHub.');
+    if (focar) $('#t-espera').focus();
+    const ver = async () => {
+      try {
+        await carregar();
+        const a = auditorias.find((x) => x.pedido === p.pedido);
+        if (a) { pararEspera(); desenhar(); history.replaceState(null, '', `?auditoria=${a.id}`); mostrar(a, true); return; }
+        // O estado da execução vem da API pública do GitHub (60 pedidos por hora sem sessão): só de 90 em 90 segundos
+        if (voltas++ % 6 === 1) {
+          const r = await fetch(`https://api.github.com/repos/${repo}/actions/workflows/auditar.yml/runs?per_page=20`);
+          if (r.ok) {
+            const e = (await r.json()).workflow_runs.find((x) => x.display_title === p.titulo && Date.parse(x.created_at) > p.criado - 120000);
+            if (e && e.status !== 'completed') estado('A auditoria está em curso. Demora alguns minutos; pode fechar esta página e voltar.');
+            else if (e && e.conclusion === 'success') estado('Auditoria terminada. A publicar o relatório.');
+            else if (e) estado('A execução falhou no GitHub. Abra a execução para ver o motivo.');
+          }
+        }
+      } catch (e) { /* falha de rede passageira: volta a tentar */ }
+      relogio = setTimeout(ver, 15000);
+    };
+    relogio = setTimeout(ver, 5000);
+  }
+  $('#espera-parar').addEventListener('click', () => { pararEspera(); $('#urls').focus(); });
+
+  // ---------- formulário
+  function validar(texto) {
+    const linhas = texto.split(/\s+/).filter(Boolean);
+    if (!linhas.length) return { erro: 'Escreva pelo menos um endereço.' };
+    if (linhas.length > 10) return { erro: 'Escreva no máximo 10 endereços.' };
+    const urls = [];
+    for (const l of linhas) {
+      let u; try { u = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(l) ? l : `https://${l}`); } catch (e) { return { erro: `O endereço «${l}» não é válido. Exemplo: https://www.exemplo.pt/` }; }
+      if (!/^https?:$/.test(u.protocol) || !(u.hostname.includes('.'))) return { erro: `O endereço «${l}» não é válido. Exemplo: https://www.exemplo.pt/` };
+      if (/^(127\.|10\.|192\.168\.)/.test(u.hostname)) return { erro: `«${l}» só existe na sua rede. Use a versão instalada no computador.` };
+      if (u.username || u.password) return { erro: 'Retire o utilizador e a palavra-passe do endereço: o pedido é público.' };
+      urls.push(u.href);
+    }
+    return { urls: [...new Set(urls)] };
+  }
+  function erroUrls(texto) {
+    const c = $('#urls'), antigo = $('#erro-urls'); if (antigo) antigo.remove();
+    if (!texto) { c.removeAttribute('aria-invalid'); c.setAttribute('aria-describedby', 'ajuda-urls'); return; }
+    c.insertAdjacentHTML('beforebegin', `<p class="erro-campo" id="erro-urls">Erro: ${esc(texto)}</p>`);
+    c.setAttribute('aria-invalid', 'true'); c.setAttribute('aria-describedby', 'erro-urls ajuda-urls'); c.focus();
+  }
+  $('#form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const v = validar($('#urls').value); erroUrls(v.erro); if (v.erro) return;
+    const pedido = [...crypto.getRandomValues(new Uint8Array(8))].map((b) => b.toString(16).padStart(2, '0')).join('');
+    const projeto = $('#projeto').value.replace(/\s+/g, ' ').trim() || new URL(v.urls[0]).hostname;
+    const dados = { urls: v.urls, projeto, idioma: $('input[name="idioma"]:checked').value, leitor: $('#leitor').checked, nvda: $('#nvda').checked, pedido };
+    const titulo = `[Auditoria] ${projeto}`;
+    const corpo = `Pedido de auditoria WCAG 2.2 A/AA. Carregue em «Create» para começar.\n\n\`\`\`json\n${JSON.stringify(dados, null, 1)}\n\`\`\`\n`;
+    const ligacao = `${GH}/issues/new?title=${encodeURIComponent(titulo)}&body=${encodeURIComponent(corpo)}`;
+    const p = { pedido, projeto, titulo, ligacao, criado: Date.now() };
+    memoria.gravar(p); esperar(p, true);
+    window.open(ligacao, '_blank', 'noopener');
+  });
+
+  // ---------- arranque
+  try { await carregar(); desenhar(); } catch (e) { $('#historico').innerHTML = '<p class="mensagem erro">Não foi possível ler as auditorias. Recarregue a página.</p>'; }
+  const id = new URLSearchParams(location.search).get('auditoria');
+  const a = id && auditorias.find((x) => x.id === id);
+  if (a && seguro(a.id)) mostrar(a, false);
+  else if (id) { $('#resultado').innerHTML = '<p class="mensagem">Esta auditoria não existe ou ainda está a ser publicada. Recarregue a página daqui a um minuto.</p>'; $('#sec-resultado').hidden = false; }
+  const p = memoria.ler();
+  if (p && Date.now() - p.criado < 6 * 3600000) esperar(p, false); else memoria.gravar(null);
+})();

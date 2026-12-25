@@ -1,0 +1,8 @@
+{
+  "projeto": "Exemplo",
+  "sessao": { "pagina": "index.html", "script": "localStorage.setItem('sessao', 'teste')" },
+  "paginas": [
+    { "caminho": "index.html", "nome": "Página inicial" },
+    { "caminho": "area-privada/index.html#inicio", "nome": "Área privada", "sessao": true }
+  ]
+}

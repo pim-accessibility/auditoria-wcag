@@ -1,0 +1,14 @@
+'use strict';
+// Resultados do NVDA real (scripts/nvda/ler.js, em Windows). Aqui só se leem e se assinalam indícios: nunca mudam o estado de um critério.
+const fs = require('fs');
+const PAPEL = '(?:button|link|graphic|edit|combo box|check box|radio button|slider|spin button|list box|menu item|tab|toggle button|menu button|dialog)';
+const ESTADO = '(?:clickable|not checked|checked|not pressed|pressed|expanded|collapsed|unavailable|required|invalid entry|multi line|has auto ?complete|read only|blank|focused|visited|same page|opens .*|sub ?menu|has details|selected|not selected|\\d+ of \\d+)';
+const SEM_NOME = new RegExp(`^(?:${ESTADO}[\\s,]+)*${PAPEL}(?:[\\s,]+${ESTADO})*$`);
+const GENERICO = /^(?:visited[\s,]+)?link[\s,]+(?:visited[\s,]+)?(aqui|clique aqui|ver|ver mais|saber mais|saiba mais|ler mais|mais|aquí|haga clic aquí|ver más|leer más|saber más|más|más información|here|click here|more|read more|learn more)$/i;
+function indicio(frase) { const f = String(frase).replace(/\s+/g, ' ').replace(/[\s,]+$/, '').trim(); return SEM_NOME.test(f) ? 'sem-nome' : GENERICO.test(f) ? 'nome-generico' : null; }
+function leer(ruta) {
+  const d = JSON.parse(fs.readFileSync(ruta, 'utf8'));
+  const marcar = (l) => (l || []).map((frase) => ({ frase, indicio: indicio(frase) }));
+  return { version: d.version || null, erro: d.erro || null, paginas: (d.paginas || []).map((p) => ({ url: p.url, erro: p.erro || null, cortado: !!p.cortado, lectura: marcar(p.leitura), tabulacion: marcar(p.tab), titulos: p.titulos || [] })) };
+}
+module.exports = { leer, indicio };

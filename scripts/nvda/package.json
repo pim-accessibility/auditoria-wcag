@@ -1,0 +1,12 @@
+{
+  "name": "auditoria-wcag-nvda",
+  "version": "0.4.0",
+  "private": true,
+  "description": "Leitura das páginas com o NVDA real, em Windows",
+  "engines": { "node": ">=24" },
+  "dependencies": {
+    "@guidepup/guidepup": "0.41.1",
+    "@guidepup/setup": "0.30.0",
+    "playwright": "1.66.0"
+  }
+}

@@ -1,0 +1,176 @@
+# auditoria-wcag
+
+Ferramenta para acelerar auditorias WCAG 2.2 A/AA, no GitHub, no computador ou na linha de comandos. Usa o **QualWeb** como motor principal, o **axe-core** só nos critérios que o QualWeb não cobre e verificações **Playwright** para reflow, foco, autenticação e contraste medido em píxeis. Gera o relatório em **HTML** (formato principal), **PDF** e **Excel**, em espanhol por omissão ou em português.
+
+**A ferramenta nunca declara um critério como conforme.** Cada critério fica num de seis estados (com erros confirmados, por validar, revisão manual pendente, sem erros nos testes automáticos, sem conteúdo aplicável, não testado). A validação final é sempre do auditor.
+
+## Usar no GitHub
+
+1. Abra a página do projeto (`https://<conta>.github.io/<repositório>/`), escreva os endereços e carregue em **Iniciar auditoria**.
+2. O GitHub abre com o pedido preenchido. Carregue em **Create**.
+3. Volte à página. Quando a auditoria termina, o relatório aparece ali, com botões para transferir PDF, Excel e ZIP.
+
+Também pode iniciar em **Actions › Auditar um site › Run workflow**. Só quem tem acesso ao repositório consegue iniciar auditorias.
+
+**Tudo o que passa por aqui é público:** endereços, relatórios e capturas. Para sites confidenciais, protótipos locais ou páginas com sessão, use a versão instalada no computador. Para retirar um relatório, use **Actions › Apagar uma auditoria** e apague também o pedido (issue) e a execução.
+
+### Configurar o repositório (uma única vez)
+
+1. **Settings › Pages › Source:** escolha **GitHub Actions**.
+2. **Actions › Publicar a página › Run workflow.**
+
+### Como funciona
+
+| Peça | Função |
+| --- | --- |
+| `site/` | Página com o formulário, os botões e o relatório |
+| `.github/workflows/auditar.yml` | Lê o pedido, corre a auditoria e publica o resultado |
+| `.github/workflows/pagina.yml` | Publica a página e os relatórios no GitHub Pages |
+| `.github/workflows/apagar.yml` | Apaga uma auditoria |
+| `.github/workflows/testes.yml` | Corre `npm test` a cada alteração |
+| Ramo `relatorios` | Relatórios guardados |
+
+A página não pede nem guarda palavras-passe ou tokens: o pedido é criado com a sua sessão do GitHub.
+
+## O que é testado
+
+| Teste | Como | Onde aparece |
+| --- | --- | --- |
+| Regras automáticas | QualWeb e axe-core | Erros confirmados e resultados a validar |
+| Teclado | Percurso com Tab: ordem, nomes, foco visível, foco tapado, armadilhas e elementos só para rato | Secção «Teclado» |
+| Font scaling | Zoom a 200 %, só texto a 200 % (1.4.4) e espaçamento do texto (1.4.12) | Secção «Ampliação do texto», com capturas |
+| NVDA | Leitura contínua, títulos e Tab com o NVDA real, em Windows | Secção «NVDA» |
+| Leitor virtual | Simulador, em todas as auditorias | Secção «Leitor de ecrã virtual» |
+| 55 critérios A e AA | Estado de cada um e o que verificar manualmente | Secção «Guia de validação manual» e Excel |
+
+**Nenhuma ferramenta valida sozinha os 55 critérios.** As verificações próprias só assinalam casos «a validar». O kit não envia formulários nem carrega em botões, por isso erros de formulário, diálogos e mensagens de estado precisam de teste manual.
+
+## NVDA
+
+Corre num Windows do GitHub através do [Guidepup](https://github.com/guidepup/guidepup) (`scripts/nvda`). Se falhar, o resto da auditoria continua e o relatório diz porquê. Os anúncios aparecem em inglês. Limites por página: 400 anúncios, 60 títulos e 80 paragens de Tab. Na versão do computador não corre; pode juntar uma leitura feita em Windows com `--nvda ficheiro.json`.
+
+## Leitor de ecrã virtual
+
+Percorre cada página com o [Guidepup Virtual Screen Reader](https://github.com/guidepup/virtual-screen-reader) e junta ao relatório a transcrição, os títulos, as regiões e os indícios (elementos sem nome e ligações com texto genérico). É um simulador: os indícios não alteram o estado dos critérios nem substituem o teste com NVDA ou VoiceOver. Desativa-se no formulário ou com `--sem-leitor`.
+
+## Instalação no computador (uma única vez)
+
+1. Instale o **Node.js 20 ou superior** (versão LTS em nodejs.org).
+2. Descompacte a pasta `auditoria-wcag` num sítio fixo, por exemplo `Documentos/auditoria-wcag`. Não a mova depois de criar o atalho.
+3. Abra um terminal nessa pasta e corra:
+
+```bash
+npm run instalar
+```
+
+Instala as dependências com as versões fixadas, o Chromium do Playwright e cria o atalho **Auditoria WCAG** no ambiente de trabalho. É a única vez que precisa do terminal. Se atualizar ou mudar o Node.js de sítio, volte a correr `npm run atalho`.
+
+O ficheiro `.npmrc` evita que o `@qualweb/core` descarregue um segundo Chromium (a ferramenta usa o driver Playwright do QualWeb). As versões estão fixadas em `package.json` (sem `^`) e no `package-lock.json`, para que duas execuções com o mesmo código deem os mesmos resultados.
+
+Guia rápido de uso: [INSTRUCOES.md](INSTRUCOES.md).
+
+## Utilização com a interface (recomendado)
+
+1. **Abrir:** faça duplo clique no atalho **Auditoria WCAG** do ambiente de trabalho. A ferramenta arranca em segundo plano e abre `http://127.0.0.1:4787/` no browser. Se já estiver aberta, o atalho só abre o browser: nunca há duas instâncias.
+2. **Nova auditoria:** indique um ou mais URLs (um por linha) e/ou carregue um ficheiro ZIP, um ficheiro HTML ou uma pasta. Para protótipos com várias vistas, âncoras ou sessão iniciada, carregue também a **lista de vistas** (JSON, ver abaixo). Escolha a língua do relatório (espanhol por omissão) e carregue em **Iniciar auditoria**.
+3. **Progresso:** a página mostra a fase e a página em análise; o registo completo está em «Registo da execução». Pode fechar o separador e voltar: a auditoria continua.
+4. **Resultado:** resumo dos problemas distintos e do estado dos 55 critérios, com ligações para abrir o relatório HTML e descarregar o PDF e o Excel. **Voltar a gerar** ou **Gerar o relatório em português/espanhol** refaz os relatórios a partir dos resultados guardados, sem repetir a análise (com a configuração atual de regras sensíveis e descartes).
+5. **Auditorias anteriores:** tabela com todas as auditorias guardadas; **Ver resultado** abre-as sem as executar de novo.
+6. **Fechar:** botão **Fechar a ferramenta** no topo da página. Se houver uma auditoria em curso, pede confirmação antes de a cancelar. Também pode usar `npm run parar`.
+
+Cada auditoria fica numa pasta própria em `~/Auditorias-WCAG` (`C:\Users\<utilizador>\Auditorias-WCAG` no Windows):
+
+| Na pasta da auditoria | Conteúdo |
+| --- | --- |
+| `auditoria.json` | Data, projeto, entradas, estado e língua |
+| `auditoria.log` | Registo completo da execução |
+| `entrada/` | Cópia dos ficheiros auditados (ZIP extraído, pasta ou HTML) |
+| `paginas.json` | Lista de vistas usada, se houver |
+| `resultados.json`, `brutos.json` | Resultados consolidados e brutos |
+| `evidencias/` | Capturas de ecrã e `indice.json` (ver abaixo) |
+| `informe-es.html/.pdf/.xlsx`, `informe-pt.*` | Relatórios em cada língua |
+
+**Segurança:** o servidor só escuta em `127.0.0.1` (não é acessível a partir da rede), recusa pedidos com outro nome de anfitrião e só aceita alterações vindas da própria página. Não usa serviços externos. A porta e a pasta de dados mudam-se com as variáveis `AUDITORIA_PORTA` e `AUDITORIA_DADOS`.
+
+**Problemas ao abrir:** se o atalho não abrir nada, veja `~/Auditorias-WCAG/interface.log`. Se a porta 4787 estiver ocupada por outro programa, aparece um aviso.
+
+## Utilização na linha de comandos
+
+```bash
+# Uma URL
+node bin/auditar.js --url https://exemplo.pt/
+
+# Um ficheiro HTML (a pasta é servida localmente para carregar CSS, JS e imagens)
+node bin/auditar.js --html prototipo/index.html
+
+# Um protótipo com várias vistas e sessão iniciada
+node bin/auditar.js --pasta prototipo/ --paginas exemplos/vistas.json --saida relatorio-exemplo
+
+# Relatório em português
+node bin/auditar.js --url https://exemplo.pt/ --idioma pt
+
+# Voltar a gerar os relatórios noutra língua, sem repetir a análise
+node bin/auditar.js --regenerar relatorio-exemplo/resultados.json --idioma pt --saida relatorio-exemplo-pt
+```
+
+`--html-texto` avalia o código tal como está, sem CSS nem JS externos. Serve para fragmentos, mas o contraste e o foco deixam de ser fiáveis.
+
+### Lista de páginas e sessão
+
+```json
+{
+  "projeto": "Exemplo",
+  "sessao": { "pagina": "index.html", "script": "localStorage.setItem('sessao', 'teste')" },
+  "paginas": [
+    { "caminho": "index.html", "nome": "Página inicial" },
+    { "caminho": "area-privada/index.html#inicio", "nome": "Área privada", "sessao": true }
+  ]
+}
+```
+
+O `script` da sessão corre uma vez numa página do mesmo domínio. O `localStorage` resultante é injetado antes de carregar as páginas com `"sessao": true`, tanto no QualWeb (através do plugin `beforePageLoad`) como no Playwright.
+
+## Resultados
+
+Na pasta de saída:
+
+| Ficheiro | Conteúdo |
+| --- | --- |
+| `informe-es.html` (ou `informe-pt.html`) | Relatório principal: resumo, estado dos 55 critérios, erros confirmados, resultados a validar, descartados, boas práticas, páginas e versões |
+| `informe-es.pdf` | O mesmo relatório impresso (PDF com etiquetas) |
+| `informe-es.xlsx` | Folhas Critérios, Problemas, Ocorrências, Descartados, Boas práticas, Registo completo, Regras executadas e Versões. As colunas de severidade, estado de trabalho e validação do auditor têm listas para preencher |
+| `resultados.json` | Todos os dados, para integrações e para `--regenerar` |
+| `evidencias/` | Capturas de ecrã dos problemas e `indice.json` |
+
+### Evidências (capturas de ecrã)
+
+Depois de consolidar, a ferramenta fotografa os elementos que o relatório mostra: até 10 ocorrências por padrão e a primeira ocorrência de cada problema por página. Cada captura é tirada na mesma vista do teste (1366 px; 320×256 para barras fixas; 390×844 para foco tapado; com o foco aplicado nas regras de foco) e tem uma moldura tracejada à volta do elemento, desenhada fora dele para não alterar as cores. O relatório HTML e o PDF mostram a captura junto à evidência; o Excel tem a coluna «Captura» com a ligação. Elementos que não estão visíveis ficam registados em `indice.json` com o motivo. Esta passagem não altera nenhum resultado nem decisão. Desative-a com `--sem-evidencias` ou na interface.
+
+Cada resultado bruto fica no **Registo completo** com a ferramenta, a versão, a regra, o ID ACT, o veredicto original, a mensagem original, o critério atribuído (e como foi atribuído), a decisão tomada, o motivo e o problema em que foi agrupado. Os descartados e os resultados fundidos continuam lá.
+
+## Como se decide o estado de cada resultado
+
+1. **Critério:** o da regra; se a regra não tem critério, o da regra axe com o mesmo ID ACT; se continua sem critério, vai para «Boas práticas». Regras só AAA e só 4.1.1 (obsoleto) ficam fora do âmbito A/AA. As regras atómicas do QualWeb são substituídas pela regra composta.
+2. **Regra sensível** (`config/reglas-sensibles.json`): fica sempre **A validar**, com a evidência e, no contraste sobre imagem, a medição em píxeis como sugestão.
+3. **Descarte configurado** (`config/descartes.json`): fica **Descartado**, com a justificação.
+4. **Aviso ou resultado incompleto** da ferramenta: **A validar**.
+5. **Desacordo:** uma ferramenta falha e a outra dá o mesmo elemento como correto na mesma regra ACT: **A validar**.
+6. **Restantes falhas:** **Erro confirmado**.
+
+Os resultados iguais (mesma página, mesmo elemento, mesmo critério, mesma regra ACT ou regra, mesmo estado) fundem-se num problema com várias fontes.
+
+## Configuração
+
+- `config/criterios.json`: os 55 critérios com nome, impacto e recomendação em es e pt, cobertura e severidade proposta. Os nomes devem ser revistos com as traduções autorizadas antes de um relatório formal.
+- `config/reglas-sensibles.json`: categorias de regras que exigem sempre validação manual (contraste sobre imagem, foco, finalidade das ligações, nomes acessíveis, componentes interativos).
+- `config/descartes.json`: descartes automáticos com justificação.
+
+## Limitações
+
+- Avalia o estado da página depois de carregar. Erros de formulário, diálogos abertos e passos de compra precisam de recorridos próprios (fora deste MVP).
+- O QualWeb está mapeado para a WCAG 2.1. Os critérios novos da 2.2 vêm das verificações Playwright e do axe, ou ficam para validação manual.
+- O VoiceOver não está incluído.
+- Alguns sites bloqueiam servidores na cloud. Essas páginas aparecem como «não analisadas», com o motivo, e nunca como resultados.
+- Os banners de cookies não são fechados: a página é avaliada como aparece a um visitante novo.
+- `npm audit` assinala o `extract-zip`, sem correção disponível. Vem do Puppeteer, incluído no QualWeb, e só serve para descarregar um Chromium que esta ferramenta não descarrega.
+- O atalho foi testado em Linux; em macOS (aplicação criada com `osacompile`) e Windows (atalho `.lnk` com `wscript`) é criado pelos mecanismos nativos do sistema, mas deve ser confirmado na primeira utilização.

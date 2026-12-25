@@ -1,0 +1,32 @@
+name: Apagar uma auditoria
+
+on:
+  workflow_dispatch:
+    inputs:
+      id:
+        description: Identificador da auditoria (aparece no resultado, por exemplo 20270110-0930-a1b2c3)
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  apagar:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          ID: ${{ inputs.id }}
+        run: scripts/github/publicar.sh apagar "$ID"
+  pagina:
+    needs: apagar
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/pagina.yml

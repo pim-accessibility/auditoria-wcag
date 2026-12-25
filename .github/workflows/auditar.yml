@@ -1,0 +1,170 @@
+name: Auditar um site
+run-name: ${{ github.event.issue.title || format('[Auditoria] {0}', inputs.projeto || inputs.urls) }}
+
+on:
+  issues:
+    types: [opened]
+  workflow_dispatch:
+    inputs:
+      urls:
+        description: Endereços a analisar, separados por espaços (máximo 10)
+        required: true
+        type: string
+      projeto:
+        description: Nome do projeto (opcional)
+        type: string
+      idioma:
+        description: Língua do relatório
+        type: choice
+        options: [es, pt]
+        default: es
+      leitor:
+        description: Correr o leitor de ecrã virtual
+        type: boolean
+        default: true
+      nvda:
+        description: Ler as páginas com o NVDA (Windows)
+        type: boolean
+        default: true
+
+permissions: {}
+
+jobs:
+  pedido:
+    # Só pedidos de quem tem acesso ao repositório: um visitante pode abrir issues, mas não gasta execuções nem publica relatórios
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (startsWith(github.event.issue.title, '[Auditoria]') &&
+       contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.issue.author_association))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      nvda: ${{ steps.ler.outputs.nvda }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - id: ler
+        run: node scripts/github/pedido.js "$RUNNER_TEMP/pedido.json"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pedido
+          path: ${{ runner.temp }}/pedido.json
+          retention-days: 7
+
+  nvda:
+    needs: pedido
+    if: needs.pedido.outputs.nvda == 'true'
+    runs-on: windows-2025
+    timeout-minutes: 60
+    # Se o Windows ou o NVDA falharem, o resto da auditoria continua e o relatório diz que o NVDA não leu
+    continue-on-error: true
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+        working-directory: scripts/nvda
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v8
+        with:
+          name: pedido
+          path: pedido
+      - run: npm ci
+      - run: npx playwright install chromium
+      - run: npx guidepup setup --ci
+      - run: npx guidepup install nvda
+      - run: node ler.js ../../pedido/pedido.json ../../pedido/nvda.json
+      - uses: actions/upload-artifact@v7
+        with:
+          name: nvda
+          path: pedido/nvda.json
+          retention-days: 7
+
+  auditar:
+    needs: [pedido, nvda]
+    if: ${{ !cancelled() && needs.pedido.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/download-artifact@v8
+        with:
+          name: pedido
+          path: ${{ runner.temp }}
+      - uses: actions/download-artifact@v8
+        if: needs.nvda.result == 'success'
+        continue-on-error: true
+        with:
+          name: nvda
+          path: ${{ runner.temp }}
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Auditar
+        env:
+          URL_EXECUCAO: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: node scripts/github/executar.js "$RUNNER_TEMP/pedido.json" "$RUNNER_TEMP/trabalho" "$RUNNER_TEMP/publicar" "$RUNNER_TEMP/nvda.json"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: publicar
+          path: ${{ runner.temp }}/publicar
+          retention-days: 7
+
+  guardar:
+    needs: auditar
+    if: ${{ !cancelled() && needs.auditar.result == 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: publicar
+          path: ${{ runner.temp }}/publicar
+      - name: Guardar o relatório
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/github/publicar.sh guardar "$RUNNER_TEMP/publicar"
+      - name: Responder ao pedido
+        if: github.event_name == 'issues'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMERO: ${{ github.event.issue.number }}
+        run: |
+          node -e '
+            const f = require(process.argv[1]); const [dono, repo] = process.env.GITHUB_REPOSITORY.split("/");
+            const url = `https://${dono}.github.io/${repo}/?auditoria=${f.id}`;
+            console.log(f.estado === "concluida"
+              ? `Auditoria concluída: ${f.resumen.patrones.confirmado} erros confirmados e ${f.resumen.patrones.validar} a validar (problemas distintos).\n\n[Ver o relatório](${url})\n\nA página pode demorar um ou dois minutos a atualizar.`
+              : `A auditoria não foi concluída. ${f.erro}`);
+          ' "$RUNNER_TEMP/publicar/ficha.json" > "$RUNNER_TEMP/resposta.md"
+          gh issue comment "$NUMERO" --repo "$GITHUB_REPOSITORY" --body-file "$RUNNER_TEMP/resposta.md"
+          gh issue close "$NUMERO" --repo "$GITHUB_REPOSITORY"
+
+  pagina:
+    needs: guardar
+    if: ${{ !cancelled() && needs.guardar.result == 'success' }}
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/pagina.yml
