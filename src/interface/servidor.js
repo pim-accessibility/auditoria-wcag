@@ -310,6 +310,16 @@ async function tratar(req, res) {
     return;
   }
 
+  // Remover uma auditoria guardada (só pastas com auditoria.json dentro da pasta de dados)
+  m = /^\/api\/auditorias\/([^/]+)$/.exec(p);
+  if (m && req.method === 'DELETE') {
+    const id = decodeURIComponent(m[1]);
+    if (!idValido(id) || !fs.existsSync(path.join(DADOS, id, 'auditoria.json'))) return erro(res, 404, 'Auditoria não encontrada.');
+    if (trabalho && trabalho.id === id) return erro(res, 409, 'Esta auditoria está em curso.');
+    fs.rmSync(path.join(DADOS, id), { recursive: true, force: true });
+    return json(res, 200, { ok: true });
+  }
+
   // Relatórios e evidências de uma auditoria do histórico
   m = /^\/historico\/([^/]+)\/(.+)$/.exec(p);
   if (m && req.method === 'GET') {

@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# Atualiza o ramo «relatorios», que tem sempre um único commit: apagar uma auditoria retira-a também do histórico do ramo.
-# Uso: publicar.sh guardar <pasta> | publicar.sh apagar <id>
+# Atualiza o ramo «relatorios», que tem sempre um único commit: remover uma auditoria retira-a também do histórico do ramo.
+# Uso: publicar.sh guardar <pasta> | publicar.sh apagar <ficheiro com um id por linha> <fichas removidas.json>
 set -euo pipefail
-acao="$1"; alvo="$2"; aqui="$(cd "$(dirname "$0")" && pwd)"
-[ "$acao" = guardar ] && alvo="$(cd "$alvo" && pwd)"
-if [ "$acao" = guardar ]; then id="$(node -p 'require(process.argv[1]).id' "$alvo/ficha.json")"; else id="$alvo"; fi
-[[ "$id" =~ ^[0-9]{8}-[0-9]{4}-[0-9a-f]{6}$ ]] || { echo "Identificador inválido"; exit 1; }
+acao="$1"; aqui="$(cd "$(dirname "$0")" && pwd)"
+if [ "$acao" = guardar ]; then alvo="$(cd "$2" && pwd)"; ids=("$(node -p 'require(process.argv[1]).id' "$alvo/ficha.json")")
+elif [ "$acao" = apagar ]; then mapfile -t ids < "$2"; fichas="$3"
+else echo "Ação desconhecida"; exit 1; fi
+for id in "${ids[@]}"; do [[ "$id" =~ ^[0-9]{8}-[0-9]{4}-[0-9a-f]{6}$ ]] || { echo "Identificador inválido"; exit 1; }; done
 remoto="${REMOTO:-https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git}"
 
 for tentativa in 1 2 3 4 5 6; do
@@ -20,12 +21,15 @@ for tentativa in 1 2 3 4 5 6; do
   elif [ -n "$(git ls-remote "$remoto" refs/heads/relatorios)" ]; then
     sleep $((tentativa * 2)); continue   # o ramo existe mas não foi lido: nunca o substituir por um vazio
   fi
-  if [ "$acao" = guardar ]; then rm -rf "${dir:?}/$id"; cp -R "$alvo" "$dir/$id"
-  else [ -d "$dir/$id" ] || { echo "Não existe a auditoria $id"; exit 1; }; rm -rf "${dir:?}/$id"; fi
+  if [ "$acao" = guardar ]; then rm -rf "${dir:?}/${ids[0]}"; cp -R "$alvo" "$dir/${ids[0]}"
+  else
+    node -e 'const fs=require("fs");const [d,s,...i]=process.argv.slice(1);fs.writeFileSync(s,JSON.stringify(i.filter((x)=>fs.existsSync(`${d}/${x}/ficha.json`)).map((x)=>JSON.parse(fs.readFileSync(`${d}/${x}/ficha.json`,"utf8")))))' "$dir" "$fichas" "${ids[@]}"
+    for id in "${ids[@]}"; do rm -rf "${dir:?}/$id"; done
+  fi
   node "$aqui/indice.js" "$dir"
   git -C "$dir" add -A
   git -C "$dir" commit -q --allow-empty -m "Relatórios de auditoria"
-  if git -C "$dir" push -q --force-with-lease="refs/heads/relatorios:$anterior" "$remoto" HEAD:refs/heads/relatorios; then echo "Ramo relatorios atualizado ($acao $id)"; exit 0; fi
-  echo "Outra auditoria publicou ao mesmo tempo; nova tentativa ($tentativa)"; sleep $((tentativa * 2))
+  if git -C "$dir" push -q --force-with-lease="refs/heads/relatorios:$anterior" "$remoto" HEAD:refs/heads/relatorios; then echo "Ramo relatorios atualizado ($acao)"; exit 0; fi
+  echo "Outra execução atualizou o ramo ao mesmo tempo; nova tentativa ($tentativa)"; sleep $((tentativa * 2))
 done
 echo "Não foi possível atualizar o ramo relatorios"; exit 1

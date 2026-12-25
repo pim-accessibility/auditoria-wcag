@@ -44,12 +44,32 @@
       <tbody>${auditorias.map((a) => `<tr>
         <td>${esc(data(a.criada))}</td><th scope="row">${esc(a.projeto)}</th><td>${esc(entradaTexto(a))}</td>
         <td class="estado estado-${esc(a.estado)}">${esc(ESTADOS[a.estado] || a.estado)}</td><td>${esc(resumoCurto(a))}</td>
-        <td><button type="button" class="botao secundario pequeno" data-ver="${esc(a.id)}">Ver resultado<span class="visualmente-oculto"> de ${esc(a.projeto)}, ${esc(data(a.criada))}</span></button></td></tr>`).join('')}</tbody></table></div>`;
+        <td><button type="button" class="botao secundario pequeno" data-ver="${esc(a.id)}">Ver resultado<span class="visualmente-oculto"> de ${esc(a.projeto)}, ${esc(data(a.criada))}</span></button>
+          <button type="button" class="botao secundario pequeno" data-remover="${esc(a.id)}">Remover<span class="visualmente-oculto"> ${esc(a.projeto)}, ${esc(data(a.criada))}</span></button></td></tr>`).join('')}</tbody></table></div>
+      <button type="button" class="botao secundario" data-remover="todas">Remover todas</button>`;
   }
   $('#historico').addEventListener('click', async (e) => {
     const b = e.target.closest('[data-ver]'); if (!b) return;
     try { mostrarResultado(await api('GET', `/api/auditorias/${encodeURIComponent(b.dataset.ver)}`), true); } catch (x) { mostrarMensagem(`Não foi possível abrir a auditoria: ${x.message}`, true); }
   });
+
+  // ---------- remover auditorias guardadas
+  $('#historico').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-remover]'); if (!b) return;
+    const alvo = (b.dataset.remover === 'todas' ? auditorias : auditorias.filter((a) => a.id === b.dataset.remover)).filter((a) => a.estado !== 'em-curso');
+    if (!alvo.length) { mostrarMensagem('Não é possível remover uma auditoria em curso. Espere que termine ou cancele-a.', true); return; }
+    $('#t-confirmar').textContent = alvo.length === 1 ? `Remover «${alvo[0].projeto}»?` : `Remover ${alvo.length} auditorias?`;
+    $('#d-confirmar').innerHTML = '<p>Apaga do computador os relatórios, as capturas e a cópia dos ficheiros analisados. Não é possível recuperar.</p>';
+    $('#confirmar-sim').onclick = async () => {
+      $('#confirmar').close(); let feitas = 0, erro = null;
+      for (const a of alvo) { try { await api('DELETE', `/api/auditorias/${encodeURIComponent(a.id)}`); feitas++; if (atual && atual.id === a.id) { atual = null; $('#sec-resultado').hidden = true; $('#resultado').innerHTML = ''; } } catch (x) { erro = x.message; } }
+      await carregarHistorico();
+      mostrarMensagem(`${feitas === 1 ? 'Auditoria removida.' : `${feitas} auditorias removidas.`}${erro ? ` ${erro}` : ''}`, !!erro);
+      $('#t-historico').focus();
+    };
+    $('#confirmar').showModal(); $('#confirmar-nao').focus();
+  });
+  $('#confirmar-nao').addEventListener('click', () => $('#confirmar').close());
 
   let atual = null;
   function mostrarResultado(a, focar) {

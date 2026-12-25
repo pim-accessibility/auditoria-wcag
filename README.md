@@ -12,7 +12,11 @@ Ferramenta para acelerar auditorias WCAG 2.2 A/AA, no GitHub, no computador ou n
 
 Também pode iniciar em **Actions › Auditar um site › Run workflow**. Só quem tem acesso ao repositório consegue iniciar auditorias.
 
-**Tudo o que passa por aqui é público:** endereços, relatórios e capturas. Para sites confidenciais, protótipos locais ou páginas com sessão, use a versão instalada no computador. Para retirar um relatório, use **Actions › Apagar uma auditoria** e apague também o pedido (issue) e a execução.
+**Tudo o que passa por aqui é público:** endereços, relatórios e capturas. Para sites confidenciais, protótipos locais ou páginas com sessão, use a versão instalada no computador. 
+
+### Remover auditorias
+
+Em **Auditorias anteriores**, use **Remover** ou **Remover todas** e confirme no GitHub com **Create**. São apagados o relatório, as capturas e a execução, e o pedido fica vazio. O GitHub guarda o histórico de edições do pedido: para o apagar de vez, abra-o e use **Delete issue**. Podem existir cópias temporárias nos ficheiros de outras execuções (1 dia) ou feitas por terceiros enquanto o relatório esteve público.
 
 ### Configurar o repositório (uma única vez)
 
@@ -26,7 +30,7 @@ Também pode iniciar em **Actions › Auditar um site › Run workflow**. Só qu
 | `site/` | Página com o formulário, os botões e o relatório |
 | `.github/workflows/auditar.yml` | Lê o pedido, corre a auditoria e publica o resultado |
 | `.github/workflows/pagina.yml` | Publica a página e os relatórios no GitHub Pages |
-| `.github/workflows/apagar.yml` | Apaga uma auditoria |
+| `.github/workflows/apagar.yml` | Remove auditorias |
 | `.github/workflows/testes.yml` | Corre `npm test` a cada alteração |
 | Ramo `relatorios` | Relatórios guardados |
 

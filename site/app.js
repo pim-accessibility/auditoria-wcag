@@ -26,9 +26,11 @@
     const lista = auditorias.filter((a) => seguro(a.id));
     $('#historico').innerHTML = !lista.length ? '<p>Ainda não há auditorias.</p>' : `<div class="tabela" role="region" aria-labelledby="cap-historico" tabindex="0"><table>
       <caption id="cap-historico">Auditorias guardadas (${lista.length}), da mais recente para a mais antiga</caption>
-      <thead><tr><th scope="col">Projeto</th><th scope="col">Data</th><th scope="col">Endereços</th><th scope="col">Estado</th><th scope="col">Erros confirmados</th><th scope="col">A validar</th></tr></thead>
+      <thead><tr><th scope="col">Projeto</th><th scope="col">Data</th><th scope="col">Endereços</th><th scope="col">Estado</th><th scope="col">Erros confirmados</th><th scope="col">A validar</th><th scope="col">Ação</th></tr></thead>
       <tbody>${lista.map((a) => `<tr><th scope="row"><a href="?auditoria=${a.id}">${esc(a.projeto)}</a></th><td>${esc(data(a.criada))}</td><td>${a.urls.map(esc).join('<br>')}</td>
-        <td class="estado estado-${a.estado === 'concluida' ? 'concluida' : 'erro'}">${a.estado === 'concluida' ? 'Concluída' : 'Não concluída'}</td><td>${a.resumen ? a.resumen.patrones.confirmado : '—'}</td><td>${a.resumen ? a.resumen.patrones.validar : '—'}</td></tr>`).join('')}</tbody></table></div>`;
+        <td class="estado estado-${a.estado === 'concluida' ? 'concluida' : 'erro'}">${a.estado === 'concluida' ? 'Concluída' : 'Não concluída'}</td><td>${a.resumen ? a.resumen.patrones.confirmado : '—'}</td><td>${a.resumen ? a.resumen.patrones.validar : '—'}</td>
+        <td><button type="button" class="botao secundario pequeno" data-remover="${a.id}">Remover<span class="visualmente-oculto"> ${esc(a.projeto)}, ${esc(data(a.criada))}</span></button></td></tr>`).join('')}</tbody></table></div>
+      <button type="button" class="botao secundario" data-remover="todas">Remover todas</button>`;
   }
 
   // ---------- resultado: números, transferências e relatório na própria página
@@ -56,13 +58,45 @@
         </ul>
         <h3>Relatório</h3>
         <iframe class="moldura" title="Relatório de ${esc(a.projeto)}" src="${base}${f.html}"></iframe>
-        <p class="ajuda">Identificador: ${esc(a.id)}. Para apagar esta auditoria, use <a href="${GH}/actions/workflows/apagar.yml">Apagar uma auditoria</a> no GitHub.</p>`;
+        <p class="ajuda">Identificador: ${esc(a.id)}</p>`;
       // As ligações externas do relatório (W3C) não abrem dentro da moldura: passam a abrir na página inteira
       $('.moldura').addEventListener('load', (e) => { try { e.target.contentDocument.querySelectorAll('a[href^="http"]').forEach((l) => { l.target = '_top'; }); } catch (x) { /* moldura inacessível */ } });
     }
     $('#sec-resultado').hidden = false;
     document.title = `${a.projeto} · Auditoria WCAG 2.2 A/AA`;
     if (focar) $('#t-resultado').focus();
+  }
+
+  // ---------- remover: cria o pedido no GitHub e espera que as auditorias saiam da lista
+  let relogioRemocao = null;
+  $('#historico').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-remover]'); if (!b) return;
+    const alvo = b.dataset.remover === 'todas' ? auditorias.filter((a) => seguro(a.id)).slice(0, 200) : auditorias.filter((a) => a.id === b.dataset.remover);
+    if (!alvo.length) return;
+    $('#t-confirmar').textContent = alvo.length === 1 ? `Remover «${alvo[0].projeto}»?` : `Remover ${alvo.length} auditorias?`;
+    $('#d-confirmar').innerHTML = `<p>Apaga o relatório, as capturas e o registo da execução. Não é possível recuperar.</p><p>O GitHub abre num novo separador. Carregue lá em «Create» para confirmar.</p>`;
+    $('#confirmar-sim').onclick = () => { $('#confirmar').close(); pedirRemocao(alvo.map((a) => a.id)); };
+    $('#confirmar').showModal(); $('#confirmar-nao').focus();
+  });
+  $('#confirmar-nao').addEventListener('click', () => $('#confirmar').close());
+  function pedirRemocao(ids) {
+    const corpo = `Pedido para remover auditorias. Carregue em «Create» para confirmar.\n\n\`\`\`json\n${JSON.stringify({ remover: ids })}\n\`\`\`\n`;
+    window.open(`${GH}/issues/new?title=${encodeURIComponent('[Remover] Auditorias')}&body=${encodeURIComponent(corpo)}`, '_blank', 'noopener');
+    $('#remocao').textContent = 'À espera da remoção. Confirme o pedido no GitHub; a lista atualiza-se sozinha alguns minutos depois.';
+    clearTimeout(relogioRemocao); const inicio = Date.now();
+    const ver = async () => {
+      try {
+        await carregar();
+        if (!auditorias.some((a) => ids.includes(a.id))) {
+          desenhar(); $('#remocao').textContent = ids.length === 1 ? 'Auditoria removida.' : `${ids.length} auditorias removidas.`;
+          if (ids.includes(new URLSearchParams(location.search).get('auditoria'))) { history.replaceState(null, '', location.pathname); $('#sec-resultado').hidden = true; $('#resultado').innerHTML = ''; document.title = 'Auditoria WCAG 2.2 A/AA'; }
+          return;
+        }
+      } catch (x) { /* falha de rede passageira: volta a tentar */ }
+      if (Date.now() - inicio > 1800000) { $('#remocao').textContent = 'A remoção ainda não aconteceu. Confirme se criou o pedido no GitHub.'; return; }
+      relogioRemocao = setTimeout(ver, 15000);
+    };
+    relogioRemocao = setTimeout(ver, 15000);
   }
 
   // ---------- espera pelo relatório

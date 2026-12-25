@@ -105,7 +105,18 @@ test('publicação: guarda em paralelo sem perder nada e apaga', { skip: process
   await Promise.all(ids.map((id, k) => { const d = path.join(tmp, `p${k}`); fs.mkdirSync(d); fs.writeFileSync(path.join(d, 'ficha.json'), JSON.stringify({ id, criada: `2027-01-0${k + 1}` })); return new Promise((ok, no) => spawn('bash', [sh, 'guardar', d], { env }).on('close', (c) => (c ? no(new Error(`código ${c}`)) : ok()))); }));
   const ver = () => JSON.parse(execFileSync('git', ['-C', remoto, 'show', 'relatorios:indice.json'])).auditorias.map((a) => a.id);
   assert.deepStrictEqual(ver(), ids.slice().reverse());
-  execFileSync('bash', [sh, 'apagar', ids[1]], { env });
+  const lista = path.join(tmp, 'ids.txt'), fichas = path.join(tmp, 'fichas.json');
+  fs.writeFileSync(lista, `${ids[1]}\n`); execFileSync('bash', [sh, 'apagar', lista, fichas], { env });
+  assert.deepStrictEqual(JSON.parse(fs.readFileSync(fichas)).map((x) => x.id), [ids[1]]);
   assert.deepStrictEqual(ver(), [ids[2], ids[0]]);
+  fs.writeFileSync(lista, '../x\n'); assert.throws(() => execFileSync('bash', [sh, 'apagar', lista, fichas], { env, stdio: 'ignore' }));
   assert.strictEqual(String(execFileSync('git', ['-C', remoto, 'rev-list', '--count', 'relatorios'])).trim(), '1');
+});
+test('remoção: valida o pedido e limpa a execução e o pedido', () => {
+  const R = require('../scripts/github/remover'); const id = novoId(); const issue = (d) => ({ issue: { body: `x\n\`\`\`json\n${JSON.stringify(d)}\n\`\`\`` } });
+  assert.deepStrictEqual(R.ids(issue({ remover: [id, id] })), [id]); assert.deepStrictEqual(R.ids({ inputs: { ids: id } }), [id]);
+  for (const d of [{}, { remover: [] }, { remover: ['../..'] }, { remover: [id, 5] }, { remover: 'todas' }]) assert.throws(() => R.ids(issue(d)));
+  const ch = []; const gh = (...a) => { ch.push(a.join(' ')); if (a[2] && a[2].endsWith('/runs/9')) throw new Error('HTTP 500'); return '[{"id":7}]'; };
+  const falhas = R.rasto([{ execucao: 'https://github.com/a/b/actions/runs/5', issue: 3 }, { execucao: 'https://github.com/a/b/actions/runs/9', issue: null }], 'a/b', gh);
+  assert.deepStrictEqual(falhas, ['execução 9']); assert.ok(ch.includes('-X DELETE repos/a/b/actions/runs/5') && ch.includes('-X DELETE repos/a/b/issues/comments/7') && ch.some((c) => c.includes('PATCH repos/a/b/issues/3')));
 });

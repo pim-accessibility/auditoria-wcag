@@ -1,30 +1,52 @@
-name: Apagar uma auditoria
+name: Remover auditorias
+run-name: Remover auditorias
 
 on:
+  issues:
+    types: [opened]
   workflow_dispatch:
     inputs:
-      id:
-        description: Identificador da auditoria (aparece no resultado, por exemplo 20270110-0930-a1b2c3)
+      ids:
+        description: Identificadores das auditorias, separados por espaços (por exemplo 20270110-0930-a1b2c3)
         required: true
         type: string
 
 permissions: {}
 
 jobs:
-  apagar:
+  remover:
+    # Só pedidos de quem tem acesso ao repositório
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (startsWith(github.event.issue.title, '[Remover]') &&
+       contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.issue.author_association))
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      issues: write
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - env:
-          GH_TOKEN: ${{ github.token }}
-          ID: ${{ inputs.id }}
-        run: scripts/github/publicar.sh apagar "$ID"
+      - run: node scripts/github/remover.js ler "$RUNNER_TEMP/ids.txt"
+      - name: Remover os relatórios
+        run: scripts/github/publicar.sh apagar "$RUNNER_TEMP/ids.txt" "$RUNNER_TEMP/fichas.json"
+      - name: Limpar execuções e pedidos
+        run: node scripts/github/remover.js rasto "$RUNNER_TEMP/fichas.json" "$RUNNER_TEMP/resposta.md"
+      - name: Responder ao pedido
+        if: ${{ always() && github.event_name == 'issues' }}
+        env:
+          NUMERO: ${{ github.event.issue.number }}
+        run: |
+          [ -f "$RUNNER_TEMP/resposta.md" ] || echo "A remoção não foi concluída. Veja o registo em Actions › Remover auditorias." > "$RUNNER_TEMP/resposta.md"
+          gh issue comment "$NUMERO" --repo "$GITHUB_REPOSITORY" --body-file "$RUNNER_TEMP/resposta.md"
+          gh issue close "$NUMERO" --repo "$GITHUB_REPOSITORY"
+
   pagina:
-    needs: apagar
+    needs: remover
     permissions:
       contents: read
       pages: write

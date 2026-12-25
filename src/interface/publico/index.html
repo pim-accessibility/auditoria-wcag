@@ -99,10 +99,18 @@
   </section>
 
   <section aria-labelledby="t-historico" id="sec-historico">
-    <h2 id="t-historico">Auditorias anteriores</h2>
+    <h2 id="t-historico" tabindex="-1">Auditorias anteriores</h2>
     <p class="ajuda" id="pasta-dados"></p>
     <div id="historico"><p>A carregar…</p></div>
   </section>
 </main>
+<dialog id="confirmar" aria-labelledby="t-confirmar" aria-describedby="d-confirmar">
+  <h2 id="t-confirmar"></h2>
+  <div id="d-confirmar"></div>
+  <div class="acoes">
+    <button type="button" class="botao perigo" id="confirmar-sim">Remover</button>
+    <button type="button" class="botao secundario" id="confirmar-nao">Cancelar</button>
+  </div>
+</dialog>
 </body>
 </html>
