@@ -9,6 +9,7 @@ const PWX = {
   'atajo-global': def(['2.1.4'], 'La página escucha el teclado de forma global', 'A página escuta o teclado de forma global'),
   'orden-foco': def(['2.4.3'], 'Orden del foco que retrocede o tabindex positivo', 'Ordem do foco que recua ou tabindex positivo'),
   'foco-invisible': def(['2.4.7'], 'El foco llega a un elemento que no se ve', 'O foco chega a um elemento que não se vê'),
+  'foco-retirado': def(['2.1.1', '2.4.7', '3.2.1'], 'La página retira el foco al recibirlo', 'A página retira o foco ao recebê-lo'),
   'cambio-al-foco': def(['3.2.1'], 'Recibir el foco cambia de página o abre una ventana', 'Receber o foco muda de página ou abre uma janela'),
   'saltar-contenido': def(['2.4.1'], 'Enlace para saltar que no lleva a ningún destino', 'Ligação para saltar que não leva a nenhum destino'),
   'hover-foco': def(['1.4.13'], 'Contenido que aparece al pasar el puntero', 'Conteúdo que aparece ao passar o ponteiro'),
@@ -76,7 +77,7 @@ async function oyentes(ctx, page) {
 }
 
 async function percurso(ctx, page, url) {
-  await page.evaluate(() => { window.scrollTo(0, 0); if (document.activeElement) document.activeElement.blur(); });
+  await page.evaluate(() => { window.scrollTo(0, 0); if (document.activeElement) document.activeElement.blur(); window.__foco = null; document.addEventListener('focus', (e) => { window.__foco = e.composedPath()[0]; }, true); });
   const pasos = []; const vistos = new Set(); let cambio = null, ultimo = null;
   const popup = () => { cambio = 'popup'; }; page.on('popup', popup);
   for (let i = 0; i < 200; i++) {
@@ -84,10 +85,13 @@ async function percurso(ctx, page, url) {
     if (page.url().split('#')[0] !== url.split('#')[0]) cambio = 'url';
     if (cambio) break;
     const f = await page.evaluate(() => {
-      let e = document.activeElement; if (!e || e === document.body) return null;
+      let e = document.activeElement; const recebeu = window.__foco; window.__foco = null;
+      // Recebeu o foco e já não o tem: a página retirou-o
+      const retirado = (!e || e === document.body) && recebeu && recebeu.isConnected; if (retirado) e = recebeu;
+      if (!e || e === document.body) return null;
       const u = window.__u, r = e.getBoundingClientRect(), s = getComputedStyle(e);
       let op = 1; for (let a = e; a; a = a.parentElement) op *= Number(getComputedStyle(a).opacity);
-      return { ...u.el(e), papel: u.papel(e), nombre: u.nombre(e).slice(0, 120), x: Math.round(r.left + scrollX), y: Math.round(r.top + scrollY), ancho: Math.round(r.width), alto: Math.round(r.height), tabindex: e.tabIndex, fijo: (() => { for (let a = e; a; a = a.parentElement) if (/fixed|sticky/.test(getComputedStyle(a).position)) return true; return false; })(),
+      return { ...u.el(e), retirado: !!retirado, papel: u.papel(e), nombre: u.nombre(e).slice(0, 120), x: Math.round(r.left + scrollX), y: Math.round(r.top + scrollY), ancho: Math.round(r.width), alto: Math.round(r.height), tabindex: e.tabIndex, fijo: (() => { for (let a = e; a; a = a.parentElement) if (/fixed|sticky/.test(getComputedStyle(a).position)) return true; return false; })(),
         oculto: r.width < 2 || r.height < 2 || s.visibility === 'hidden' || op < 0.05 || r.right + scrollX <= 0 || r.bottom + scrollY <= 0 };
     }).catch(() => null);
     if (!f) { if (pasos.length) break; continue; }
@@ -205,13 +209,14 @@ async function analizar({ abrir, pagina, viewport, r, ej, avisos }) {
       const saltos = [];
       p.pasos.forEach((f, i) => { const a = p.pasos[i - 1]; if (f.tabindex > 0) saltos.push({ ...f, i, m: `tabindex="${f.tabindex}": altera el orden natural.` }); else if (a && !a.fijo && !f.fijo && !a.oculto && !f.oculto && f.y + f.alto < a.y - 40 && f.x <= a.x + 5) saltos.push({ ...f, i, m: `El foco retrocede: pasa de y=${a.y} px a y=${f.y} px sin cambiar de columna.` }); });
       decidir('orden-foco', saltos, (i) => i.m, p.pasos.length > 0, { focos: p.pasos.length });
+      decidir('foco-retirado', p.pasos.filter((f) => f.retirado), 'Recibe el foco con Tab y lo pierde de inmediato (por ejemplo, onfocus="blur()"): no se puede activar con teclado.', p.pasos.length > 0);
       decidir('foco-invisible', p.pasos.filter((f) => f.oculto && f.papel !== 'iframe'), 'Recibe el foco y no se ve en pantalla.', p.pasos.length > 0);
       const u = p.pasos[p.pasos.length - 1];
       if (p.cambio) res.push(r('cambio-al-foco', { veredicto: 'revisar', mensaje: p.cambio === 'url' ? 'La página cambió de dirección al avanzar con Tab.' : 'Se abrió una ventana al avanzar con Tab.', elemento: u ? { xpath: u.xpath, html: u.html } : { xpath: '/html[1]', html: '<html>' } }));
       ej('cambio-al-foco', p.cambio ? 'warning' : p.pasos.length ? 'passed' : 'inapplicable', {});
       const s = await k.page.evaluate((xs) => xs.map((x) => document.evaluate(x, document, null, 9, null).singleNodeValue).filter((e) => e && e.matches('a[href^="#"]') && /salt|skip|pular|ir (al|para|a) /i.test(window.__u.nombre(e))).map((e) => ({ ...window.__u.el(e), destino: e.hash.slice(1), existe: !!(e.hash.length > 1 && (document.getElementById(decodeURIComponent(e.hash.slice(1))) || document.getElementsByName(e.hash.slice(1))[0])) })), p.pasos.slice(0, 5).map((f) => f.xpath));
       decidir('saltar-contenido', s.filter((x) => !x.existe), (i) => `El destino «#${i.destino}» no existe.`, s.length > 0);
-      const probl = new Map(); saltos.forEach((x) => probl.set(x.i, 'ordem')); p.pasos.forEach((f, i) => { if (f.oculto && f.papel !== 'iframe') probl.set(i, 'invisivel'); else if (!f.nombre && f.papel !== 'iframe') probl.set(i, 'sem-nome'); });
+      const probl = new Map(); saltos.forEach((x) => probl.set(x.i, 'ordem')); p.pasos.forEach((f, i) => { if (f.retirado) probl.set(i, 'retirado'); else if (f.oculto && f.papel !== 'iframe') probl.set(i, 'invisivel'); else if (!f.nombre && f.papel !== 'iframe') probl.set(i, 'sem-nome'); });
       out.teclado = { cambio: p.cambio, cortado: p.pasos.length >= 200, pasos: p.pasos.map((f, i) => ({ papel: f.papel, nombre: f.nombre, xpath: f.xpath, aviso: probl.get(i) || null })) };
     } finally { await k.ctx.close(); }
   });

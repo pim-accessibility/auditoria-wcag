@@ -4,8 +4,10 @@ const fs = require('fs');
 const PAPEL = '(?:button|link|graphic|edit|combo box|check box|radio button|slider|spin button|list box|menu item|tab|toggle button|menu button|dialog)';
 const ESTADO = '(?:clickable|not checked|checked|not pressed|pressed|expanded|collapsed|unavailable|required|invalid entry|multi line|has auto ?complete|read only|blank|focused|visited|same page|opens .*|sub ?menu|has details|selected|not selected|\\d+ of \\d+)';
 const SEM_NOME = new RegExp(`^(?:${ESTADO}[\\s,]+)*${PAPEL}(?:[\\s,]+${ESTADO})*$`);
-const GENERICO = /^(?:visited[\s,]+)?link[\s,]+(?:visited[\s,]+)?(aqui|clique aqui|ver|ver mais|saber mais|saiba mais|ler mais|mais|aquí|haga clic aquí|ver más|leer más|saber más|más|más información|here|click here|more|read more|learn more)$/i;
-function indicio(frase) { const f = String(frase).replace(/\s+/g, ' ').replace(/[\s,]+$/, '').trim(); return SEM_NOME.test(f) ? 'sem-nome' : GENERICO.test(f) ? 'nome-generico' : null; }
+// O NVDA junta vários elementos na mesma linha e anuncia o papel antes (leitura) ou depois (Tab) do nome
+const TEXTO = '(?:aqui|clique aqui|ver|ver mais|saber mais|saiba mais|ler mais|mais|aquí|haga clic aquí|ver más|leer más|saber más|más|más información|here|click here|more|read more|learn more)[.…]*';
+const GENERICO = new RegExp(`(?:^|, )(?:link, (?:visited, )?${TEXTO}|${TEXTO}, (?:visited, )?link)(?:,|$)`, 'i');
+function indicio(frase) { const f = String(frase).replace(/\s+/g, ' ').replace(/[\s,]+$/, '').trim(); return SEM_NOME.test(f) || /\bunlabell?ed graphic\b/i.test(f) ? 'sem-nome' : GENERICO.test(f) ? 'nome-generico' : null; }
 function leer(ruta) {
   const d = JSON.parse(fs.readFileSync(ruta, 'utf8'));
   const marcar = (l) => (l || []).map((frase) => ({ frase, indicio: indicio(frase) }));

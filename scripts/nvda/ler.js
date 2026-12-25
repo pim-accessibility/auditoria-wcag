@@ -55,12 +55,15 @@ async function lerPagina({ page, nvda, C, teclas, mod, url }) {
   const titulos = await recolher(nvda, () => nvda.nextHeading(), LIMITES.titulos, fim + 60000, (f) => /no next heading/i.test(f));
   await page.evaluate(() => { window.scrollTo(0, 0); if (document.activeElement) document.activeElement.blur(); });
   await topo(amb);
-  const vistos = new Set(); const tab = [];
+  // Regista cada foco, mesmo que a página o retire logo a seguir (onfocus="blur()")
+  await page.evaluate(() => { window.__focos = 0; document.addEventListener('focus', () => { window.__focos++; }, true); });
+  const vistos = new Set(); const tab = []; let focos = 0;
   for (let i = 0; i < LIMITES.tab && Date.now() < fim + 180000; i++) {
     await nvda.clearSpokenPhraseLog(); await nvda.press('Tab'); await pausa(80);
-    const chave = await page.evaluate(() => { const e = document.activeElement; if (!e || e === document.body) return null; const p = []; for (let a = e; a; a = a.parentElement) p.push([...(a.parentElement ? a.parentElement.children : [a])].indexOf(a)); return p.join('.'); }).catch(() => null);
-    if (!chave || vistos.has(chave)) break; // saiu da página ou deu a volta
-    vistos.add(chave); const f = limpar((await nvda.spokenPhraseLog()).join(', ')); tab.push(f || '(silêncio)');
+    const chave = await page.evaluate(() => { const e = document.activeElement; if (!e || e === document.body) return `perdido:${window.__focos}`; const p = []; for (let a = e; a; a = a.parentElement) p.push([...(a.parentElement ? a.parentElement.children : [a])].indexOf(a)); return p.join('.'); }).catch(() => null);
+    const n = await page.evaluate(() => window.__focos).catch(() => focos);
+    if (!chave || vistos.has(chave) || n === focos) break; // saiu da página ou deu a volta
+    focos = n; vistos.add(chave); const f = limpar((await nvda.spokenPhraseLog()).join(', ')); tab.push(f || '(silêncio)');
   }
   return { url, cortado: leitura.cortado, leitura: leitura.frases, titulos: titulos.frases, tab };
 }

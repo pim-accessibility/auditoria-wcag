@@ -72,7 +72,7 @@ async function generar({ datos, paginas, idioma, proyecto, fecha, versiones, rut
   if ((datos.lecturas || []).length) hoja(t.leitor.l, [[t.col.pagina, 'pag', 24], ['N', 'n', 7], [t.leitor.an, 'f', 60], [t.leitor.tp, 'i', 36], [t.col.componente, 'x', 50], [t.col.evidencia, 'h', 60]],
     datos.lecturas.flatMap((l) => l.frases.map((f, k) => ({ pag: nomPag(l.pagina), n: k + 1, f: f.frase, i: f.indicio ? (f.indicio === 'sem-nome' ? t.leitor.sn : t.leitor.ng) : '', x: f.xpath || '', h: f.html || '' }))));
 
-  const x = t.extra; const AVISO = { ordem: x.ordem, invisivel: x.invisivel, 'sem-nome': x.semnome };
+  const x = t.extra; const AVISO = { ordem: x.ordem, invisivel: x.invisivel, retirado: x.retirado, 'sem-nome': x.semnome };
   if ((datos.teclados || []).length) hoja(x.tec, [[t.col.pagina, 'pag', 24], ['N', 'n', 7], [x.papel, 'p', 16], [x.nom, 'nom', 50], [x.avi, 'a', 18], ['XPath', 'x', 60]],
     datos.teclados.flatMap((k) => k.pasos.map((f, i) => ({ pag: nomPag(k.pagina), n: i + 1, p: f.papel, nom: f.nombre, a: f.aviso ? AVISO[f.aviso] : '', x: f.xpath }))));
   if (datos.nvda && datos.nvda.paginas.length) hoja('NVDA', [[t.col.pagina, 'pag', 24], [x.vis, 'v', 22], ['N', 'n', 7], [t.leitor.an, 'f', 70], [t.leitor.tp, 'i', 36]],

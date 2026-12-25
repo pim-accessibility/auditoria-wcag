@@ -16,7 +16,7 @@ const MANUAL = {
     <a href="#nada">Saltar para o conteúdo</a>${NAV([['a', 'Início'], ['b', 'Contas'], ['c', 'Contacto']])}<main><h1>Título 1</h1>
     <div class="fixo">Texto numa caixa de altura fixa</div><div id="so">Só rato</div><p>Carregue no botão verde à direita.</p><div class="g"></div>
     <a class="t" href="/d">Ajuda<span class="dica">Dica que aparece</span></a><input class="fraco" aria-label="Nome"><button tabindex="3">Terceiro</button><div class="f"><span>um</span><span>dois</span></div>
-    <video src="v.mp4" controls></video><div id="gesto" style="width:50px;height:50px">x</div></main>
+    <a href="/perde" onfocus="this.blur()">Perde o foco</a><a href="/z">Depois</a><video src="v.mp4" controls></video><div id="gesto" style="width:50px;height:50px">x</div></main>
     <script>so.addEventListener('click',()=>{});document.addEventListener('keydown',()=>{});gesto.addEventListener('touchmove',()=>{});window.addEventListener('devicemotion',()=>{})</script></body></html>`,
   '/limpa': `<!doctype html><html lang="pt"><head><title>Limpa</title><style>body{font:1rem sans-serif}</style></head><body>${NAV([['b', 'Contas'], ['a', 'Início'], ['c', 'Fale connosco']])}<main><h1>Horário de atendimento</h1><p>Abrimos às nove horas.</p></main></body></html>`
 };
@@ -74,12 +74,12 @@ test('complementares: assinala cada caso, não inventa casos e nunca confirma', 
   const r = JSON.parse(fs.readFileSync(path.join(dir, 'resultados.json')));
   const regras = (i) => new Set(r.registro.filter((x) => x.pagina === i && x.herramienta === 'playwright').map((x) => x.codigoRegla));
   const casos = regras(0), limpa = regras(1);
-  const novas = ['solo-raton', 'atajo-global', 'orden-foco', 'saltar-contenido', 'hover-foco', 'texto-200', 'contraste-control', 'video-grabado', 'orden-visual', 'referencia-sensorial', 'movimiento', 'gesto', 'movimiento-dispositivo', 'encabezado-generico'];
+  const novas = ['solo-raton', 'atajo-global', 'orden-foco', 'foco-retirado', 'saltar-contenido', 'hover-foco', 'texto-200', 'contraste-control', 'video-grabado', 'orden-visual', 'referencia-sensorial', 'movimiento', 'gesto', 'movimiento-dispositivo', 'encabezado-generico'];
   for (const x of novas) { assert.ok(casos.has(x), `falta ${x}`); assert.ok(!limpa.has(x), `falso alarme ${x}`); }
   assert.ok(r.problemas.some((p) => p.clave === 'navegacion-coherente') && r.problemas.some((p) => p.clave === 'identificacion-coherente'));
   assert.ok(r.registro.filter((x) => novas.includes(x.codigoRegla)).every((x) => x.decision.estado === 'validar'));
   assert.deepStrictEqual(r.criterios.filter((c) => c.estado === 'no-testado').map((c) => c.id), ['3.2.6']); // sem ligações de ajuda nas páginas de teste
-  assert.strictEqual(r.escalas[0].vistas.length, 4); assert.ok(r.teclados[0].pasos.length >= 7);
+  assert.strictEqual(r.escalas[0].vistas.length, 4); assert.ok(r.teclados[0].pasos.length >= 9); assert.ok(r.teclados[0].pasos.some((p) => p.nombre === 'Depois'));
   assert.strictEqual(r.resumen.nvda.paginas, 1); assert.strictEqual(r.resumen.nvda.indicios, 1);
   assert.ok(fs.existsSync(path.join(pub, 'evidencias', 'p01-9002.jpg')));
   const h = fs.readFileSync(path.join(pub, 'informe-es.html'), 'utf8'); for (const x of ['id="teclado"', 'id="escala"', 'id="nvda"', 'id="guia"']) assert.ok(h.includes(x), x); assert.doesNotMatch(h, /undefined/);
@@ -88,7 +88,9 @@ test('nvda: deteta o fim da página, os indícios e a janela errada', async () =
   const { recolher, lerPagina } = require('../scripts/nvda/ler'); const { indicio: iN } = require('../src/motores/nvda');
   for (const x of ['button', 'clickable, button', 'edit, blank', 'graphic', 'check box, not checked']) assert.strictEqual(iN(x), 'sem-nome', x);
   for (const x of ['button, Enviar', 'heading, level 1, Olá', 'Tab', 'link, Ajuda', 'main landmark']) assert.strictEqual(iN(x), null, x);
-  assert.strictEqual(iN('link, ver mais'), 'nome-generico');
+  // Frases reais do NVDA 2026.3.2 no site de demonstração do W3C
+  for (const x of ['link, ver mais', 'graphic, bullet, Killer bees., link, Click here, dot', 'link, Read More...', 'Click here, link']) assert.strictEqual(iN(x), 'nome-generico', x);
+  assert.strictEqual(iN('link, Unlabeled graphic, nav home'), 'sem-nome'); assert.strictEqual(iN('link, Annotations'), null); assert.strictEqual(iN('News, link'), null);
   const falso = (frases) => { let i = -1, log = []; return { next: async () => { i = Math.min(i + 1, frases.length - 1); log = [frases[i]]; }, nextHeading: async () => { log = ['no next heading']; }, press: async () => {}, perform: async () => {}, clearSpokenPhraseLog: async () => { log = []; }, spokenPhraseLog: async () => log, lastSpokenPhrase: async () => 'Teste - Google Chrome for Testing' }; };
   const n = falso(['um', 'dois', 'dois', 'fim']);
   assert.deepStrictEqual(await recolher(n, () => n.next(), 50, Date.now() + 5000), { frases: ['um', 'dois', 'dois', 'fim'], cortado: false });
