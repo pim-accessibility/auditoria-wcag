@@ -1,6 +1,6 @@
 {
   "name": "auditoria-wcag",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "Auditoría WCAG 2.2 A/AA asistida con QualWeb, axe-core y Playwright. La validación final es siempre del auditor.",
   "bin": {
     "auditar": "bin/auditar.js",

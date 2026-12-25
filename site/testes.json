@@ -39,7 +39,7 @@
    "pt": "Amostra de páginas",
    "es": "Muestra de páginas"
   },
-  "como": "Escolha a página inicial, um formulário, uma lista ou pesquisa, um conteúdo longo e um processo completo.",
+  "como": "Escolha a página inicial, um formulário, uma lista ou pesquisa, um conteúdo longo e um processo completo. Junte páginas com tabelas, vídeos, diálogos ou iframes, se houver.",
   "esperado": "Todos os tipos de página do site estão na amostra.",
   "criterios": [],
   "relatorio": "Só manual"
@@ -127,6 +127,41 @@
   "criterios": [
    "2.4.3",
    "2.1.2"
+  ],
+  "relatorio": "Só manual"
+ },
+ {
+  "id": "T63",
+  "fase": {
+   "pt": "Teclado",
+   "es": "Teclado"
+  },
+  "nome": {
+   "pt": "Foco depois de uma mudança",
+   "es": "Foco después de un cambio"
+  },
+  "como": "Apague um item, carregue mais resultados e avance num processo.",
+  "esperado": "O foco vai para um sítio lógico e não volta ao início da página.",
+  "criterios": [
+   "2.4.3"
+  ],
+  "relatorio": "Só manual"
+ },
+ {
+  "id": "T62",
+  "fase": {
+   "pt": "Teclado",
+   "es": "Teclado"
+  },
+  "nome": {
+   "pt": "Teclas dos componentes",
+   "es": "Teclas de los componentes"
+  },
+  "como": "Use separadores, menus, calendários e listas com setas, Enter, Espaço e Esc.",
+  "esperado": "Funcionam com as teclas habituais. Se usarem outras, há instruções.",
+  "criterios": [
+   "2.1.1",
+   "3.3.2"
   ],
   "relatorio": "Só manual"
  },
@@ -234,6 +269,23 @@
   "relatorio": "Resultados a validar"
  },
  {
+  "id": "T59",
+  "fase": {
+   "pt": "Leitor de ecrã",
+   "es": "Lector de pantalla"
+  },
+  "nome": {
+   "pt": "Título quando a vista muda",
+   "es": "Título cuando cambia la vista"
+  },
+  "como": "Em sites que mudam de ecrã sem recarregar, mude de vista e ouça o título com NVDA+T.",
+  "esperado": "O título muda e descreve a nova vista.",
+  "criterios": [
+   "2.4.2"
+  ],
+  "relatorio": "Só manual"
+ },
+ {
   "id": "T15",
   "fase": {
    "pt": "Leitor de ecrã",
@@ -261,7 +313,7 @@
    "es": "Encabezados"
   },
   "como": "Percorra com H ou abra a lista com NVDA+F7.",
-  "esperado": "Os títulos visíveis são anunciados com o nível certo e descrevem o conteúdo.",
+  "esperado": "Os títulos visíveis são anunciados com o nível certo e descrevem o conteúdo. Texto que não é título não está marcado como título.",
   "criterios": [
    "1.3.1",
    "2.4.6"
@@ -287,6 +339,24 @@
   "relatorio": "Leitor de ecrã virtual"
  },
  {
+  "id": "T60",
+  "fase": {
+   "pt": "Leitor de ecrã",
+   "es": "Lector de pantalla"
+  },
+  "nome": {
+   "pt": "Iframes",
+   "es": "Iframes"
+  },
+  "como": "Percorra com M, por exemplo em vídeos, mapas e pagamentos.",
+  "esperado": "Cada iframe com conteúdo tem um título que diz o que é.",
+  "criterios": [
+   "2.4.1",
+   "4.1.2"
+  ],
+  "relatorio": "Resultados a validar"
+ },
+ {
   "id": "T18",
   "fase": {
    "pt": "Leitor de ecrã",
@@ -296,12 +366,29 @@
    "pt": "Imagens",
    "es": "Imágenes"
   },
-  "como": "Percorra com G.",
+  "como": "Percorra com G. Veja também ícones e imagens de fundo com informação.",
   "esperado": "As imagens informativas têm uma alternativa equivalente e as decorativas são ignoradas.",
   "criterios": [
    "1.1.1"
   ],
   "relatorio": "NVDA"
+ },
+ {
+  "id": "T61",
+  "fase": {
+   "pt": "Leitor de ecrã",
+   "es": "Lector de pantalla"
+  },
+  "nome": {
+   "pt": "Gráficos e imagens complexas",
+   "es": "Gráficos e imágenes complejas"
+  },
+  "como": "Procure gráficos, mapas, infografias e esquemas.",
+  "esperado": "Há uma alternativa curta e uma descrição completa, em texto ou tabela.",
+  "criterios": [
+   "1.1.1"
+  ],
+  "relatorio": "Só manual"
  },
  {
   "id": "T19",
@@ -389,6 +476,24 @@
   "relatorio": "Só manual"
  },
  {
+  "id": "T68",
+  "fase": {
+   "pt": "Leitor de ecrã",
+   "es": "Lector de pantalla"
+  },
+  "nome": {
+   "pt": "Leitor de ecrã no telemóvel",
+   "es": "Lector de pantalla en el móvil"
+  },
+  "como": "Percorra as tarefas principais com o VoiceOver no iPhone e o TalkBack no Android.",
+  "esperado": "Consegue concluir as tarefas com os gestos do leitor de ecrã.",
+  "criterios": [
+   "4.1.2",
+   "2.5.1"
+  ],
+  "relatorio": "Só manual"
+ },
+ {
   "id": "T24",
   "fase": {
    "pt": "Ampliação",
@@ -421,6 +526,23 @@
    "1.4.4"
   ],
   "relatorio": "Ampliação do texto"
+ },
+ {
+  "id": "T64",
+  "fase": {
+   "pt": "Ampliação",
+   "es": "Ampliación"
+  },
+  "nome": {
+   "pt": "Zoom no telemóvel",
+   "es": "Zoom en el móvil"
+  },
+  "como": "Num telemóvel, amplie a página com dois dedos.",
+  "esperado": "O zoom não está bloqueado.",
+  "criterios": [
+   "1.4.4"
+  ],
+  "relatorio": "Resultados a validar"
  },
  {
   "id": "T26",
@@ -483,7 +605,7 @@
    "pt": "Contraste do texto",
    "es": "Contraste del texto"
   },
-  "como": "Meça o texto normal, em hover, com foco e sobre imagens.",
+  "como": "Meça o texto normal, em hover, com foco e sobre imagens ou fundos em movimento.",
   "esperado": "Pelo menos 4,5:1, ou 3:1 em texto grande.",
   "criterios": [
    "1.4.3"
@@ -517,7 +639,7 @@
    "pt": "Informação sem depender da cor",
    "es": "Información sin depender del color"
   },
-  "como": "Veja a página em escala de cinzentos.",
+  "como": "Veja a página em escala de cinzentos, incluindo as ligações dentro do texto.",
   "esperado": "Ligações, erros, estados e gráficos continuam a distinguir-se.",
   "criterios": [
    "1.4.1"
@@ -569,13 +691,31 @@
    "es": "Etiquetas"
   },
   "como": "Veja cada campo e ouça-o com o NVDA (tecla F).",
-  "esperado": "Cada campo tem etiqueta visível e anunciada, com o formato e se é obrigatório.",
+  "esperado": "Cada campo tem etiqueta visível e anunciada, com o formato e se é obrigatório. O texto de exemplo dentro do campo não é a única etiqueta.",
   "criterios": [
    "3.3.2",
    "1.3.1",
    "4.1.2"
   ],
   "relatorio": "NVDA"
+ },
+ {
+  "id": "T65",
+  "fase": {
+   "pt": "Formulários",
+   "es": "Formularios"
+  },
+  "nome": {
+   "pt": "Grupos de campos",
+   "es": "Grupos de campos"
+  },
+  "como": "Percorra botões de opção, caixas de seleção e datas em vários campos com o NVDA.",
+  "esperado": "Ouve o nome do grupo além do nome de cada opção.",
+  "criterios": [
+   "1.3.1",
+   "3.3.2"
+  ],
+  "relatorio": "Só manual"
  },
  {
   "id": "T35",
@@ -680,6 +820,23 @@
   "relatorio": "Só manual"
  },
  {
+  "id": "T66",
+  "fase": {
+   "pt": "Formulários",
+   "es": "Formularios"
+  },
+  "nome": {
+   "pt": "CAPTCHA",
+   "es": "CAPTCHA"
+  },
+  "como": "Procure testes para provar que é uma pessoa.",
+  "esperado": "A imagem diz para que serve e há uma alternativa que não depende da visão.",
+  "criterios": [
+   "1.1.1"
+  ],
+  "relatorio": "Só manual"
+ },
+ {
   "id": "T41",
   "fase": {
    "pt": "Formulários",
@@ -748,6 +905,24 @@
    "1.2.1"
   ],
   "relatorio": "Resultados a validar"
+ },
+ {
+  "id": "T67",
+  "fase": {
+   "pt": "Multimédia",
+   "es": "Multimedia"
+  },
+  "nome": {
+   "pt": "Controlos do leitor multimédia",
+   "es": "Controles del reproductor"
+  },
+  "como": "Use os botões de reprodução, volume e legendas com o teclado e com o NVDA.",
+  "esperado": "Todos funcionam com o teclado e têm nome e estado.",
+  "criterios": [
+   "2.1.1",
+   "4.1.2"
+  ],
+  "relatorio": "Só manual"
  },
  {
   "id": "T45",

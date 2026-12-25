@@ -60,13 +60,13 @@ Há duas formas de a usar:
 
 A página tem três partes (sem auditoria, não aparece a segunda):
 
-1. **Testes manuais:** 58 testes que cobrem os 55 critérios. Marque Passa, Falha ou Não se aplica e aponte os erros, com captura se quiser.
+1. **Testes manuais:** 68 testes que cobrem os 55 critérios. Marque Passa, Falha ou Não se aplica e aponte os erros, com captura se quiser.
 2. **Resultados automáticos:** decida se cada resultado da auditoria é mesmo um erro.
 3. **Relatório final:** junta tudo em HTML, PDF ou Excel.
 
 As anotações ficam só no navegador onde foram feitas e nunca são publicadas. Para as passar para outro computador, use **Guardar cópia** e **Abrir cópia**. Um critério só aparece «Sem erros detetados» quando todos os seus testes e decisões estão feitos.
 
-Os testes estão em `site/testes.json`. A página é a mesma no GitHub e no computador. As auditorias feitas antes da versão 0.6.0 têm de ser repetidas.
+Os testes estão em `site/testes.json`. A lista foi comparada com a [checklist da Deque University para WCAG 2.2](https://dequeuniversity.com/checklists/web/) em dezembro de 2026. A página é a mesma no GitHub e no computador. As auditorias feitas antes da versão 0.6.0 têm de ser repetidas.
 
 ## NVDA
 
