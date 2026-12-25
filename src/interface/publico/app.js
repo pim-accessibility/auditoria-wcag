@@ -59,10 +59,10 @@
     const alvo = (b.dataset.remover === 'todas' ? auditorias : auditorias.filter((a) => a.id === b.dataset.remover)).filter((a) => a.estado !== 'em-curso');
     if (!alvo.length) { mostrarMensagem('Não é possível remover uma auditoria em curso. Espere que termine ou cancele-a.', true); return; }
     $('#t-confirmar').textContent = alvo.length === 1 ? `Remover «${alvo[0].projeto}»?` : `Remover ${alvo.length} auditorias?`;
-    $('#d-confirmar').innerHTML = '<p>Apaga do computador os relatórios, as capturas e a cópia dos ficheiros analisados. Não é possível recuperar.</p>';
+    $('#d-confirmar').innerHTML = '<p>Apaga do computador os relatórios, as capturas, a cópia dos ficheiros analisados e as suas anotações dos testes manuais. Não é possível recuperar.</p>';
     $('#confirmar-sim').onclick = async () => {
       $('#confirmar').close(); let feitas = 0, erro = null;
-      for (const a of alvo) { try { await api('DELETE', `/api/auditorias/${encodeURIComponent(a.id)}`); feitas++; if (atual && atual.id === a.id) { atual = null; $('#sec-resultado').hidden = true; $('#resultado').innerHTML = ''; } } catch (x) { erro = x.message; } }
+      for (const a of alvo) { try { await api('DELETE', `/api/auditorias/${encodeURIComponent(a.id)}`); feitas++; window.Validacao.armazem.apagar(a.id).catch(() => {}); if (atual && atual.id === a.id) { atual = null; $('#sec-resultado').hidden = true; $('#resultado').innerHTML = ''; } } catch (x) { erro = x.message; } }
       await carregarHistorico();
       mostrarMensagem(`${feitas === 1 ? 'Auditoria removida.' : `${feitas} auditorias removidas.`}${erro ? ` ${erro}` : ''}`, !!erro);
       $('#t-historico').focus();
@@ -100,6 +100,7 @@
         <p class="sec">Nenhum critério é marcado como conforme: a decisão final é do auditor.</p>` : ''}
       ${a.evidencias && a.evidencias.total ? `<p>Evidências: ${a.evidencias.guardadas} capturas de ecrã guardadas (${a.evidencias.total - a.evidencias.guardadas} elementos não estavam visíveis).</p>` : ''}
       ${s && s.paginasFalhadas ? `<p class="mensagem erro">Páginas não analisadas: ${s.paginasFalhadas}. O motivo está no início do relatório.</p>` : ''}
+      ${a.validacao ? `<h3>Testes manuais</h3><p>Faça os testes manuais, aponte os erros e gere o relatório final com tudo junto.</p><p><a class="botao" href="validar.html?auditoria=${encodeURIComponent(a.id)}">Fazer os testes manuais</a></p>` : ''}
       ${linguas}
       ${(() => { const l = [a.idioma, 'es', 'pt'].find((x) => ((a.relatorios || {})[x] || {}).html); return l ? `<h3>Relatório</h3><iframe class="moldura" title="Relatório de ${esc(a.projeto)} em ${LINGUAS[l]}" src="${base}${a.relatorios[l].html}"></iframe>` : ''; })()}
       ${a.ultimaRegeneracao && a.ultimaRegeneracao.estado === 'erro' ? `<p class="mensagem erro">A última regeneração falhou: ${esc(a.ultimaRegeneracao.erro || '')}</p>` : ''}
@@ -298,5 +299,10 @@
   }
   $('#fechar').addEventListener('click', () => fechar(false));
 
-  recuperarEstado().then(() => { ligarEventos(); carregarHistorico(); });
+  recuperarEstado().then(async () => {
+    ligarEventos(); carregarHistorico();
+    // Regresso da página dos testes manuais
+    const id = new URLSearchParams(location.search).get('auditoria');
+    if (id) { try { mostrarResultado(await api('GET', `/api/auditorias/${encodeURIComponent(id)}`), false); } catch (x) { /* já não existe */ } }
+  });
 })();

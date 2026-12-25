@@ -43,6 +43,7 @@ async function executar({ pedido: p, trabalho, publicar, execucao, nvda }) {
         fs.mkdirSync(path.dirname(para), { recursive: true }); fs.copyFileSync(de, para);
         zip.file(n, fs.readFileSync(de));
       }
+      fs.copyFileSync(path.join(trabalho, 'validacao.json'), path.join(publicar, 'validacao.json'));
       fs.writeFileSync(path.join(publicar, 'relatorio.zip'), await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' }));
       Object.assign(ficha, { estado: 'concluida', resumen: res.resumen,
         falhadas: res.paginas.filter((x) => x.falha).map((x) => ({ url: x.url, motivo: motivo(x.falha, 'pt') })),

@@ -49,6 +49,18 @@ A página não pede nem guarda palavras-passe ou tokens: o pedido é criado com 
 
 **Nenhuma ferramenta valida sozinha os 55 critérios.** As verificações próprias só assinalam casos «a validar». O kit não envia formulários nem carrega em botões, por isso erros de formulário, diálogos e mensagens de estado precisam de teste manual.
 
+## Testes manuais e relatório final
+
+Abra uma auditoria e carregue em **Fazer os testes manuais**. A página tem três partes:
+
+1. **Testes manuais:** 58 testes que cobrem os 55 critérios. Marque Passa, Falha ou Não se aplica e aponte os erros, com captura se quiser.
+2. **Resultados automáticos:** decida se cada resultado da auditoria é mesmo um erro.
+3. **Relatório final:** junta tudo em HTML, PDF ou Excel.
+
+As anotações ficam só no navegador onde foram feitas e nunca são publicadas. Para as passar para outro computador, use **Guardar cópia** e **Abrir cópia**. Um critério só aparece «Sem erros detetados» quando todos os seus testes e decisões estão feitos.
+
+Os testes estão em `site/testes.json`. A página é a mesma no GitHub e no computador. As auditorias feitas antes da versão 0.6.0 têm de ser repetidas.
+
 ## NVDA
 
 Corre num Windows do GitHub através do [Guidepup](https://github.com/guidepup/guidepup) (`scripts/nvda`). Se falhar, o resto da auditoria continua e o relatório diz porquê. Os anúncios aparecem em inglês. Limites por página: 400 anúncios, 60 títulos e 80 paragens de Tab. Na versão do computador não corre; pode juntar uma leitura feita em Windows com `--nvda ficheiro.json`.

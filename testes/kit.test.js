@@ -59,6 +59,7 @@ test('auditoria: mantém o relatório quando uma página está bloqueada', { tim
   assert.strictEqual(r.lecturas[0].frases.at(-1).frase, 'end of document');
   const h = fs.readFileSync(path.join(pub, 'informe-pt.html'), 'utf8');
   assert.match(h, /Páginas não analisadas/); assert.match(h, /Leitor de ecrã virtual/); assert.doesNotMatch(h, /Teste <b>/);
+  const val = JSON.parse(fs.readFileSync(path.join(pub, 'validacao.json'))); assert.strictEqual(val.criterios.length, 55); assert.ok(val.patrones.length && val.patrones.every((g) => h.includes(`id="t-${g.id}"`) && g.nombre.pt));
   for (const n of Object.values(f.ficheiros)) assert.ok(fs.statSync(path.join(pub, n)).size > 5000, n);
 });
 test('auditoria: um site bloqueado nunca gera resultados', { timeout: 120000 }, async () => {
@@ -119,4 +120,20 @@ test('remoção: valida o pedido e limpa a execução e o pedido', () => {
   const ch = []; const gh = (...a) => { ch.push(a.join(' ')); if (a[2] && a[2].endsWith('/runs/9')) throw new Error('HTTP 500'); return '[{"id":7}]'; };
   const falhas = R.rasto([{ execucao: 'https://github.com/a/b/actions/runs/5', issue: 3 }, { execucao: 'https://github.com/a/b/actions/runs/9', issue: null }], 'a/b', gh);
   assert.deepStrictEqual(falhas, ['execução 9']); assert.ok(ch.includes('-X DELETE repos/a/b/actions/runs/5') && ch.includes('-X DELETE repos/a/b/issues/comments/7') && ch.some((c) => c.includes('PATCH repos/a/b/issues/3')));
+});
+test('validação manual: estado final, relatório e cópia de segurança', async () => {
+  const V = require('../site/validacao-nucleo'); const testes = require('../site/testes.json'); const crit = require('../config/criterios.json').criterios;
+  const cobertos = new Set(testes.flatMap((t) => t.criterios)); assert.deepStrictEqual(crit.filter((c) => !cobertos.has(c.id)).map((c) => c.id), []);
+  assert.strictEqual(new Set(testes.map((t) => t.id)).size, testes.length); for (const t of testes) for (const k of ['pt', 'es']) assert.ok(t.nome[k] && t.fase[k]);
+  const dados = { proyecto: 'x', idioma: 'es', paginas: [], criterios: crit.map((c) => ({ id: c.id, nivel: c.nivel, nombre: c.nombre })), patrones: [{ id: 'G001', estado: 'confirmado', criterios: ['1.4.3'], nombre: { es: 'c', pt: 'c' }, veces: 1 }, { id: 'G002', estado: 'validar', criterios: ['2.4.4'], nombre: { es: 'l', pt: 'l' }, veces: 1 }] };
+  const e = V.vazio('a'); const est = (id) => V.criteriosFinais(dados, testes, e, 'es').find((c) => c.id === id).final;
+  assert.strictEqual(est('1.4.3'), 'falla'); assert.strictEqual(est('2.4.4'), 'pendiente'); assert.strictEqual(est('2.1.1'), 'pendiente');
+  for (const t of testes) e.testes[t.id] = { r: 'passa', erros: [], nota: '' };
+  assert.strictEqual(est('2.4.4'), 'pendiente', 'falta a decisão'); e.decisoes.G002 = { d: 'nao', nota: '' }; e.decisoes.G001 = { d: 'nao', nota: '' };
+  assert.ok(V.criteriosFinais(dados, testes, e, 'es').every((c) => c.final === 'sin-errores')); e.decisoes.G002.d = 'erro'; assert.strictEqual(est('2.4.4'), 'falla');
+  const et = testes.find((t) => t.criterios.length === 3); e.testes[et.id] = { r: 'falha', nota: '', erros: [{ id: 'e1', titulo: '<img src=x onerror=alert(1)>', onde: 'aqui', passos: '', criterios: [et.criterios[0]], gravidade: 'alta', img: null }] };
+  assert.strictEqual(est(et.criterios[0]), 'falla'); assert.strictEqual(est(et.criterios[2]), 'sin-errores'); // só falha o critério escolhido
+  const h = V.seccaoHtml(dados, testes, e, 'pt'); assert.ok(h.includes('M001') && !h.includes('<img src=x')); assert.doesNotMatch(h, /undefined/);
+  assert.deepStrictEqual(V.limpar(JSON.parse(JSON.stringify(e)), 'a'), e); assert.throws(() => V.limpar({ x: 1 }, 'a'));
+  assert.strictEqual(V.limpar({ v: 1, testes: { T01: { r: 'x"', erros: [{ id: '"><b>', img: 'javascript:1' }] } }, decisoes: {} }, 'a').testes.T01.erros[0].img, null);
 });

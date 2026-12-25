@@ -12,6 +12,7 @@ const JSZip = require('jszip');
 const RAIZ = path.join(__dirname, '..', '..');
 const AUDITAR = path.join(RAIZ, 'bin', 'auditar.js');
 const PUBLICO = path.join(__dirname, 'publico');
+const SITE = path.join(__dirname, '..', '..', 'site'); // a página dos testes manuais é a mesma que está no GitHub
 const VERSAO = require(path.join(RAIZ, 'package.json')).version;
 const PORTA = Number(process.env.AUDITORIA_PORTA) || 4787;
 const DADOS = path.resolve(process.env.AUDITORIA_DADOS || path.join(os.homedir(), 'Auditorias-WCAG'));
@@ -58,7 +59,7 @@ function auditoria(id) {
   const r = lerJson(path.join(dir, 'resultados.json'));
   const ev = lerJson(path.join(dir, 'evidencias', 'indice.json'), {});
   return {
-    ...meta, pasta: dir, relatorios: relatorios(dir),
+    ...meta, pasta: dir, relatorios: relatorios(dir), validacao: fs.existsSync(path.join(dir, 'validacao.json')),
     resumen: r ? r.resumen : meta.resumen || null,
     evidencias: { guardadas: Object.values(ev).filter((v) => v.archivo).length, total: Object.keys(ev).length }
   };
@@ -226,6 +227,7 @@ function enviarFicheiro(res, f, { descarregar, cabecalhos = {} } = {}) {
     fs.createReadStream(f).pipe(res);
   });
 }
+const CSP_VALIDAR = "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'";
 const CSP_APP = "default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
 
 // ---------- rotas
@@ -241,6 +243,8 @@ async function tratar(req, res) {
   }
 
   if (req.method === 'GET' && (p === '/' || p === '/index.html')) return enviarFicheiro(res, path.join(PUBLICO, 'index.html'), { cabecalhos: { 'Content-Security-Policy': CSP_APP } });
+  if (req.method === 'GET' && p === '/validar.html') return enviarFicheiro(res, path.join(SITE, 'validar.html'), { cabecalhos: { 'Content-Security-Policy': CSP_VALIDAR } });
+  if (req.method === 'GET' && /^\/(validar\.js|validar\.css|validacao-nucleo\.js|testes\.json|vendor\/exceljs\.min\.js)$/.test(p)) return enviarFicheiro(res, path.join(SITE, ...p.slice(1).split('/')));
   if (req.method === 'GET' && /^\/(app\.js|estilos\.css)$/.test(p)) return enviarFicheiro(res, path.join(PUBLICO, p.slice(1)));
 
   if (p === '/favicon.ico') { res.writeHead(204); return res.end(); }
@@ -324,7 +328,7 @@ async function tratar(req, res) {
   m = /^\/historico\/([^/]+)\/(.+)$/.exec(p);
   if (m && req.method === 'GET') {
     const [, id, rel] = m;
-    if (!idValido(id) || !/^(informe-(es|pt)\.(html|pdf|xlsx)|evidencias\/p\d+-\d+\.jpg)$/.test(rel)) return erro(res, 404, 'Ficheiro não encontrado.');
+    if (!idValido(id) || !/^(validacao\.json|informe-(es|pt)\.(html|pdf|xlsx)|evidencias\/p\d+-\d+\.jpg)$/.test(rel)) return erro(res, 404, 'Ficheiro não encontrado.');
     const descarregar = url.searchParams.has('descarregar') ? `${id}_${rel}` : null;
     return enviarFicheiro(res, path.join(DADOS, id, ...rel.split('/')), { descarregar });
   }

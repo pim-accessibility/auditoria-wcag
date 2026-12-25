@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Testes manuais · Auditoria WCAG 2.2 A/AA</title>
+<link rel="stylesheet" href="estilos.css">
+<link rel="stylesheet" href="validar.css">
+<script src="validacao-nucleo.js" defer></script>
+<script src="validar.js" defer></script>
+</head>
+<body>
+<a class="saltar" href="#principal">Saltar para o conteúdo principal</a>
+<header class="topo"><div class="contentor topo-linha"><p class="marca">Auditoria WCAG 2.2 A/AA</p><a id="voltar" href="./">Voltar às auditorias</a></div></header>
+<main id="principal" class="contentor" tabindex="-1">
+  <h1>Testes manuais</h1>
+  <p id="projeto">A carregar…</p>
+  <div id="conteudo" hidden>
+    <p class="aviso">O que escreve fica guardado só neste navegador e não é publicado. Se limpar os dados do navegador, perde-o: guarde uma cópia de segurança.</p>
+    <nav aria-label="Partes da validação"><ol class="partes"><li><a href="#t-testes">Testes manuais</a></li><li><a href="#t-decisoes">Resultados automáticos</a></li><li><a href="#t-final">Relatório final</a></li></ol></nav>
+    <div class="progresso"><p id="progresso"></p><p id="guardado" class="ajuda"></p></div>
+    <p id="alerta" role="alert"></p>
+
+    <section aria-labelledby="t-testes">
+      <h2 id="t-testes" tabindex="-1">1. Testes manuais</h2>
+      <div class="campo filtro"><label for="mostrar">Mostrar</label><select id="mostrar"><option value="todos">Todos os testes</option><option value="fazer">Por testar</option><option value="falha">Com falhas</option></select><p id="filtro-estado" class="ajuda" role="status"></p></div>
+      <div id="testes"></div>
+    </section>
+
+    <section aria-labelledby="t-decisoes">
+      <h2 id="t-decisoes" tabindex="-1">2. Resultados automáticos</h2>
+      <p>Veja cada resultado no relatório e decida se é mesmo um erro. Os erros confirmados contam como erro, a não ser que diga o contrário.</p>
+      <div id="decisoes"></div>
+    </section>
+
+    <section aria-labelledby="t-final">
+      <h2 id="t-final" tabindex="-1">3. Relatório final</h2>
+      <p>Junta a auditoria automática, as suas decisões, os testes manuais e os erros que apontou.</p>
+      <p id="final-estado"></p>
+      <div class="campo"><label for="auditor">Nome de quem validou (opcional)</label><input type="text" id="auditor" autocomplete="name" maxlength="120"></div>
+      <ul class="acoes">
+        <li><button type="button" class="botao" id="final-html">Transferir HTML</button></li>
+        <li><button type="button" class="botao" id="final-pdf">Guardar como PDF</button></li>
+        <li><button type="button" class="botao" id="final-xlsx">Transferir Excel</button></li>
+      </ul>
+      <p class="ajuda">No PDF, abre-se a janela de impressão: escolha «Guardar como PDF». As capturas dos seus erros vão no HTML e no PDF.</p>
+      <p id="final-aviso" role="status"></p>
+      <h3>Cópia de segurança</h3>
+      <ul class="acoes">
+        <li><button type="button" class="botao secundario" id="copia-guardar">Guardar cópia</button></li>
+        <li><button type="button" class="botao secundario" id="copia-abrir">Abrir cópia</button><input type="file" id="copia-ficheiro" accept=".json,application/json" hidden></li>
+        <li><button type="button" class="botao secundario" id="apagar">Apagar as minhas anotações</button></li>
+      </ul>
+    </section>
+  </div>
+</main>
+<dialog id="confirmar" aria-labelledby="t-confirmar" aria-describedby="d-confirmar">
+  <h2 id="t-confirmar"></h2><p id="d-confirmar"></p>
+  <div class="acoes"><button type="button" class="botao perigo" id="confirmar-sim"></button><button type="button" class="botao secundario" id="confirmar-nao">Cancelar</button></div>
+</dialog>
+</body>
+</html>

@@ -1,0 +1,19 @@
+.partes { display: flex; flex-wrap: wrap; gap: .25rem 1.5rem; padding-left: 1.25rem; }
+.progresso { border: 1px solid var(--linha); border-radius: 4px; padding: .5rem .75rem; } .progresso p { margin: 0; } #progresso { font-weight: 600; }
+#alerta:empty, #final-aviso:empty { display: none; } #alerta { color: var(--erro); font-weight: 600; }
+.filtro select { max-width: 20rem; }
+select, textarea, .teste input[type=text] { font: inherit; }
+select { min-height: 2.75rem; padding: .4rem .6rem; border: 1px solid var(--linha); border-radius: 4px; background: var(--fundo); color: var(--texto); display: block; width: 100%; }
+.grupo h3 { font-size: 1.2rem; margin-top: 2rem; }
+.teste { border-left-width: 6px; margin: 0 0 1rem; } .teste legend { padding: 0 .4rem; } .teste h4 { margin: 0; font-size: 1.05rem; display: inline; }
+.teste p { margin: .25rem 0; } .teste.passa { border-left-color: var(--ok); } .teste.falha { border-left-color: var(--erro); } .teste.na { border-left-color: var(--primaria); }
+.opcoes { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; margin: .5rem 0; }
+.erro-manual { border: 1px solid var(--linha); border-radius: 4px; background: var(--suave); padding: .75rem 1rem; margin: .75rem 0; }
+.erro-manual h5 { margin: 0 0 .5rem; font-size: 1rem; } .erro-manual .campo { margin-bottom: .75rem; } .erro-manual textarea, .erro-manual input[type=text], .teste .nota { width: 100%; max-width: none; }
+.erro-manual input, .erro-manual textarea, .erro-manual select { background: #fff; }
+.erro-manual img { display: block; max-width: 100%; max-height: 20rem; border: 1px solid var(--linha); margin: .5rem 0; }
+.erro-manual fieldset { background: transparent; padding: .5rem .75rem; margin-bottom: .75rem; }
+.campo label { display: block; }
+input[type=file] { max-width: 100%; } .teste, .erro-manual, .erro-manual fieldset { min-width: 0; } .opcao { min-width: 0; } .opcao label { overflow-wrap: anywhere; }
+@media (max-width: 40em) { #conteudo .botao { max-width: 100%; white-space: normal; } #conteudo .acoes li { max-width: 100%; } }
+.teste > .campo { margin: .75rem 0 0; }

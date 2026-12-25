@@ -49,7 +49,8 @@
         ${s.nvda && !s.nvda.paginas ? '<p class="mensagem erro">O NVDA não conseguiu ler as páginas. O motivo está na secção NVDA do relatório.</p>' : ''}
         <details><summary>Estado dos 55 critérios</summary><ul>${Object.entries(s.criterios).map(([k, v]) => `<li>${esc(CRITERIOS[k] || k)}: ${v}</li>`).join('')}</ul></details>
         <p>Nenhum critério é marcado como conforme: a decisão final é do auditor.</p>
-        <h3>Transferir o relatório em ${LINGUAS[a.idioma]}</h3>
+        <h3>Testes manuais</h3><p>Faça os testes manuais, aponte os erros e gere o relatório final com tudo junto.</p><p><a class="botao" href="validar.html?auditoria=${a.id}">Fazer os testes manuais</a></p>
+        <h3>Transferir o relatório automático em ${LINGUAS[a.idioma]}</h3>
         <ul class="acoes">
           <li><a class="botao" href="${base}${f.pdf}" download="${nome}.pdf">Transferir PDF</a></li>
           <li><a class="botao" href="${base}${f.xlsx}" download="${nome}.xlsx">Transferir Excel</a></li>
@@ -74,7 +75,7 @@
     const alvo = b.dataset.remover === 'todas' ? auditorias.filter((a) => seguro(a.id)).slice(0, 200) : auditorias.filter((a) => a.id === b.dataset.remover);
     if (!alvo.length) return;
     $('#t-confirmar').textContent = alvo.length === 1 ? `Remover «${alvo[0].projeto}»?` : `Remover ${alvo.length} auditorias?`;
-    $('#d-confirmar').innerHTML = `<p>Apaga o relatório, as capturas e o registo da execução. Não é possível recuperar.</p><p>O GitHub abre num novo separador. Carregue lá em «Create» para confirmar.</p>`;
+    $('#d-confirmar').innerHTML = `<p>Apaga o relatório, as capturas, o registo da execução e as suas anotações dos testes manuais neste navegador. Não é possível recuperar.</p><p>O GitHub abre num novo separador. Carregue lá em «Create» para confirmar.</p>`;
     $('#confirmar-sim').onclick = () => { $('#confirmar').close(); pedirRemocao(alvo.map((a) => a.id)); };
     $('#confirmar').showModal(); $('#confirmar-nao').focus();
   });
@@ -88,6 +89,7 @@
       try {
         await carregar();
         if (!auditorias.some((a) => ids.includes(a.id))) {
+          for (const i of ids) window.Validacao.armazem.apagar(i).catch(() => {});
           desenhar(); $('#remocao').textContent = ids.length === 1 ? 'Auditoria removida.' : `${ids.length} auditorias removidas.`;
           if (ids.includes(new URLSearchParams(location.search).get('auditoria'))) { history.replaceState(null, '', location.pathname); $('#sec-resultado').hidden = true; $('#resultado').innerHTML = ''; document.title = 'Auditoria WCAG 2.2 A/AA'; }
           return;

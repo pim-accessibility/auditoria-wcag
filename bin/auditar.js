@@ -122,6 +122,17 @@ function lerConfig() {
 }
 
 // Volta a consolidar os resultados brutos com a configuração atual (regras sensíveis, descartes) e gera os relatórios
+// O que a página dos testes manuais (site/validar.html) precisa de saber desta auditoria
+function gravarValidacao(saida, r) {
+  const nome = (g, i) => { const x = g.reglas[0]; return `${html.nombreRegla(x, i) || x.regla}`; };
+  fs.writeFileSync(path.join(saida, 'validacao.json'), JSON.stringify({
+    proyecto: r.proyecto, idioma: r.idioma, fecha: r.fecha,
+    paginas: r.paginas.map((p) => ({ nombre: p.nombre, url: p.url || null, falha: !!p.falha })),
+    criterios: r.criterios.map((c) => ({ id: c.id, nivel: c.nivel, nombre: c.nombre, estado: c.estado })),
+    patrones: r.patrones.filter((g) => g.estado !== 'descartado').map((g) => ({ id: g.id, estado: g.estado, criterios: g.criterios, nombre: { es: nome(g, 'es'), pt: nome(g, 'pt') }, veces: g.ocurrencias.length }))
+  }));
+}
+
 async function regenerar(o) {
   const dir = path.dirname(path.resolve(o.regenerar));
   const r = JSON.parse(fs.readFileSync(path.join(dir, 'resultados.json'), 'utf8'));
@@ -133,6 +144,7 @@ async function regenerar(o) {
   const datos = consolidar({ paginas: r.paginas, porPagina: brutos.porPagina, sensibles: cfg.sensibles, descartes: cfg.descartes, base: brutos.base, nvda: brutos.nvda });
   const limpo = { ...r, idioma, configuracion: cfg.texto, ...datos };
   fs.writeFileSync(path.join(saida, 'resultados.json'), JSON.stringify(limpo, null, 1));
+  gravarValidacao(saida, limpo);
   if (saida !== dir) {
     fs.copyFileSync(path.join(dir, 'brutos.json'), path.join(saida, 'brutos.json'));
     if (fs.existsSync(path.join(dir, 'evidencias'))) fs.cpSync(path.join(dir, 'evidencias'), path.join(saida, 'evidencias'), { recursive: true });
@@ -230,6 +242,7 @@ async function regenerar(o) {
   fs.writeFileSync(path.join(saida, 'brutos.json'), JSON.stringify({ base, porPagina, nvda: leituraNvda }));
   const limpo = { proyecto, fecha, idioma: o.idioma, versiones, configuracion: configTexto, paginas: paginas.map(({ html: _h, almacenamiento: _a, ...r }) => r), ...datos };
   fs.writeFileSync(path.join(saida, 'resultados.json'), JSON.stringify(limpo, null, 1));
+  gravarValidacao(saida, limpo);
   if (!o.semEvidencias) {
     // Capturas dos problemas já consolidados; não altera resultados nem decisões
     console.log('A guardar as capturas de ecrã dos problemas…');

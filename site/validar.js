@@ -1,0 +1,175 @@
+'use strict';
+(async () => {
+  const V = window.Validacao, { esc } = V, $ = (s, r = document) => r.querySelector(s);
+  const id = new URLSearchParams(location.search).get('auditoria') || '';
+  const parar = (m) => { $('#projeto').textContent = m; $('#projeto').className = 'mensagem erro'; };
+  if (!/^[\w-]+$/.test(id)) return parar('Escolha primeiro uma auditoria na página inicial.');
+  $('#voltar').href = `./?auditoria=${id}`;
+
+  // No GitHub os relatórios estão em relatorios/; no computador, em historico/
+  let base, dados, testes, e;
+  for (const b of [`relatorios/${id}/`, `historico/${id}/`]) { try { const r = await fetch(`${b}validacao.json`, { cache: 'no-store' }); if (r.ok) { dados = await r.json(); base = b; break; } } catch (x) { /* tenta o outro */ } }
+  if (!dados) return parar('Esta auditoria não existe ou foi feita com uma versão anterior do kit. Repita a auditoria para fazer os testes manuais.');
+  try { testes = await (await fetch('testes.json')).json(); } catch (x) { return parar('Não foi possível ler a lista de testes. Recarregue a página.'); }
+  try { const g = await V.armazem.ler(id); e = g ? V.limpar(g, id) : V.vazio(id); } catch (x) { e = V.vazio(id); $('#alerta').textContent = 'Este navegador não deixa guardar as anotações. Guarde uma cópia de segurança antes de fechar.'; }
+  const idioma = dados.idioma, relatorio = `${base}informe-${idioma}.html`;
+  $('#projeto').innerHTML = `<strong>${esc(dados.proyecto)}</strong> · <a href="${relatorio}">Ver o relatório automático</a>`;
+  document.title = `Testes manuais · ${dados.proyecto}`;
+
+  // ---------- guardar
+  let relogio = null, sujo = false;
+  const reg = (tid) => (e.testes[tid] = e.testes[tid] || { r: '', erros: [], nota: '' });
+  async function gravar() {
+    clearTimeout(relogio); relogio = null; if (!sujo) return; sujo = false; e.atualizado = new Date().toISOString();
+    try { await V.armazem.gravar(e); $('#guardado').textContent = `Guardado neste navegador às ${new Date().toLocaleTimeString('pt-PT', { timeStyle: 'short' })}.`; $('#alerta').textContent = ''; } catch (x) { sujo = true; $('#alerta').textContent = 'Não foi possível guardar neste navegador. Guarde já uma cópia de segurança.'; }
+  }
+  function mudou() { sujo = true; clearTimeout(relogio); relogio = setTimeout(gravar, 400); contas(); }
+  addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') gravar(); });
+  addEventListener('beforeunload', (ev) => { if (sujo) { gravar(); ev.preventDefault(); } });
+
+  const fases = [...new Set(testes.map((t) => t.fase.pt))];
+  function contas() {
+    const n = V.contar(dados, testes, e);
+    $('#progresso').textContent = `${n.feitos} de ${n.testes} testes feitos · ${n.falhas} com falhas · ${n.erros} ${n.erros === 1 ? 'erro apontado' : 'erros apontados'} · ${n.decididos} de ${n.decisoes} resultados decididos`;
+    const f = n.testes - n.feitos, d = n.decisoes - n.decididos;
+    $('#final-estado').textContent = f || d ? `Ainda faltam ${f} testes e ${d} decisões. Pode gerar o relatório agora: esses critérios aparecem como pendentes.` : 'Todos os testes e decisões estão feitos.';
+    fases.forEach((x, i) => { const l = testes.filter((t) => t.fase.pt === x); $(`#conta-${i}`).textContent = `(${l.filter((t) => V.teste(e, t.id).r).length} de ${l.length})`; });
+  }
+
+  // ---------- testes
+  const R = [['', 'Por testar'], ['passa', 'Passa'], ['falha', 'Falha'], ['na', 'Não se aplica']];
+  const nomeCrit = (i) => { const c = dados.criterios.find((q) => q.id === i); return c ? `${i} ${c.nombre.pt}` : i; };
+  const radios = (nome, ops, v) => `<div class="opcoes">${ops.map(([k, r]) => `<div class="opcao"><input type="radio" id="${nome}-${k || 'x'}" name="${nome}" value="${k}"${k === v ? ' checked' : ''}><label for="${nome}-${k || 'x'}">${r}</label></div>`).join('')}</div>`;
+  function htmlErro(t, x, i) {
+    const p = `${t.id}-${x.id}`;
+    return `<div class="erro-manual" role="group" aria-labelledby="${p}-h" data-erro="${x.id}"><h5 id="${p}-h">Erro ${i + 1}</h5>
+      <div class="campo"><label for="${p}-t">O que está mal</label><textarea id="${p}-t" data-c="titulo" rows="2">${esc(x.titulo)}</textarea></div>
+      <div class="campo"><label for="${p}-o">Onde (página e elemento)</label><input type="text" id="${p}-o" data-c="onde" value="${esc(x.onde)}"></div>
+      <div class="campo"><label for="${p}-p">Como repetir (opcional)</label><textarea id="${p}-p" data-c="passos" rows="2">${esc(x.passos)}</textarea></div>
+      ${t.criterios.length > 1 ? `<fieldset><legend>Critérios que falham</legend><div class="opcoes">${t.criterios.map((c) => `<div class="opcao"><input type="checkbox" id="${p}-${c}" data-crit="${c}"${x.criterios.includes(c) ? ' checked' : ''}><label for="${p}-${c}">${esc(nomeCrit(c))}</label></div>`).join('')}</div><p class="ajuda">Se não escolher nenhum, contam todos.</p></fieldset>` : ''}
+      <div class="campo"><label for="${p}-g">Gravidade</label><select id="${p}-g" data-c="gravidade">${[['alta', 'Alta'], ['media', 'Média'], ['baixa', 'Baixa']].map(([k, r]) => `<option value="${k}"${k === x.gravidade ? ' selected' : ''}>${r}</option>`).join('')}</select></div>
+      <div class="campo"><label for="${p}-i">Captura de ecrã (opcional)</label><p class="ajuda" id="${p}-ia">Escolha um ficheiro ou cole a imagem em «O que está mal».</p><input type="file" id="${p}-i" data-img accept="image/*" aria-describedby="${p}-ia"><div data-ver>${x.img ? htmlImg(x, i) : ''}</div></div>
+      <button type="button" class="botao secundario pequeno" data-tirar-erro>Remover erro ${i + 1}<span class="visualmente-oculto"> de ${esc(t.nome.pt)}</span></button></div>`;
+  }
+  const htmlImg = (x, i) => `<img src="${x.img}" alt="Captura do erro ${i + 1}"><button type="button" class="botao secundario pequeno" data-tirar-img>Remover captura</button>`;
+  const desenharErros = (t) => { $(`#erros-${t.id}`).innerHTML = V.teste(e, t.id).erros.map((x, i) => htmlErro(t, x, i)).join(''); };
+  function desenharTestes() {
+    $('#testes').innerHTML = fases.map((f, i) => `<div class="grupo" data-fase="${i}"><h3>${esc(f)} <span id="conta-${i}"></span></h3>${testes.filter((t) => t.fase.pt === f).map((t) => { const r = V.teste(e, t.id); return `<fieldset class="teste ${r.r}" data-teste="${t.id}"><legend><h4>${esc(t.nome.pt)}</h4></legend>
+      <p><strong>Como testar:</strong> ${esc(t.como)}</p><p><strong>Deve acontecer:</strong> ${esc(t.esperado)}</p>
+      <p class="ajuda">${t.criterios.length ? `Critérios: ${t.criterios.map((c) => esc(nomeCrit(c))).join('; ')}. ` : ''}${t.relatorio === 'Só manual' ? 'Só teste manual.' : `No relatório: secção «${esc(t.relatorio)}».`}</p>
+      ${radios(`r-${t.id}`, R, r.r)}
+      <div id="erros-${t.id}">${r.erros.map((x, j) => htmlErro(t, x, j)).join('')}</div>
+      <button type="button" class="botao secundario pequeno" data-novo-erro>Apontar erro<span class="visualmente-oculto"> em ${esc(t.nome.pt)}</span></button>
+      <div class="campo"><label for="nota-${t.id}">Nota (opcional)</label><textarea class="nota" id="nota-${t.id}" data-nota rows="1">${esc(r.nota)}</textarea></div></fieldset>`; }).join('')}</div>`).join('');
+  }
+  const doTeste = (el) => { const f = el.closest('[data-teste]'); return f && testes.find((t) => t.id === f.dataset.teste); };
+  const doErro = (el) => { const b = el.closest('[data-erro]'); return b && V.teste(e, doTeste(el).id).erros.find((x) => x.id === b.dataset.erro); };
+  const pagina1 = (dados.paginas.find((p) => !p.falha) || {}).url || '';
+  function novoErro(t) { const r = reg(t.id); r.erros.push({ id: `e${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, titulo: '', onde: dados.paginas.length === 1 ? pagina1 : '', passos: '', criterios: [], gravidade: 'media', img: null }); desenharErros(t); return r.erros[r.erros.length - 1]; }
+  function marcar(t, v) { const r = reg(t.id); r.r = v; $(`[data-teste="${t.id}"]`).className = `teste ${v}`; const b = $(`#r-${t.id}-${v || 'x'}`); if (!b.checked) b.checked = true; }
+
+  $('#testes').addEventListener('change', async (ev) => {
+    const a = ev.target, t = doTeste(a); if (!t) return;
+    if (a.type === 'radio') { marcar(t, a.value); if (a.value === 'falha' && !reg(t.id).erros.length) novoErro(t); mudou(); }
+    else if (a.dataset.crit) { const x = doErro(a); x.criterios = t.criterios.filter((c) => (c === a.dataset.crit ? a.checked : x.criterios.includes(c))); mudou(); }
+    else if (a.dataset.c === 'gravidade') { doErro(a).gravidade = a.value; mudou(); }
+    else if ('img' in a.dataset && a.files[0]) { await porImagem(a, a.files[0]); a.value = ''; }
+  });
+  $('#testes').addEventListener('input', (ev) => { const a = ev.target, t = doTeste(a); if (!t) return; if ('nota' in a.dataset) { reg(t.id).nota = a.value; mudou(); } else if (a.dataset.c && a.dataset.c !== 'gravidade') { doErro(a)[a.dataset.c] = a.value; mudou(); } });
+  $('#testes').addEventListener('paste', (ev) => { const f = [...(ev.clipboardData || {}).files || []].find((x) => /^image\//.test(x.type)); if (f && ev.target.closest('[data-erro]')) { ev.preventDefault(); porImagem(ev.target, f); } });
+  $('#testes').addEventListener('click', (ev) => {
+    const b = ev.target.closest('button'); if (!b) return; const t = doTeste(b);
+    if ('novoErro' in b.dataset) { marcar(t, 'falha'); const x = novoErro(t); mudou(); $(`#${t.id}-${x.id}-t`).focus(); }
+    else if ('tirarImg' in b.dataset) { doErro(b).img = null; const c = b.closest('.campo'); $('[data-ver]', c).innerHTML = ''; $('input', c).focus(); mudou(); }
+    else if ('tirarErro' in b.dataset) { const x = doErro(b); const tirar = () => { const r = reg(t.id); r.erros = r.erros.filter((y) => y !== x); desenharErros(t); mudou(); $(`[data-teste="${t.id}"] [data-novo-erro]`).focus(); }; if (V.preenchido(x)) confirmar('Remover este erro?', 'O texto e a captura são apagados.', 'Remover', tirar); else tirar(); }
+  });
+
+  // Reduz a captura para o relatório não ficar enorme
+  async function porImagem(el, f) {
+    const x = doErro(el), bloco = el.closest('[data-erro]');
+    try {
+      const m = await createImageBitmap(f); const k = Math.min(1, 1600 / Math.max(m.width, m.height)); const c = document.createElement('canvas'); c.width = Math.round(m.width * k); c.height = Math.round(m.height * k);
+      const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(m, 0, 0, c.width, c.height);
+      x.img = c.toDataURL('image/jpeg', 0.82); $('[data-ver]', bloco).innerHTML = htmlImg(x, [...bloco.parentElement.children].indexOf(bloco)); $('#alerta').textContent = ''; mudou();
+    } catch (er) { $('#alerta').textContent = 'Não foi possível ler esta imagem. Use um ficheiro PNG ou JPEG.'; }
+  }
+
+  // O filtro só se aplica quando é escolhido: um teste não desaparece no momento em que o marca
+  $('#mostrar').addEventListener('change', () => {
+    const v = $('#mostrar').value; let n = 0;
+    document.querySelectorAll('[data-teste]').forEach((f) => { const r = V.teste(e, f.dataset.teste).r; f.hidden = v === 'fazer' ? !!r : v === 'falha' ? r !== 'falha' : false; if (!f.hidden) n++; });
+    document.querySelectorAll('[data-fase]').forEach((f) => { f.hidden = ![...f.querySelectorAll('[data-teste]')].some((x) => !x.hidden); });
+    $('#filtro-estado').textContent = `${n} ${n === 1 ? 'teste visível' : 'testes visíveis'}.`;
+  });
+
+  // ---------- decisões
+  function desenharDecisoes() {
+    const bloco = (titulo, l) => `<h3>${titulo} (${l.length})</h3>${l.length ? l.map((g) => { const d = e.decisoes[g.id] || {}; const conf = g.estado === 'confirmado'; return `<fieldset class="teste" data-decisao="${g.id}"><legend><h4>${g.id} · ${esc(g.nombre.pt)}</h4></legend>
+      <p class="ajuda">Critérios: ${g.criterios.map((c) => esc(nomeCrit(c))).join('; ')}. Elementos: ${g.veces}.</p><p><a href="${relatorio}#t-${g.id}">Ver ${g.id} no relatório</a></p>
+      ${radios(`d-${g.id}`, conf ? [['', 'É erro'], ['nao', 'Não é erro'], ['na', 'Não se aplica']] : [['', 'Por decidir'], ['erro', 'É erro'], ['nao', 'Não é erro'], ['na', 'Não se aplica']], conf && d.d === 'erro' ? '' : d.d || '')}
+      <div class="campo"><label for="dn-${g.id}">Nota (opcional)</label><textarea class="nota" id="dn-${g.id}" rows="1">${esc(d.nota)}</textarea></div></fieldset>`; }).join('') : '<p>Nenhum.</p>'}`;
+    $('#decisoes').innerHTML = bloco('A validar', dados.patrones.filter((g) => g.estado === 'validar')) + bloco('Erros confirmados', dados.patrones.filter((g) => g.estado === 'confirmado'));
+  }
+  $('#decisoes').addEventListener('input', (ev) => { const f = ev.target.closest('[data-decisao]'); if (!f) return; const d = (e.decisoes[f.dataset.decisao] = e.decisoes[f.dataset.decisao] || { d: '', nota: '' }); if (ev.target.type === 'radio') d.d = ev.target.value; else d.nota = ev.target.value; mudou(); });
+
+  // ---------- relatório final
+  const nome = `auditoria-final-${id}`;
+  function descarregar(blob, n) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = n; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
+  const paraDados = (b) => new Promise((ok, no) => { const l = new FileReader(); l.onload = () => ok(l.result); l.onerror = () => no(l.error); l.readAsDataURL(b); });
+  async function htmlFinal() {
+    const r = await fetch(relatorio); if (!r.ok) throw new Error(`erro ${r.status}`);
+    const doc = new DOMParser().parseFromString(await r.text(), 'text/html');
+    // Um só ficheiro: as capturas passam para dentro do HTML
+    const cache = new Map();
+    for (const i of doc.querySelectorAll('img[src^="evidencias/"]')) {
+      const s = i.getAttribute('src');
+      try { if (!cache.has(s)) { const q = await fetch(base + s); if (!q.ok) throw new Error(); cache.set(s, await paraDados(await q.blob())); } i.src = cache.get(s); i.removeAttribute('loading'); } catch (x) { /* fica o texto alternativo */ }
+      const a = i.closest('a'); if (a && /^evidencias\//.test(a.getAttribute('href') || '')) a.replaceWith(...a.childNodes);
+    }
+    const t = V.T[idioma]; const li = doc.createElement('li'); li.innerHTML = `<a href="#validacao-manual">${esc(t.titulo)}</a>`; doc.querySelector('nav ol').prepend(li);
+    doc.querySelector('main').insertAdjacentHTML('afterbegin', V.seccaoHtml(dados, testes, e, idioma));
+    doc.querySelector('meta[charset]') || doc.head.insertAdjacentHTML('afterbegin', '<meta charset="utf-8">');
+    return `<!DOCTYPE html>\n${doc.documentElement.outerHTML}`;
+  }
+  const carregarScript = (src) => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => no(new Error('não foi possível carregar o Excel')); document.head.append(s); });
+  async function tarefa(b, feito, fn) {
+    const av = $('#final-aviso'); if (b.getAttribute('aria-disabled')) return; b.setAttribute('aria-disabled', 'true'); av.className = ''; av.textContent = 'A preparar o relatório…';
+    try { await gravar(); await fn(); av.textContent = feito; } catch (x) { av.className = 'mensagem erro'; av.textContent = `Não foi possível criar o relatório (${x.message}). Recarregue a página e tente outra vez.`; } finally { b.removeAttribute('aria-disabled'); }
+  }
+  $('#final-html').addEventListener('click', (ev) => tarefa(ev.currentTarget, 'Relatório HTML transferido.', async () => descarregar(new Blob([await htmlFinal()], { type: 'text/html' }), `${nome}.html`)));
+  $('#final-pdf').addEventListener('click', (ev) => tarefa(ev.currentTarget, 'Janela de impressão aberta.', async () => {
+    const antigo = $('#impressao'); if (antigo) antigo.remove();
+    const f = document.createElement('iframe'); f.id = 'impressao'; f.title = 'Relatório para impressão'; f.setAttribute('aria-hidden', 'true'); f.tabIndex = -1; f.style.cssText = 'position:fixed;left:-10000px;width:1000px;height:800px;border:0';
+    f.src = URL.createObjectURL(new Blob([await htmlFinal()], { type: 'text/html' })); document.body.append(f);
+    await new Promise((ok) => { f.onload = ok; }); await Promise.all([...f.contentDocument.images].map((i) => i.decode().catch(() => {})));
+    const titulo = document.title; document.title = nome; f.contentWindow.focus(); f.contentWindow.print(); document.title = titulo;
+  }));
+  $('#final-xlsx').addEventListener('click', (ev) => tarefa(ev.currentTarget, 'Excel transferido.', async () => {
+    if (!window.ExcelJS) await carregarScript('vendor/exceljs.min.js');
+    const r = await fetch(`${base}informe-${idioma}.xlsx`); if (!r.ok) throw new Error(`erro ${r.status}`);
+    const l = new window.ExcelJS.Workbook(); await l.xlsx.load(await r.arrayBuffer()); V.preencherExcel(l, dados, testes, e, idioma);
+    descarregar(new Blob([await l.xlsx.writeBuffer()], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `${nome}.xlsx`);
+  }));
+  $('#auditor').addEventListener('input', (ev) => { e.auditor = ev.target.value; mudou(); });
+
+  // ---------- cópia de segurança e apagar
+  function confirmar(titulo, texto, sim, fn) { $('#t-confirmar').textContent = titulo; $('#d-confirmar').textContent = texto; const b = $('#confirmar-sim'); b.textContent = sim; b.onclick = () => { $('#confirmar').close(); fn(); }; $('#confirmar').showModal(); $('#confirmar-nao').focus(); }
+  $('#confirmar-nao').addEventListener('click', () => $('#confirmar').close());
+  const temNotas = () => Object.values(e.testes).some((t) => t.r || t.nota || t.erros.length) || Object.values(e.decisoes).some((d) => d.d || d.nota);
+  const trocar = (novo, msg) => { e = novo; tudo(); sujo = true; gravar(); $('#final-aviso').className = ''; $('#final-aviso').textContent = msg; };
+  $('#copia-guardar').addEventListener('click', async () => { await gravar(); descarregar(new Blob([JSON.stringify(e)], { type: 'application/json' }), `copia-testes-manuais-${id}.json`); $('#final-aviso').className = ''; $('#final-aviso').textContent = 'Cópia guardada.'; });
+  $('#copia-abrir').addEventListener('click', () => $('#copia-ficheiro').click());
+  $('#copia-ficheiro').addEventListener('change', async (ev) => {
+    const f = ev.target.files[0]; ev.target.value = ''; if (!f) return; let j, n;
+    try { j = JSON.parse(await f.text()); n = V.limpar(j, id); } catch (x) { $('#final-aviso').className = 'mensagem erro'; $('#final-aviso').textContent = 'Este ficheiro não é uma cópia de segurança dos testes manuais.'; return; }
+    // Os números G… só valem na auditoria onde foram decididos
+    const outra = j.auditoria !== id; if (outra) n.decisoes = {};
+    const msg = outra ? 'Cópia aberta. Vem de outra auditoria, por isso as decisões sobre os resultados automáticos ficaram de fora.' : 'Cópia aberta.';
+    if (temNotas()) confirmar('Substituir as anotações atuais?', 'O que está nesta página é trocado pelo conteúdo da cópia.', 'Substituir', () => trocar(n, msg)); else trocar(n, msg);
+  });
+  $('#apagar').addEventListener('click', () => confirmar('Apagar as suas anotações?', 'Apaga os resultados, os erros e as capturas desta auditoria neste navegador. Não é possível recuperar.', 'Apagar', () => trocar(V.vazio(id), 'Anotações apagadas.')));
+
+  function tudo() { desenharTestes(); desenharDecisoes(); $('#auditor').value = e.auditor; $('#mostrar').value = 'todos'; $('#filtro-estado').textContent = ''; contas(); }
+  tudo(); $('#conteudo').hidden = false;
+  if (e.atualizado) $('#guardado').textContent = `Última alteração: ${new Date(e.atualizado).toLocaleString('pt-PT', { dateStyle: 'short', timeStyle: 'short' })}.`;
+})();

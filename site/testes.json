@@ -1,0 +1,990 @@
+[
+ {
+  "id": "T01",
+  "fase": {
+   "pt": "Preparação",
+   "es": "Preparación"
+  },
+  "nome": {
+   "pt": "Auditoria concluída",
+   "es": "Auditoría completada"
+  },
+  "como": "Faça a auditoria com o endereço do site. Junte pelo menos duas páginas do mesmo site.",
+  "esperado": "O estado é «Concluída» e a secção «Páginas analisadas» não tem avisos.",
+  "criterios": [],
+  "relatorio": "Páginas analisadas"
+ },
+ {
+  "id": "T02",
+  "fase": {
+   "pt": "Preparação",
+   "es": "Preparación"
+  },
+  "nome": {
+   "pt": "NVDA a funcionar",
+   "es": "NVDA en funcionamiento"
+  },
+  "como": "Abra a secção «NVDA» e compare a transcrição com a página.",
+  "esperado": "Os anúncios são do site e não há aviso de falha.",
+  "criterios": [],
+  "relatorio": "NVDA"
+ },
+ {
+  "id": "T03",
+  "fase": {
+   "pt": "Preparação",
+   "es": "Preparación"
+  },
+  "nome": {
+   "pt": "Amostra de páginas",
+   "es": "Muestra de páginas"
+  },
+  "como": "Escolha a página inicial, um formulário, uma lista ou pesquisa, um conteúdo longo e um processo completo.",
+  "esperado": "Todos os tipos de página do site estão na amostra.",
+  "criterios": [],
+  "relatorio": "Só manual"
+ },
+ {
+  "id": "T04",
+  "fase": {
+   "pt": "Teclado",
+   "es": "Teclado"
+  },
+  "nome": {
+   "pt": "Usar tudo sem rato",
+   "es": "Usar todo sin ratón"
+  },
+  "como": "Faça as tarefas principais só com Tab, Shift+Tab, Enter, Espaço, setas e Esc.",
+  "esperado": "Consegue concluir todas as tarefas.",
+  "criterios": [
+   "2.1.1"
+  ],
+  "relatorio": "Teclado"
+ },
+ {
+  "id": "T05",
+  "fase": {
+   "pt": "Teclado",
+   "es": "Teclado"
+  },
+  "nome": {
+   "pt": "Foco sempre visível",
+   "es": "Foco siempre visible"
+  },
+  "como": "Percorra a página com Tab, incluindo menus e diálogos.",
+  "esperado": "Vê sempre onde está o foco.",
+  "criterios": [
+   "2.4.7"
+  ],
+  "relatorio": "Teclado"
+ },
+ {
+  "id": "T06",
+  "fase": {
+   "pt": "Teclado",
+   "es": "Teclado"
+  },
+  "nome": {
+   "pt": "Foco não tapado",
+   "es": "Foco no tapado"
+  },
+  "como": "Repita com barras fixas, avisos e chats abertos.",
+  "esperado": "O elemento com foco nunca fica totalmente tapado.",
+  "criterios": [
+   "2.4.11"
+  ],
+  "relatorio": "Resultados a validar"
+ },
+ {
+  "id": "T07",
+  "fase": {
+   "pt": "Teclado",
+   "es": "Teclado"
+  },
+  "nome": {
+   "pt": "Ordem do foco",
+   "es": "Orden del foco"
+  },
+  "como": "Compare a ordem do Tab com a ordem de leitura.",
+  "esperado": "A ordem é lógica e não salta sem motivo.",
+  "criterios": [
+   "2.4.3"
+  ],
+  "relatorio": "Teclado"
+ },
+ {
+  "id": "T08",
+  "fase": {
+   "pt": "Teclado",
+   "es": "Teclado"
+  },
+  "nome": {
+   "pt": "Abrir e fechar diálogos",
+   "es": "Abrir y cerrar diálogos"
+  },
+  "como": "Abra cada diálogo e menu, percorra-o e feche com Esc.",
+  "esperado": "O foco entra no diálogo e, ao fechar, volta ao botão que o abriu.",
+  "criterios": [
+   "2.4.3",
+   "2.1.2"
+  ],
+  "relatorio": "Só manual"
+ },
+ {
+  "id": "T09",
+  "fase": {
+   "pt": "Teclado",
+   "es": "Teclado"
+  },
+  "nome": {
+   "pt": "Sem armadilhas",
+   "es": "Sin trampas de teclado"
+  },
+  "como": "Entre e saia de vídeos, mapas, editores e iframes com Tab e Shift+Tab.",
+  "esperado": "Sai sempre de todos os componentes.",
+  "criterios": [
+   "2.1.2"
+  ],
+  "relatorio": "Teclado"
+ },
+ {
+  "id": "T10",
+  "fase": {
+   "pt": "Teclado",
+   "es": "Teclado"
+  },
+  "nome": {
+   "pt": "Saltar para o conteúdo",
+   "es": "Saltar al contenido"
+  },
+  "como": "Carregue a página, prima Tab e ative a primeira ligação com Enter.",
+  "esperado": "O foco passa para o conteúdo principal.",
+  "criterios": [
+   "2.4.1"
+  ],
+  "relatorio": "Resultados a validar"
+ },
+ {
+  "id": "T11",
+  "fase": {
+   "pt": "Teclado",
+   "es": "Teclado"
+  },
+  "nome": {
+   "pt": "Atalhos de uma tecla",
+   "es": "Atajos de una tecla"
+  },
+  "como": "Prima letras, números e símbolos soltos fora dos campos.",
+  "esperado": "Nada acontece, ou o atalho pode ser desligado ou alterado.",
+  "criterios": [
+   "2.1.4"
+  ],
+  "relatorio": "Resultados a validar"
+ },
+ {
+  "id": "T12",
+  "fase": {
+   "pt": "Teclado",
+   "es": "Teclado"
+  },
+  "nome": {
+   "pt": "Receber o foco não muda nada",
+   "es": "Recibir el foco no cambia nada"
+  },
+  "como": "Percorra todos os controlos com Tab, sem os ativar.",
+  "esperado": "Nenhuma página ou janela abre sozinha.",
+  "criterios": [
+   "3.2.1"
+  ],
+  "relatorio": "Teclado"
+ },
+ {
+  "id": "T13",
+  "fase": {
+   "pt": "Leitor de ecrã",
+   "es": "Lector de pantalla"
+  },
+  "nome": {
+   "pt": "Leitura do início ao fim",
+   "es": "Lectura de principio a fin"
+  },
+  "como": "No NVDA, use NVDA+seta para baixo.",
+  "esperado": "A ordem faz sentido e nada importante fica por ler.",
+  "criterios": [
+   "1.3.2"
+  ],
+  "relatorio": "NVDA"
+ },
+ {
+  "id": "T14",
+  "fase": {
+   "pt": "Leitor de ecrã",
+   "es": "Lector de pantalla"
+  },
+  "nome": {
+   "pt": "Título e língua da página",
+   "es": "Título e idioma de la página"
+  },
+  "como": "Ouça o título ao abrir (NVDA+T) e a pronúncia.",
+  "esperado": "O título descreve a página e a voz usa a língua certa.",
+  "criterios": [
+   "2.4.2",
+   "3.1.1"
+  ],
+  "relatorio": "Resultados a validar"
+ },
+ {
+  "id": "T15",
+  "fase": {
+   "pt": "Leitor de ecrã",
+   "es": "Lector de pantalla"
+  },
+  "nome": {
+   "pt": "Textos noutra língua",
+   "es": "Textos en otro idioma"
+  },
+  "como": "Procure citações, nomes de menus ou botões noutra língua.",
+  "esperado": "A pronúncia muda nesses textos.",
+  "criterios": [
+   "3.1.2"
+  ],
+  "relatorio": "Só manual"
+ },
+ {
+  "id": "T16",
+  "fase": {
+   "pt": "Leitor de ecrã",
+   "es": "Lector de pantalla"
+  },
+  "nome": {
+   "pt": "Cabeçalhos",
+   "es": "Encabezados"
+  },
+  "como": "Percorra com H ou abra a lista com NVDA+F7.",
+  "esperado": "Os títulos visíveis são anunciados com o nível certo e descrevem o conteúdo.",
+  "criterios": [
+   "1.3.1",
+   "2.4.6"
+  ],
+  "relatorio": "NVDA"
+ },
+ {
+  "id": "T17",
+  "fase": {
+   "pt": "Leitor de ecrã",
+   "es": "Lector de pantalla"
+  },
+  "nome": {
+   "pt": "Regiões",
+   "es": "Regiones"
+  },
+  "como": "Percorra com D.",
+  "esperado": "Encontra a navegação, o conteúdo principal e o rodapé.",
+  "criterios": [
+   "1.3.1",
+   "2.4.1"
+  ],
+  "relatorio": "Leitor de ecrã virtual"
+ },
+ {
+  "id": "T18",
+  "fase": {
+   "pt": "Leitor de ecrã",
+   "es": "Lector de pantalla"
+  },
+  "nome": {
+   "pt": "Imagens",
+   "es": "Imágenes"
+  },
+  "como": "Percorra com G.",
+  "esperado": "As imagens informativas têm uma alternativa equivalente e as decorativas são ignoradas.",
+  "criterios": [
+   "1.1.1"
+  ],
+  "relatorio": "NVDA"
+ },
+ {
+  "id": "T19",
+  "fase": {
+   "pt": "Leitor de ecrã",
+   "es": "Lector de pantalla"
+  },
+  "nome": {
+   "pt": "Ligações",
+   "es": "Enlaces"
+  },
+  "como": "Percorra com K e leia cada nome com o seu contexto.",
+  "esperado": "Percebe para onde vai cada ligação.",
+  "criterios": [
+   "2.4.4"
+  ],
+  "relatorio": "NVDA"
+ },
+ {
+  "id": "T20",
+  "fase": {
+   "pt": "Leitor de ecrã",
+   "es": "Lector de pantalla"
+  },
+  "nome": {
+   "pt": "Listas e tabelas",
+   "es": "Listas y tablas"
+  },
+  "como": "Percorra com L e T. Nas tabelas, use Ctrl+Alt+setas.",
+  "esperado": "Ouve o número de itens e os cabeçalhos de cada célula.",
+  "criterios": [
+   "1.3.1"
+  ],
+  "relatorio": "Só manual"
+ },
+ {
+  "id": "T21",
+  "fase": {
+   "pt": "Leitor de ecrã",
+   "es": "Lector de pantalla"
+  },
+  "nome": {
+   "pt": "Botões e componentes",
+   "es": "Botones y componentes"
+  },
+  "como": "Percorra com Tab e ative menus, separadores, acordeões e caixas de seleção.",
+  "esperado": "Ouve o nome, a função, o estado e a mudança de estado.",
+  "criterios": [
+   "4.1.2"
+  ],
+  "relatorio": "NVDA"
+ },
+ {
+  "id": "T22",
+  "fase": {
+   "pt": "Leitor de ecrã",
+   "es": "Lector de pantalla"
+  },
+  "nome": {
+   "pt": "Nome igual ao texto visível",
+   "es": "Nombre igual al texto visible"
+  },
+  "como": "Compare o texto de cada botão com o que o NVDA anuncia.",
+  "esperado": "O nome anunciado contém o texto visível.",
+  "criterios": [
+   "2.5.3"
+  ],
+  "relatorio": "Resultados a validar"
+ },
+ {
+  "id": "T23",
+  "fase": {
+   "pt": "Leitor de ecrã",
+   "es": "Lector de pantalla"
+  },
+  "nome": {
+   "pt": "Mensagens que aparecem",
+   "es": "Mensajes que aparecen"
+  },
+  "como": "Provoque avisos: pesquisa, carrinho, envio, carregamento.",
+  "esperado": "O NVDA anuncia a mensagem sem mover o foco.",
+  "criterios": [
+   "4.1.3"
+  ],
+  "relatorio": "Só manual"
+ },
+ {
+  "id": "T24",
+  "fase": {
+   "pt": "Ampliação",
+   "es": "Ampliación"
+  },
+  "nome": {
+   "pt": "Zoom a 200 %",
+   "es": "Zoom al 200 %"
+  },
+  "como": "Use Ctrl + até 200 % e percorra a página toda.",
+  "esperado": "Não se perde conteúdo nem funções.",
+  "criterios": [
+   "1.4.4"
+  ],
+  "relatorio": "Ampliação do texto"
+ },
+ {
+  "id": "T25",
+  "fase": {
+   "pt": "Ampliação",
+   "es": "Ampliación"
+  },
+  "nome": {
+   "pt": "Só texto a 200 %",
+   "es": "Solo texto al 200 %"
+  },
+  "como": "Veja as capturas e confirme os textos cortados na página.",
+  "esperado": "O texto cresce sem ficar cortado nem sobreposto.",
+  "criterios": [
+   "1.4.4"
+  ],
+  "relatorio": "Ampliação do texto"
+ },
+ {
+  "id": "T26",
+  "fase": {
+   "pt": "Ampliação",
+   "es": "Ampliación"
+  },
+  "nome": {
+   "pt": "Largura de 320 px",
+   "es": "Ancho de 320 px"
+  },
+  "como": "Use uma janela de 1280 px com zoom a 400 %.",
+  "esperado": "Só há deslocamento vertical, salvo em tabelas, mapas e semelhantes.",
+  "criterios": [
+   "1.4.10"
+  ],
+  "relatorio": "Erros confirmados"
+ },
+ {
+  "id": "T27",
+  "fase": {
+   "pt": "Ampliação",
+   "es": "Ampliación"
+  },
+  "nome": {
+   "pt": "Espaçamento do texto",
+   "es": "Espaciado del texto"
+  },
+  "como": "Aplique o espaçamento do critério, por exemplo com um bookmarklet.",
+  "esperado": "Nenhum texto fica cortado ou sobreposto.",
+  "criterios": [
+   "1.4.12"
+  ],
+  "relatorio": "Ampliação do texto"
+ },
+ {
+  "id": "T28",
+  "fase": {
+   "pt": "Ampliação",
+   "es": "Ampliación"
+  },
+  "nome": {
+   "pt": "Orientação",
+   "es": "Orientación"
+  },
+  "como": "Rode o telemóvel ou use a vista de dispositivo do navegador.",
+  "esperado": "Funciona na vertical e na horizontal.",
+  "criterios": [
+   "1.3.4"
+  ],
+  "relatorio": "Só manual"
+ },
+ {
+  "id": "T29",
+  "fase": {
+   "pt": "Cor e aspeto",
+   "es": "Color y aspecto"
+  },
+  "nome": {
+   "pt": "Contraste do texto",
+   "es": "Contraste del texto"
+  },
+  "como": "Meça o texto normal, em hover, com foco e sobre imagens.",
+  "esperado": "Pelo menos 4,5:1, ou 3:1 em texto grande.",
+  "criterios": [
+   "1.4.3"
+  ],
+  "relatorio": "Erros confirmados"
+ },
+ {
+  "id": "T30",
+  "fase": {
+   "pt": "Cor e aspeto",
+   "es": "Color y aspecto"
+  },
+  "nome": {
+   "pt": "Contraste de ícones e campos",
+   "es": "Contraste de iconos y campos"
+  },
+  "como": "Meça ícones, limites de campos, foco e gráficos.",
+  "esperado": "Pelo menos 3:1 com as cores ao lado.",
+  "criterios": [
+   "1.4.11"
+  ],
+  "relatorio": "Resultados a validar"
+ },
+ {
+  "id": "T31",
+  "fase": {
+   "pt": "Cor e aspeto",
+   "es": "Color y aspecto"
+  },
+  "nome": {
+   "pt": "Informação sem depender da cor",
+   "es": "Información sin depender del color"
+  },
+  "como": "Veja a página em escala de cinzentos.",
+  "esperado": "Ligações, erros, estados e gráficos continuam a distinguir-se.",
+  "criterios": [
+   "1.4.1"
+  ],
+  "relatorio": "Só manual"
+ },
+ {
+  "id": "T32",
+  "fase": {
+   "pt": "Cor e aspeto",
+   "es": "Color y aspecto"
+  },
+  "nome": {
+   "pt": "Instruções claras",
+   "es": "Instrucciones claras"
+  },
+  "como": "Procure frases como «o botão verde» ou «à direita».",
+  "esperado": "Percebe-se sem ver a cor, a forma ou a posição.",
+  "criterios": [
+   "1.3.3"
+  ],
+  "relatorio": "Resultados a validar"
+ },
+ {
+  "id": "T33",
+  "fase": {
+   "pt": "Cor e aspeto",
+   "es": "Color y aspecto"
+  },
+  "nome": {
+   "pt": "Imagens com texto",
+   "es": "Imágenes con texto"
+  },
+  "como": "Procure banners e imagens com texto.",
+  "esperado": "O texto é texto real, exceto em logótipos.",
+  "criterios": [
+   "1.4.5"
+  ],
+  "relatorio": "Só manual"
+ },
+ {
+  "id": "T34",
+  "fase": {
+   "pt": "Formulários",
+   "es": "Formularios"
+  },
+  "nome": {
+   "pt": "Etiquetas",
+   "es": "Etiquetas"
+  },
+  "como": "Veja cada campo e ouça-o com o NVDA (tecla F).",
+  "esperado": "Cada campo tem etiqueta visível e anunciada, com o formato e se é obrigatório.",
+  "criterios": [
+   "3.3.2",
+   "1.3.1",
+   "4.1.2"
+  ],
+  "relatorio": "NVDA"
+ },
+ {
+  "id": "T35",
+  "fase": {
+   "pt": "Formulários",
+   "es": "Formularios"
+  },
+  "nome": {
+   "pt": "Erros",
+   "es": "Errores"
+  },
+  "como": "Num ambiente de teste, envie o formulário vazio e com dados errados.",
+  "esperado": "O erro está em texto, indica o campo e é anunciado.",
+  "criterios": [
+   "3.3.1"
+  ],
+  "relatorio": "Só manual"
+ },
+ {
+  "id": "T36",
+  "fase": {
+   "pt": "Formulários",
+   "es": "Formularios"
+  },
+  "nome": {
+   "pt": "Ajuda para corrigir",
+   "es": "Ayuda para corregir"
+  },
+  "como": "Leia cada mensagem de erro.",
+  "esperado": "A mensagem explica como corrigir.",
+  "criterios": [
+   "3.3.3"
+  ],
+  "relatorio": "Só manual"
+ },
+ {
+  "id": "T37",
+  "fase": {
+   "pt": "Formulários",
+   "es": "Formularios"
+  },
+  "nome": {
+   "pt": "Rever antes de enviar",
+   "es": "Revisar antes de enviar"
+  },
+  "como": "Percorra os processos legais, financeiros ou que alteram dados.",
+  "esperado": "Pode rever, corrigir ou anular.",
+  "criterios": [
+   "3.3.4"
+  ],
+  "relatorio": "Só manual"
+ },
+ {
+  "id": "T38",
+  "fase": {
+   "pt": "Formulários",
+   "es": "Formularios"
+  },
+  "nome": {
+   "pt": "Não repetir dados",
+   "es": "No repetir datos"
+  },
+  "como": "Percorra um processo com vários passos.",
+  "esperado": "Não pede duas vezes o mesmo dado, ou deixa reutilizá-lo.",
+  "criterios": [
+   "3.3.7"
+  ],
+  "relatorio": "Só manual"
+ },
+ {
+  "id": "T39",
+  "fase": {
+   "pt": "Formulários",
+   "es": "Formularios"
+  },
+  "nome": {
+   "pt": "Preenchimento automático",
+   "es": "Autocompletado"
+  },
+  "como": "Veja o autocomplete nos campos de nome, email, telefone e morada.",
+  "esperado": "Cada campo pessoal tem o valor certo.",
+  "criterios": [
+   "1.3.5"
+  ],
+  "relatorio": "Resultados a validar"
+ },
+ {
+  "id": "T40",
+  "fase": {
+   "pt": "Formulários",
+   "es": "Formularios"
+  },
+  "nome": {
+   "pt": "Iniciar sessão",
+   "es": "Iniciar sesión"
+  },
+  "como": "Use um gestor de palavras-passe e cole o código recebido.",
+  "esperado": "Não obriga a memorizar, transcrever ou resolver um teste.",
+  "criterios": [
+   "3.3.8"
+  ],
+  "relatorio": "Só manual"
+ },
+ {
+  "id": "T41",
+  "fase": {
+   "pt": "Formulários",
+   "es": "Formularios"
+  },
+  "nome": {
+   "pt": "Mudar um valor",
+   "es": "Cambiar un valor"
+  },
+  "como": "Altere listas, caixas e campos sem enviar.",
+  "esperado": "A página não muda sem aviso.",
+  "criterios": [
+   "3.2.2"
+  ],
+  "relatorio": "Resultados a validar"
+ },
+ {
+  "id": "T42",
+  "fase": {
+   "pt": "Multimédia",
+   "es": "Multimedia"
+  },
+  "nome": {
+   "pt": "Vídeos: legendas",
+   "es": "Vídeos: subtítulos"
+  },
+  "como": "Veja cada vídeo com legendas. Verifique também os diretos.",
+  "esperado": "As legendas são corretas, completas e sincronizadas.",
+  "criterios": [
+   "1.2.2",
+   "1.2.4"
+  ],
+  "relatorio": "Resultados a validar"
+ },
+ {
+  "id": "T43",
+  "fase": {
+   "pt": "Multimédia",
+   "es": "Multimedia"
+  },
+  "nome": {
+   "pt": "Vídeos: audiodescrição",
+   "es": "Vídeos: audiodescripción"
+  },
+  "como": "Ouça o vídeo sem olhar para o ecrã.",
+  "esperado": "A informação visual é descrita.",
+  "criterios": [
+   "1.2.3",
+   "1.2.5"
+  ],
+  "relatorio": "Resultados a validar"
+ },
+ {
+  "id": "T44",
+  "fase": {
+   "pt": "Multimédia",
+   "es": "Multimedia"
+  },
+  "nome": {
+   "pt": "Só áudio ou só vídeo",
+   "es": "Solo audio o solo vídeo"
+  },
+  "como": "Compare a transcrição ou a alternativa com o original.",
+  "esperado": "Tem a mesma informação.",
+  "criterios": [
+   "1.2.1"
+  ],
+  "relatorio": "Resultados a validar"
+ },
+ {
+  "id": "T45",
+  "fase": {
+   "pt": "Multimédia",
+   "es": "Multimedia"
+  },
+  "nome": {
+   "pt": "Som automático",
+   "es": "Sonido automático"
+  },
+  "como": "Abra a página com o som ligado.",
+  "esperado": "Nada toca mais de 3 segundos, ou pode parar o som ou baixar só o volume dele.",
+  "criterios": [
+   "1.4.2"
+  ],
+  "relatorio": "Resultados a validar"
+ },
+ {
+  "id": "T46",
+  "fase": {
+   "pt": "Multimédia",
+   "es": "Multimedia"
+  },
+  "nome": {
+   "pt": "Movimento",
+   "es": "Movimiento"
+  },
+  "como": "Procure carrosséis, animações e conteúdo que se atualiza sozinho.",
+  "esperado": "Pode pausar, parar ou ocultar.",
+  "criterios": [
+   "2.2.2"
+  ],
+  "relatorio": "Resultados a validar"
+ },
+ {
+  "id": "T47",
+  "fase": {
+   "pt": "Multimédia",
+   "es": "Multimedia"
+  },
+  "nome": {
+   "pt": "Flashes",
+   "es": "Destellos"
+  },
+  "como": "Veja os vídeos e as animações.",
+  "esperado": "Nada pisca mais de três vezes por segundo.",
+  "criterios": [
+   "2.3.1"
+  ],
+  "relatorio": "Só manual"
+ },
+ {
+  "id": "T48",
+  "fase": {
+   "pt": "Rato e toque",
+   "es": "Ratón y pantalla táctil"
+  },
+  "nome": {
+   "pt": "Tamanho dos alvos",
+   "es": "Tamaño de los objetivos"
+  },
+  "como": "Veja os botões e as ligações pequenos.",
+  "esperado": "Têm pelo menos 24×24 px, espaço suficiente à volta ou uma exceção.",
+  "criterios": [
+   "2.5.8"
+  ],
+  "relatorio": "Erros confirmados"
+ },
+ {
+  "id": "T49",
+  "fase": {
+   "pt": "Rato e toque",
+   "es": "Ratón y pantalla táctil"
+  },
+  "nome": {
+   "pt": "Arrastar",
+   "es": "Arrastrar"
+  },
+  "como": "Experimente cursores, listas ordenáveis e mapas sem arrastar.",
+  "esperado": "Consegue fazer o mesmo com cliques ou toques simples.",
+  "criterios": [
+   "2.5.7"
+  ],
+  "relatorio": "Resultados a validar"
+ },
+ {
+  "id": "T50",
+  "fase": {
+   "pt": "Rato e toque",
+   "es": "Ratón y pantalla táctil"
+  },
+  "nome": {
+   "pt": "Gestos",
+   "es": "Gestos"
+  },
+  "como": "Experimente mapas, carrosséis e galerias com um só dedo.",
+  "esperado": "Há alternativa a gestos de vários dedos ou de trajeto.",
+  "criterios": [
+   "2.5.1"
+  ],
+  "relatorio": "Resultados a validar"
+ },
+ {
+  "id": "T51",
+  "fase": {
+   "pt": "Rato e toque",
+   "es": "Ratón y pantalla táctil"
+  },
+  "nome": {
+   "pt": "Cancelar um clique",
+   "es": "Cancelar un clic"
+  },
+  "como": "Prima um botão, arraste para fora e largue.",
+  "esperado": "A ação não acontece, ou pode ser anulada.",
+  "criterios": [
+   "2.5.2"
+  ],
+  "relatorio": "Resultados a validar"
+ },
+ {
+  "id": "T52",
+  "fase": {
+   "pt": "Rato e toque",
+   "es": "Ratón y pantalla táctil"
+  },
+  "nome": {
+   "pt": "Movimento do dispositivo",
+   "es": "Movimiento del dispositivo"
+  },
+  "como": "Veja se agitar ou inclinar o telemóvel faz algo.",
+  "esperado": "Há um botão para o mesmo e pode desligar o movimento.",
+  "criterios": [
+   "2.5.4"
+  ],
+  "relatorio": "Resultados a validar"
+ },
+ {
+  "id": "T53",
+  "fase": {
+   "pt": "Rato e toque",
+   "es": "Ratón y pantalla táctil"
+  },
+  "nome": {
+   "pt": "Conteúdo que aparece em hover",
+   "es": "Contenido que aparece con hover"
+  },
+  "como": "Passe o ponteiro e o foco por menus e dicas.",
+  "esperado": "Fecha com Esc, deixa passar o ponteiro por cima e não desaparece sozinho.",
+  "criterios": [
+   "1.4.13"
+  ],
+  "relatorio": "Resultados a validar"
+ },
+ {
+  "id": "T54",
+  "fase": {
+   "pt": "Estrutura",
+   "es": "Estructura"
+  },
+  "nome": {
+   "pt": "Mais do que um caminho",
+   "es": "Más de un camino"
+  },
+  "como": "Procure uma página pelo menu, pela pesquisa e pelo mapa do site.",
+  "esperado": "Há pelo menos duas formas de lá chegar.",
+  "criterios": [
+   "2.4.5"
+  ],
+  "relatorio": "Resultados a validar"
+ },
+ {
+  "id": "T55",
+  "fase": {
+   "pt": "Estrutura",
+   "es": "Estructura"
+  },
+  "nome": {
+   "pt": "Menus coerentes",
+   "es": "Menús coherentes"
+  },
+  "como": "Compare o cabeçalho, o menu e o rodapé em várias páginas.",
+  "esperado": "A ordem é sempre a mesma.",
+  "criterios": [
+   "3.2.3"
+  ],
+  "relatorio": "Resultados a validar"
+ },
+ {
+  "id": "T56",
+  "fase": {
+   "pt": "Estrutura",
+   "es": "Estructura"
+  },
+  "nome": {
+   "pt": "Nomes coerentes",
+   "es": "Nombres coherentes"
+  },
+  "como": "Compare ícones e botões com a mesma função em várias páginas.",
+  "esperado": "Têm sempre o mesmo nome.",
+  "criterios": [
+   "3.2.4"
+  ],
+  "relatorio": "Resultados a validar"
+ },
+ {
+  "id": "T57",
+  "fase": {
+   "pt": "Estrutura",
+   "es": "Estructura"
+  },
+  "nome": {
+   "pt": "Ajuda no mesmo sítio",
+   "es": "Ayuda en el mismo sitio"
+  },
+  "como": "Compare a posição do contacto, da ajuda ou do chat.",
+  "esperado": "Está sempre na mesma ordem.",
+  "criterios": [
+   "3.2.6"
+  ],
+  "relatorio": "Resultados a validar"
+ },
+ {
+  "id": "T58",
+  "fase": {
+   "pt": "Estrutura",
+   "es": "Estructura"
+  },
+  "nome": {
+   "pt": "Limites de tempo",
+   "es": "Límites de tiempo"
+  },
+  "como": "Deixe a sessão parada e procure contagens decrescentes.",
+  "esperado": "É avisado e pode prolongar o tempo.",
+  "criterios": [
+   "2.2.1"
+  ],
+  "relatorio": "Resultados a validar"
+ }
+]
