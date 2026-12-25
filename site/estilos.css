@@ -93,3 +93,4 @@ a.botao.secundario:hover { color: var(--primaria-escura); }
 dialog { width: min(34rem, calc(100vw - 2rem)); max-height: calc(100vh - 2rem); overflow: auto; border: 2px solid var(--linha); border-radius: 4px; padding: 1rem 1.25rem; color: var(--texto); background: var(--fundo); }
 dialog::backdrop { background: rgba(0, 0, 0, .5); }
 dialog h2 { margin: 0 0 .5rem; padding: 0; border: 0; }
+#historico td { overflow-wrap: anywhere; } #historico td:last-child { white-space: nowrap; }
