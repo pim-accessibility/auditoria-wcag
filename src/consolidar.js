@@ -248,7 +248,7 @@ function consolidar({ paginas, porPagina, sensibles, descartes, base, nvda }) {
   resumen.entradas = contarEntradas(listaPatrones); // o que o relatório mostra: o mesmo problema, separado por causa nos padrões, conta uma vez
   const lecturas = porPagina.filter((pp) => pp.nav.lectura).map((pp) => ({ pagina: pp.indice, ...pp.nav.lectura }));
   const deNav = (k) => porPagina.filter((pp) => pp.nav[k]).map((pp) => ({ pagina: pp.indice, ...pp.nav[k] }));
-  const nvdaPaginas = nvda ? nvda.paginas.map((x) => ({ pagina: paginas.findIndex((p) => p.url === x.url), ...x })).filter((x) => x.pagina >= 0) : [];
+  const nvdaPaginas = nvda ? nvda.paginas.map((x) => ({ pagina: paginas.findIndex((p) => p.url === x.url || (p.mostrar && p.mostrar === x.url)), ...x })).filter((x) => x.pagina >= 0) : [];
   if (nvda) resumen.nvda = { version: nvda.version, erro: nvda.erro, paginas: nvdaPaginas.filter((x) => !x.erro).length, indicios: nvdaPaginas.reduce((s, x) => s + [...x.lectura, ...x.tabulacion].filter((f) => f.indicio).length, 0) };
   return { avisosPagina, problemas, patrones: listaPatrones, criterios, registro, ejecucion, resumen, lecturas, teclados: deNav('teclado'), escalas: deNav('escala'), nvda: nvda ? { ...nvda, paginas: nvdaPaginas } : null };
 }

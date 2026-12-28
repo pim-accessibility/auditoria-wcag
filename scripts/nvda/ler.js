@@ -3,6 +3,8 @@
 // leitura contínua (seta para baixo), títulos (H) e percurso com Tab. Uso: node ler.js pedido.json saida.json
 // Termina sempre com um ficheiro de saída: se o NVDA falhar, o relatório diz porquê em vez de ficar sem a secção.
 const fs = require('fs');
+const os = require('os');
+const path = require('path');
 const LIMITES = { frases: 400, ms: 6 * 60000, titulos: 60, tab: 80 };
 const pausa = (ms) => new Promise((ok) => setTimeout(ok, ms));
 const limpar = (s) => String(s || '').replace(/\s+/g, ' ').trim();
@@ -71,19 +73,22 @@ async function lerPagina({ page, nvda, C, teclas, mod, url }) {
 async function principal(pedido, { guidepup, chromium }) {
   const { nvda, NVDAKeyCodeCommands: C, WindowsKeyCodes: teclas, WindowsModifiers: mod } = guidepup;
   const saida = { version: null, paginas: [] };
+  // Um ficheiro HTML é servido só para este computador; no relatório aparece pelo nome
+  let srv = null, alvos = pedido.urls.map((url) => ({ url, nome: url }));
+  if (pedido.html) { const f = require('../github/pedido').gravarHtml(pedido.html, fs.mkdtempSync(path.join(os.tmpdir(), 'nvda-'))); srv = await require('../../src/servidor').iniciar(path.dirname(f)); alvos = [{ url: srv.url + encodeURIComponent(path.basename(f)), nome: pedido.html.nome }]; }
   const b = await chromium.launch({ headless: false, args: ['--start-maximized', '--force-renderer-accessibility'] });
   try {
     const page = await (await b.newContext({ viewport: null })).newPage();
     await page.goto('about:blank'); await nvda.start({ capture: 'initial' });
     try {
       try { saida.version = String(nvda.version || '') || null; } catch (e) { /* sem versão */ }
-      for (const url of pedido.urls) {
-        console.log(`NVDA: ${url}`);
-        try { saida.paginas.push(await lerPagina({ page, nvda, C, teclas, mod, url })); } catch (e) { saida.paginas.push({ url, erro: curto(e) }); }
+      for (const { url, nome } of alvos) {
+        console.log(`NVDA: ${nome}`);
+        try { saida.paginas.push({ ...await lerPagina({ page, nvda, C, teclas, mod, url }), url: nome }); } catch (e) { saida.paginas.push({ url: nome, erro: curto(e) }); }
         const p = saida.paginas[saida.paginas.length - 1]; console.log(p.erro ? `  não lida: ${p.erro}` : `  ${p.leitura.length} anúncios, ${p.titulos.length} títulos, ${p.tab.length} paragens de Tab`);
       }
     } finally { await nvda.stop().catch(() => {}); }
-  } finally { await b.close(); }
+  } finally { await b.close(); if (srv) await srv.cerrar(); }
   return saida;
 }
 

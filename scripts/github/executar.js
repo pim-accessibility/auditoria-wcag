@@ -9,6 +9,7 @@ const path = require('path');
 const { spawn } = require('child_process');
 const JSZip = require('jszip');
 const { motivo } = require('../../src/carregar');
+const { gravarHtml } = require('./pedido');
 
 function correr(args) {
   return new Promise((ok) => {
@@ -30,10 +31,10 @@ async function analisarLote({ pedido: p, lote, pasta }) {
 
 async function executar({ pedido: p, trabalho, publicar, execucao, nvda, lotes }) {
   fs.mkdirSync(publicar, { recursive: true });
-  const ficha = { id: p.id, pedido: p.pedido || null, issue: p.issue || null, projeto: p.projeto, criada: new Date().toISOString(), idioma: p.idioma, urls: p.urls, estado: 'erro', execucao: execucao || null };
+  const ficha = { id: p.id, pedido: p.pedido || null, issue: p.issue || null, projeto: p.projeto, criada: new Date().toISOString(), idioma: p.idioma, urls: p.html ? [p.html.nome] : p.urls, estado: 'erro', execucao: execucao || null };
   if (p.erro) ficha.erro = p.erro;
   else {
-    const args = [...(p.lotes ? ['--juntar', lotes, '--idioma', p.idioma, '--projeto', p.projeto] : argsAnalise(p)), '--saida', trabalho];
+    const args = [...(p.lotes ? ['--juntar', lotes, '--idioma', p.idioma, '--projeto', p.projeto] : argsAnalise(p)), ...(p.html ? ['--html', gravarHtml(p.html, `${trabalho}-html`)] : []), '--saida', trabalho];
     if (p.nvda) {
       // Pedido com NVDA mas sem ficheiro: o relatório tem de o dizer
       let f = nvda;
@@ -54,7 +55,7 @@ async function executar({ pedido: p, trabalho, publicar, execucao, nvda, lotes }
       fs.copyFileSync(path.join(trabalho, 'validacao.json'), path.join(publicar, 'validacao.json'));
       fs.writeFileSync(path.join(publicar, 'relatorio.zip'), await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' }));
       Object.assign(ficha, { estado: 'concluida', resumen: res.resumen,
-        falhadas: res.paginas.filter((x) => x.falha).map((x) => ({ url: x.url, motivo: motivo(x.falha, 'pt') })),
+        falhadas: res.paginas.filter((x) => x.falha).map((x) => ({ url: p.html ? x.nombre : x.url, motivo: motivo(x.falha, 'pt') })),
         // Um formato que falhou não entra na ficha como se existisse
         ficheiros: Object.fromEntries([...['html', 'pdf', 'xlsx'].map((x) => [x, `informe-${p.idioma}.${x}`]).filter(([, n]) => nomes.includes(n)), ['zip', 'relatorio.zip']]) });
       const emFalta = ['pdf', 'xlsx'].filter((x) => !ficha.ficheiros[x]); if (emFalta.length) ficha.emFalta = emFalta;

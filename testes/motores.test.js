@@ -301,3 +301,8 @@ test('bloqueio: um ecrã de verificação nunca é analisado como se fosse a pá
     todos = true; const mau = await q.evaluar({ indice: 1, url: `${u}/` }); assert.ok(mau.falha); assert.deepStrictEqual(mau.resultados, []);
   } finally { await q.cerrar(); s.closeAllConnections(); s.close(); }
 });
+test('QualWeb: abre exatamente o endereço pedido, com «%23», «%26» ou «%» no caminho', { timeout: 60000 }, async () => {
+  const pedidos = [], s = http.createServer((q, r) => { if (q.url !== '/favicon.ico') pedidos.push(q.url); r.writeHead(200, { 'content-type': 'text/html' }).end(doc('<h1>x</h1>')); });
+  const u = await ouvir(s), q = await qualweb.crear({ chrome, viewport: { width: 1366, height: 768 } }), c = '/a%20b%231%25.html?v=%2Fx%26y%3D1&z=50%';
+  try { const r = await q.evaluar({ indice: 0, url: u + c }); assert.strictEqual(r.falha, undefined); assert.deepStrictEqual([...new Set(pedidos)], [c]); } finally { await q.cerrar(); s.closeAllConnections(); s.close(); }
+});

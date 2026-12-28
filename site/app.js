@@ -117,7 +117,8 @@
   function esperar(p, focar) {
     clearTimeout(relogio); voltas = 0;
     $('#espera-projeto').textContent = p.projeto;
-    $('#espera-pedido').href = p.ligacao; $('#espera-execucoes').href = `${GH}/actions/workflows/auditar.yml`;
+    $('#espera-pedido').href = p.ligacao; $('#espera-pedido').textContent = `${p.copiar ? 'Abrir' : 'Abrir de novo'} o pedido no GitHub (novo separador)`;
+    $('#espera-copiar').hidden = !p.copiar; $('#copiar-manual').hidden = true; $('#copiado').textContent = ''; $('#texto-pedido').value = p.copiar || ''; $('#espera-execucoes').href = `${GH}/actions/workflows/auditar.yml`;
     $('#sec-espera').hidden = false;
     estado('À espera que confirme o pedido no GitHub.');
     if (focar) $('#t-espera').focus();
@@ -141,7 +142,12 @@
     };
     relogio = setTimeout(ver, 5000);
   }
-  $('#espera-parar').addEventListener('click', () => { pararEspera(); $('#urls').focus(); });
+  $('#espera-parar').addEventListener('click', () => { pararEspera(); $('input[name="origem"]:checked').focus(); });
+  $('#copiar').addEventListener('click', async () => {
+    const t = $('#texto-pedido');
+    try { await navigator.clipboard.writeText(t.value); $('#copiado').textContent = 'Pedido copiado.'; }
+    catch (e) { $('#copiar-manual').hidden = false; t.focus(); t.select(); $('#copiado').textContent = 'Não foi possível copiar. O pedido está selecionado: copie-o com o teclado.'; }
+  });
 
   // ---------- formulário
   function validar(texto) {
@@ -158,24 +164,68 @@
     }
     return { urls: [...new Set(urls)] };
   }
-  function erroUrls(texto) {
-    const c = $('#urls'), antigo = $('#erro-urls'); if (antigo) antigo.remove();
-    if (!texto) { c.removeAttribute('aria-invalid'); c.setAttribute('aria-describedby', 'ajuda-urls'); return; }
-    c.insertAdjacentHTML('beforebegin', `<p class="erro-campo" id="erro-urls">Erro: ${esc(texto)}</p>`);
-    c.setAttribute('aria-invalid', 'true'); c.setAttribute('aria-describedby', 'erro-urls ajuda-urls'); c.focus();
+  function erroCampo(id, texto) {
+    const c = $(`#${id}`), antigo = $(`#erro-${id}`); if (antigo) antigo.remove();
+    if (!texto) { c.removeAttribute('aria-invalid'); c.setAttribute('aria-describedby', `ajuda-${id}`); return; }
+    c.insertAdjacentHTML('beforebegin', `<p class="erro-campo" id="erro-${id}">Erro: ${esc(texto)}</p>`);
+    c.setAttribute('aria-invalid', 'true'); c.setAttribute('aria-describedby', `erro-${id} ajuda-${id}`);
   }
-  $('#form').addEventListener('submit', (e) => {
-    e.preventDefault();
-    const v = validar($('#urls').value); erroUrls(v.erro); if (v.erro) return;
+
+  // Ficheiro HTML: não há servidor que o receba, por isso segue comprimido dentro do pedido
+  const MAX_HTML = 5 * 1024 * 1024, MAX_CORPO = 65000, MAX_LIGACAO = 6000; // limites: ficheiro, texto de um pedido no GitHub e ligação
+  const origem = () => $('input[name="origem"]:checked').value;
+  for (const x of document.querySelectorAll('input[name="origem"]')) x.addEventListener('change', () => { for (const c of ['urls', 'ficheiro']) { $(`#campo-${c}`).hidden = origem() !== c; erroCampo(c); } });
+  async function comprimir(texto) {
+    const b = new Uint8Array(await new Response(new Blob([texto]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());
+    let s = ''; for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192));
+    return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+  async function lerFicheiro() {
+    const f = $('#ficheiro').files[0]; if (!f) return { erro: 'Escolha um ficheiro HTML.' };
+    const grande = { erro: `O ficheiro é demasiado grande para a página pública. Use a versão instalada no computador, que aceita até ${window.FicheiroHtml.tamanho(window.FicheiroHtml.MAXIMO)}.` };
+    if (window.FicheiroHtml.EXTENSAO.test(f.name) && f.size > MAX_HTML) return grande;
+    let r; try { r = window.FicheiroHtml.validar(new Uint8Array(await f.arrayBuffer()), f.name); } catch (e) { return { erro: 'Não foi possível ler o ficheiro. Volte a escolhê-lo.' }; }
+    if (r.erro) return r;
+    if (typeof CompressionStream === 'undefined') return { erro: 'Este navegador é antigo e não consegue enviar o ficheiro. Atualize-o ou use a versão instalada no computador.' };
+    const gz = await comprimir(r.texto);
+    return gz.length > MAX_CORPO - 1000 ? grande : { ...r, gz };
+  }
+  // Lido logo que é escolhido, para mostrar os erros cedo; volta a ler-se ao enviar, porque o ficheiro pode ter mudado
+  let leitura = 0;
+  $('#ficheiro').addEventListener('change', async () => {
+    const n = ++leitura; erroCampo('ficheiro'); $('#info-ficheiro').textContent = ''; if (!$('#ficheiro').files[0]) return;
+    const r = await lerFicheiro(); if (n !== leitura) return;
+    if (r.erro) { erroCampo('ficheiro', r.erro); $('#info-ficheiro').textContent = 'O ficheiro não pode ser analisado.'; } else $('#info-ficheiro').textContent = window.FicheiroHtml.resumo(r);
+  });
+
+  function pedir(entrada, nome) {
     const pedido = [...crypto.getRandomValues(new Uint8Array(8))].map((b) => b.toString(16).padStart(2, '0')).join('');
-    const projeto = $('#projeto').value.replace(/\s+/g, ' ').trim() || new URL(v.urls[0]).hostname;
-    const dados = { urls: v.urls, projeto, idioma: $('input[name="idioma"]:checked').value, leitor: $('#leitor').checked, nvda: $('#nvda').checked, pedido };
+    const projeto = $('#projeto').value.replace(/\s+/g, ' ').trim() || nome;
+    const dados = { ...entrada, projeto, idioma: $('input[name="idioma"]:checked').value, leitor: $('#leitor').checked, nvda: $('#nvda').checked, pedido };
     const titulo = `[Auditoria] ${projeto}`;
     const corpo = `Pedido de auditoria WCAG 2.2 A/AA. Carregue em «Create» para começar.\n\n\`\`\`json\n${JSON.stringify(dados, null, 1)}\n\`\`\`\n`;
-    const ligacao = `${GH}/issues/new?title=${encodeURIComponent(titulo)}&body=${encodeURIComponent(corpo)}`;
-    const p = { pedido, projeto, titulo, ligacao, criado: Date.now() };
+    const abrir = (texto) => `${GH}/issues/new?title=${encodeURIComponent(titulo)}&body=${encodeURIComponent(texto)}`;
+    let ligacao = abrir(corpo), copiar = null;
+    // O identificador segue também no texto provisório: se for enviado sem colar o pedido, a página recebe o motivo em vez de esperar
+    if (entrada.html && ligacao.length > MAX_LIGACAO) { copiar = corpo; ligacao = abrir(`Substitua este texto pelo pedido que copiou na página de auditoria.\n\n<!-- "pedido": "${pedido}" -->\n`); }
+    const p = { pedido, projeto, titulo, ligacao, criado: Date.now(), ...(copiar ? { copiar } : {}) };
     memoria.gravar(p); esperar(p, true);
-    window.open(ligacao, '_blank', 'noopener');
+    if (copiar) estado('À espera que copie o pedido e o confirme no GitHub.'); else window.open(ligacao, '_blank', 'noopener');
+  }
+  let aEnviar = false;
+  $('#form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (origem() === 'urls') {
+      const v = validar($('#urls').value); erroCampo('urls', v.erro); if (v.erro) { $('#urls').focus(); return; }
+      pedir({ urls: v.urls }, new URL(v.urls[0]).hostname); return;
+    }
+    if (aEnviar) return; aEnviar = true;
+    try {
+      const r = await lerFicheiro(); leitura++; erroCampo('ficheiro', r.erro);
+      if (r.erro) { $('#info-ficheiro').textContent = ''; $('#ficheiro').focus(); return; }
+      $('#info-ficheiro').textContent = window.FicheiroHtml.resumo(r);
+      pedir({ html: { nome: r.nome, gz: r.gz } }, r.nome);
+    } finally { aEnviar = false; }
   });
 
   // ---------- arranque

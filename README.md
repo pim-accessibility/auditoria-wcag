@@ -12,7 +12,13 @@ Ferramenta para acelerar auditorias WCAG 2.2 A/AA, no GitHub, no computador ou n
 
 Também pode iniciar em **Actions › Auditar um site › Run workflow**. Só quem tem acesso ao repositório consegue iniciar auditorias.
 
-**Tudo o que passa por aqui é público:** endereços, relatórios e capturas. Para sites confidenciais, protótipos locais ou páginas com sessão, use a versão instalada no computador. 
+### Analisar um ficheiro HTML
+
+Em **O que analisar**, escolha **Ficheiro HTML** e o ficheiro (`.html` ou `.htm`). A página confirma que é mesmo HTML e avisa se ele usar CSS, scripts ou imagens que não vêm no ficheiro: sem eles, o aspeto e o contraste podem ser diferentes dos reais. O relatório é igual ao dos endereços.
+
+O ficheiro segue comprimido dentro do pedido no GitHub, por isso **fica público**. Se for grande demais para a ligação, a página mostra como copiar o pedido e colá-lo no GitHub. O limite é de cerca de 48 KB já comprimido, e de 5 MB antes disso; acima, use a versão instalada no computador (até 50 MB). Para um site com vários ficheiros, use um ZIP ou uma pasta nessa versão.
+
+**Tudo o que passa por aqui é público:** endereços, ficheiros HTML, relatórios e capturas. Para sites confidenciais, protótipos locais ou páginas com sessão, use a versão instalada no computador.
 
 ### Remover auditorias
 
@@ -103,7 +109,7 @@ Guia rápido de uso: [INSTRUCOES.md](INSTRUCOES.md).
 ## Utilização com a interface (recomendado)
 
 1. **Abrir:** faça duplo clique no atalho **Auditoria WCAG** do ambiente de trabalho. A ferramenta arranca em segundo plano e abre `http://127.0.0.1:4787/` no browser. Se já estiver aberta, o atalho só abre o browser: nunca há duas instâncias.
-2. **Nova auditoria:** indique um ou mais URLs (um por linha) e/ou carregue um ficheiro ZIP, um ficheiro HTML ou uma pasta. Para protótipos com várias vistas, âncoras ou sessão iniciada, carregue também a **lista de vistas** (JSON, ver abaixo). Escolha a língua do relatório (espanhol por omissão) e carregue em **Iniciar auditoria**.
+2. **Nova auditoria:** indique um ou mais URLs (um por linha) e/ou carregue um ficheiro ZIP, um ficheiro HTML ou uma pasta. Um ficheiro HTML é validado antes da análise. Para protótipos com várias vistas, âncoras ou sessão iniciada, carregue também a **lista de vistas** (JSON, ver abaixo). Escolha a língua do relatório (espanhol por omissão) e carregue em **Iniciar auditoria**.
 3. **Progresso:** a página mostra a fase, as páginas concluídas e as que estão em análise; o registo completo está em «Registo da execução». Pode fechar o separador e voltar: a auditoria continua.
 4. **Resultado:** resumo dos problemas distintos e do estado dos 55 critérios, com ligações para abrir o relatório HTML e descarregar o PDF e o Excel. **Voltar a gerar** ou **Gerar o relatório em português/espanhol** refaz os relatórios a partir dos resultados guardados, sem repetir a análise (com a configuração atual de regras sensíveis e descartes).
 5. **Auditorias anteriores:** tabela com todas as auditorias guardadas; **Ver resultado** abre-as sem as executar de novo.
