@@ -29,6 +29,7 @@ on:
 
 permissions: {}
 
+# Fases: pedido → análise por lotes (em paralelo com o NVDA) → relatório (junta tudo) → guardar → página
 jobs:
   pedido:
     # Só pedidos de quem tem acesso ao repositório: um visitante pode abrir issues, mas não gasta execuções nem publica relatórios
@@ -41,6 +42,7 @@ jobs:
       contents: read
     outputs:
       nvda: ${{ steps.ler.outputs.nvda }}
+      lotes: ${{ steps.ler.outputs.lotes }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -88,8 +90,56 @@ jobs:
           path: pedido/nvda.json
           retention-days: 7
 
-  auditar:
-    needs: [pedido, nvda]
+  # Cada lote analisa parte das páginas noutra máquina. Os pedidos pequenos sem NVDA não têm lotes: a fase «relatorio» faz tudo
+  analisar:
+    needs: pedido
+    if: needs.pedido.outputs.lotes != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        lote: ${{ fromJSON(needs.pedido.outputs.lotes) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    # Se um lote falhar, os outros continuam e o relatório diz que páginas não foram analisadas
+    continue-on-error: true
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/download-artifact@v8
+        with:
+          name: pedido
+          path: ${{ runner.temp }}
+      - run: npm ci
+      - id: playwright
+        run: node -p '"versao=" + require("./package-lock.json").packages["node_modules/playwright"].version' >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v5
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright.outputs.versao }}
+      - run: npx playwright install --with-deps chromium
+      - name: Analisar o lote
+        timeout-minutes: 60
+        env:
+          LOTE: ${{ matrix.lote }}
+        run: node scripts/github/executar.js lote "$RUNNER_TEMP/pedido.json" "$LOTE" "$RUNNER_TEMP/lote"
+      # Também depois de uma falha: as páginas já analisadas ficam gravadas
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: lote-${{ matrix.lote }}
+          path: ${{ runner.temp }}/lote
+          retention-days: 1
+          overwrite: true
+
+  relatorio:
+    needs: [pedido, nvda, analisar]
     if: ${{ !cancelled() && needs.pedido.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
@@ -113,12 +163,24 @@ jobs:
         with:
           name: nvda
           path: ${{ runner.temp }}
+      - uses: actions/download-artifact@v8
+        if: needs.pedido.outputs.lotes != '[]'
+        continue-on-error: true
+        with:
+          pattern: lote-*
+          path: ${{ runner.temp }}/lotes
       - run: npm ci
+      - id: playwright
+        run: node -p '"versao=" + require("./package-lock.json").packages["node_modules/playwright"].version' >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v5
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright.outputs.versao }}
       - run: npx playwright install --with-deps chromium
-      - name: Auditar
+      - name: Juntar os lotes e gerar os relatórios
         env:
           URL_EXECUCAO: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: node scripts/github/executar.js "$RUNNER_TEMP/pedido.json" "$RUNNER_TEMP/trabalho" "$RUNNER_TEMP/publicar" "$RUNNER_TEMP/nvda.json"
+        run: node scripts/github/executar.js "$RUNNER_TEMP/pedido.json" "$RUNNER_TEMP/trabalho" "$RUNNER_TEMP/publicar" "$RUNNER_TEMP/nvda.json" "$RUNNER_TEMP/lotes"
       - uses: actions/upload-artifact@v7
         with:
           name: publicar
@@ -126,8 +188,8 @@ jobs:
           retention-days: 7
 
   guardar:
-    needs: auditar
-    if: ${{ !cancelled() && needs.auditar.result == 'success' }}
+    needs: relatorio
+    if: ${{ !cancelled() && needs.relatorio.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write

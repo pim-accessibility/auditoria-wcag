@@ -28,11 +28,13 @@ Em **Auditorias anteriores**, use **Remover** ou **Remover todas** e confirme no
 | Peça | Função |
 | --- | --- |
 | `site/` | Página com o formulário, os botões e o relatório |
-| `.github/workflows/auditar.yml` | Lê o pedido, corre a auditoria e publica o resultado |
+| `.github/workflows/auditar.yml` | Lê o pedido, analisa as páginas por lotes enquanto o NVDA as lê, junta tudo num relatório e publica-o |
 | `.github/workflows/pagina.yml` | Publica a página e os relatórios no GitHub Pages |
 | `.github/workflows/apagar.yml` | Remove auditorias |
-| `.github/workflows/testes.yml` | Corre `npm test` a cada alteração, em Linux e macOS |
+| `.github/workflows/testes.yml` | Corre todos os testes a cada alteração, repartidos por grupos, em Linux e macOS |
 | Ramo `relatorios` | Relatórios guardados |
+
+**Lotes:** a partir de 4 páginas, a análise reparte-se por 2 a 4 máquinas. Até 3 páginas não se repartem, porque preparar mais máquinas demoraria mais do que poupa. Com NVDA, há sempre pelo menos um lote numa máquina à parte, que analisa enquanto o Windows lê. Sem NVDA, a máquina do relatório faz tudo. As comparações entre páginas, como a ajuda (3.2.6) e a navegação (3.2.3), fazem-se no fim, com todas as páginas. Se um lote falhar, as páginas dele aparecem como não analisadas e a auditoria como incompleta.
 
 A página não pede nem guarda palavras-passe ou tokens: o pedido é criado com a sua sessão do GitHub.
 
@@ -40,12 +42,12 @@ A página não pede nem guarda palavras-passe ou tokens: o pedido é criado com 
 
 | Teste | Como | Onde aparece |
 | --- | --- | --- |
-| Regras automáticas | QualWeb e axe-core | Erros confirmados e resultados a validar |
-| Teclado | Percurso com Tab: ordem, nomes, foco visível, foco tapado, armadilhas e elementos só para rato | Secção «Teclado» |
-| Font scaling | Zoom a 200 %, só texto a 200 % (1.4.4) e espaçamento do texto (1.4.12) | Secção «Ampliação do texto», com capturas |
-| NVDA | Leitura contínua, títulos e Tab com o NVDA real, em Windows | Secção «NVDA» |
-| Leitor virtual | Simulador, em todas as auditorias | Secção «Leitor de ecrã virtual» |
-| 55 critérios A e AA | Estado de cada um e o que verificar manualmente | Secção «Guia de validação manual» e Excel |
+| Regras automáticas | QualWeb e axe-core | «Problemas identificados» |
+| Teclado | Percurso com Tab: ordem, nomes, foco visível, foco tapado, armadilhas e elementos só para rato | «Testes manuais»; percurso completo no Excel |
+| Font scaling | Zoom a 200 %, só texto a 200 % (1.4.4) e espaçamento do texto (1.4.12) | «Testes manuais», com ligação para as capturas |
+| NVDA | Leitura contínua, títulos e Tab com o NVDA real, em Windows | «Testes manuais»; transcrição no Excel |
+| Leitor virtual | Simulador, em todas as auditorias | «Testes manuais»; transcrição no Excel |
+| 55 critérios A e AA | Estado de cada um e o que verificar manualmente | Últimas secções do relatório; como verificar cada um, no Excel |
 
 **Nenhuma ferramenta valida sozinha os 55 critérios.** As verificações próprias só assinalam casos «a validar», como armadilhas de teclado (2.1.2) e colar bloqueado em campos de autenticação (3.3.8). A exceção é o reflow (1.4.10): se a página se desloca na horizontal a 320 px por causa de conteúdo sem exceção no critério, é um **erro confirmado**. Tabelas de dados, imagens, vídeos, mapas e outros conteúdos que podem ter exceção ficam «a validar». O tamanho dos alvos (regra `target-size` do axe, 2.5.8) também fica «a validar». O kit não envia formulários nem carrega em botões, por isso erros de formulário, diálogos e mensagens de estado precisam de teste manual.
 
@@ -78,7 +80,7 @@ Corre num Windows do GitHub através do [Guidepup](https://github.com/guidepup/g
 
 ## Leitor de ecrã virtual
 
-Percorre cada página com o [Guidepup Virtual Screen Reader](https://github.com/guidepup/virtual-screen-reader) e junta ao relatório a transcrição, os títulos, as regiões e os indícios (elementos sem nome e ligações com texto genérico). É um simulador: os indícios não alteram o estado dos critérios nem substituem o teste com NVDA ou VoiceOver. Desativa-se no formulário ou com `--sem-leitor`.
+Percorre cada página com o [Guidepup Virtual Screen Reader](https://github.com/guidepup/virtual-screen-reader) e recolhe os indícios (elementos sem nome e ligações com texto genérico), que aparecem no relatório em «Testes manuais», e a transcrição, que fica no Excel. Os títulos e as regiões ficam em `resultados.json`. É um simulador: os indícios não alteram o estado dos critérios nem substituem o teste com NVDA ou VoiceOver. Desativa-se no formulário ou com `--sem-leitor`.
 
 ## Instalação no computador (uma única vez)
 
@@ -102,7 +104,7 @@ Guia rápido de uso: [INSTRUCOES.md](INSTRUCOES.md).
 
 1. **Abrir:** faça duplo clique no atalho **Auditoria WCAG** do ambiente de trabalho. A ferramenta arranca em segundo plano e abre `http://127.0.0.1:4787/` no browser. Se já estiver aberta, o atalho só abre o browser: nunca há duas instâncias.
 2. **Nova auditoria:** indique um ou mais URLs (um por linha) e/ou carregue um ficheiro ZIP, um ficheiro HTML ou uma pasta. Para protótipos com várias vistas, âncoras ou sessão iniciada, carregue também a **lista de vistas** (JSON, ver abaixo). Escolha a língua do relatório (espanhol por omissão) e carregue em **Iniciar auditoria**.
-3. **Progresso:** a página mostra a fase e a página em análise; o registo completo está em «Registo da execução». Pode fechar o separador e voltar: a auditoria continua.
+3. **Progresso:** a página mostra a fase, as páginas concluídas e as que estão em análise; o registo completo está em «Registo da execução». Pode fechar o separador e voltar: a auditoria continua.
 4. **Resultado:** resumo dos problemas distintos e do estado dos 55 critérios, com ligações para abrir o relatório HTML e descarregar o PDF e o Excel. **Voltar a gerar** ou **Gerar o relatório em português/espanhol** refaz os relatórios a partir dos resultados guardados, sem repetir a análise (com a configuração atual de regras sensíveis e descartes).
 5. **Auditorias anteriores:** tabela com todas as auditorias guardadas; **Ver resultado** abre-as sem as executar de novo.
 6. **Fechar:** botão **Fechar a ferramenta** no topo da página. Se houver uma auditoria em curso, pede confirmação antes de a cancelar. Também pode usar `npm run parar`.
@@ -125,7 +127,7 @@ Cada auditoria fica numa pasta própria em `~/Auditorias-WCAG` (`C:\Users\<utili
 O relatório distingue duas situações:
 
 - **Aviso:** uma verificação falhou, por exemplo num iframe que não respondeu. A auditoria fica incompleta e nenhum critério aparece como «sem erros nos testes automáticos» nem «sem conteúdo aplicável»: passa a revisão manual pendente.
-- **Limite:** a ferramenta parou de propósito, por exemplo depois de um número máximo de elementos. A auditoria não fica incompleta. Só passa a revisão manual pendente o critério cuja verificação ficou a meio. O limite aparece na tabela de páginas do relatório.
+- **Limite:** a ferramenta parou de propósito, por exemplo depois de um número máximo de elementos. A auditoria não fica incompleta. Só passa a revisão manual pendente o critério cuja verificação ficou a meio. O relatório indica as páginas com limites, e o Excel diz o motivo.
 
 **Segurança:** o servidor só escuta em `127.0.0.1` (não é acessível a partir da rede), recusa pedidos com outro nome de anfitrião e só aceita alterações vindas da própria página. Não usa serviços externos. Durante a análise, os ficheiros carregados são servidos por um segundo servidor temporário, também só em `127.0.0.1`, que nunca lê fora da pasta analisada, nem através de ligações simbólicas. A porta e a pasta de dados mudam-se com as variáveis `AUDITORIA_PORTA` e `AUDITORIA_DADOS`.
 
@@ -146,6 +148,9 @@ node bin/auditar.js --pasta prototipo/ --paginas exemplos/vistas.json --saida re
 # Relatório em português
 node bin/auditar.js --url https://exemplo.pt/ --idioma pt
 
+# Analisar uma página de cada vez (menos memória e menos pedidos ao site)
+node bin/auditar.js --url https://exemplo.pt/ --url https://exemplo.pt/contactos --paralelo 1
+
 # Voltar a gerar os relatórios noutra língua, sem repetir a análise
 node bin/auditar.js --regenerar relatorio-exemplo/resultados.json --idioma pt --saida relatorio-exemplo-pt
 ```
@@ -153,6 +158,23 @@ node bin/auditar.js --regenerar relatorio-exemplo/resultados.json --idioma pt --
 Se um formato falhar, os outros são gerados na mesma e a falha aparece no terminal. O código de saída é 1 se falhar o HTML ou todos os formatos pedidos. Se já havia um relatório desse formato, fica guardado como `informe-xx.anterior.ext`.
 
 `--html-texto` avalia o código tal como está, sem CSS nem JS externos. Serve para fragmentos, mas o contraste e o foco deixam de ser fiáveis.
+
+### Páginas em paralelo
+
+Várias páginas são analisadas ao mesmo tempo. O número de lugares depende do processador e da memória. Muda-se com `--paralelo N` (1 a 8) ou com a variável `AUDITAR_PARALELO`. É um máximo para toda a auditoria: cada etapa que carrega ou testa uma página ocupa um lugar, por isso o site nunca recebe mais do que N cargas de página em simultâneo. Uma página já verificada, ou à espera do QualWeb, pode ficar aberta sem ocupar lugar: a memória usada pode ser superior à de N páginas. A ordem das páginas e os identificadores não dependem deste número. Se o site for lento ou limitar pedidos, use `--paralelo 1`.
+
+### Repartir por várias máquinas
+
+```bash
+# Em cada máquina, com a mesma lista de endereços: só análise
+node bin/auditar.js --url https://a.pt/ --url https://a.pt/b --lote 1/2 --saida lotes/lote-1
+node bin/auditar.js --url https://a.pt/ --url https://a.pt/b --lote 2/2 --saida lotes/lote-2
+
+# No fim, com as pastas dos lotes juntas: consolida, tira as capturas e gera os relatórios
+node bin/auditar.js --juntar lotes --saida relatorio-exemplo
+```
+
+`--lote` só aceita endereços (`--url`): os ficheiros locais e a sessão não saem da máquina. Cada lote grava `lote.json` depois de cada página, por isso um lote interrompido conserva o que já fez. A língua, os formatos e o `--nvda` indicam-se na junção.
 
 ### Lista de páginas e sessão
 
@@ -175,15 +197,15 @@ Na pasta de saída:
 
 | Ficheiro | Conteúdo |
 | --- | --- |
-| `informe-es.html` (ou `informe-pt.html`) | Relatório principal: resumo, estado dos 55 critérios, erros confirmados, resultados a validar, descartados, boas práticas, páginas e versões |
+| `informe-es.html` (ou `informe-pt.html`) | Relatório principal, em cinco secções: resumo, problemas identificados, testes manuais (teclado, ampliação e leitor de ecrã), critérios sem problemas identificados e critérios não testados. As secções sem resultados não aparecem |
 | `informe-es.pdf` | O mesmo relatório impresso (PDF com etiquetas) |
-| `informe-es.xlsx` | Folhas Critérios, Problemas, Ocorrências, Descartados, Boas práticas, Registo completo, Regras executadas e Versões. As colunas de severidade, estado de trabalho e validação do auditor têm listas para preencher |
+| `informe-es.xlsx` | Primeiro as mesmas cinco secções do relatório, com os mesmos números; depois o detalhe técnico: Estado dos 55 critérios, Problemas por página, Ocorrências, Descartados, Boas práticas, Registo completo, Regras executadas e Versões. As colunas de severidade, estado de trabalho e validação do auditor têm listas para preencher |
 | `resultados.json` | Todos os dados, para integrações e para `--regenerar` |
 | `evidencias/` | Capturas de ecrã dos problemas e `indice.json` |
 
 ### Evidências (capturas de ecrã)
 
-Depois de consolidar, a ferramenta fotografa os elementos que o relatório mostra: até 10 ocorrências por padrão e a primeira ocorrência de cada problema por página. Cada captura é tirada na mesma vista do teste (1366 px; 320×256 para barras fixas; 390×844 para foco tapado; com o foco aplicado nas regras de foco) e tem uma moldura tracejada à volta do elemento, desenhada fora dele para não alterar as cores. O relatório HTML e o PDF mostram a captura junto à evidência; o Excel tem a coluna «Captura» com a ligação. Elementos que não estão visíveis ficam registados em `indice.json` com o motivo. Esta passagem não altera nenhum resultado nem decisão. Desative-a com `--sem-evidencias` ou na interface.
+Depois de consolidar, a ferramenta fotografa os elementos com problemas (o relatório mostra no máximo uma captura por problema; as restantes ficam na pasta e no Excel): até 10 ocorrências por padrão e a primeira ocorrência de cada problema por página. Cada captura é tirada na mesma vista do teste (1366 px; 320×256 para barras fixas; 390×844 para foco tapado; com o foco aplicado nas regras de foco) e tem uma moldura tracejada à volta do elemento, desenhada fora dele para não alterar as cores. O relatório HTML e o PDF mostram a captura junto ao problema; o Excel tem a coluna «Captura» com a ligação. Elementos que não estão visíveis ficam registados em `indice.json` com o motivo. Esta passagem não altera nenhum resultado nem decisão. Desative-a com `--sem-evidencias` ou na interface.
 
 Cada resultado bruto fica no **Registo completo** com a ferramenta, a versão, a regra, o ID ACT, o veredicto original, a mensagem original, o critério atribuído (e como foi atribuído), a decisão tomada, o motivo e o problema em que foi agrupado. Os descartados e os resultados fundidos continuam lá.
 
@@ -204,6 +226,10 @@ Os resultados iguais (mesma página, mesmo elemento, mesmo critério, mesma regr
 - `config/criterios.json`: os 55 critérios com nome, impacto e recomendação em es e pt, cobertura e severidade proposta. Os nomes devem ser revistos com as traduções autorizadas antes de um relatório formal.
 - `config/reglas-sensibles.json`: categorias de regras que exigem sempre validação manual (contraste sobre imagem, foco, finalidade das ligações, nomes acessíveis, componentes interativos e exceções do critério que a ferramenta não verifica).
 - `config/descartes.json`: descartes automáticos com justificação.
+
+## Testes
+
+`npm test` corre todos os testes, um ficheiro de cada vez. `npm run test:rapido` corre em paralelo os que não usam browser. Um ficheiro de testes novo tem de entrar em `test:rapido` ou nos grupos de `testes.yml`: há um teste que o verifica.
 
 ## Limitações
 

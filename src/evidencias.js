@@ -1,15 +1,16 @@
 'use strict';
 // Capturas de ecrã como evidência dos problemas já consolidados.
 // Corre depois da consolidação e não altera nenhum resultado nem decisão: só fotografa os elementos
-// que o relatório mostra (até 10 ocorrências por padrão e a primeira ocorrência de cada problema por página),
+// que os relatórios mostram (até 10 ocorrências por padrão e a primeira ocorrência de cada problema por página),
 // na mesma vista em que o teste foi feito (1366 px, 320 px, 320×256 ou 390×844).
 const fs = require('fs');
 const path = require('path');
 const { chromium } = require('playwright');
 const carregar = require('./carregar');
 const localizador = require('./localizador');
+const { limitador } = require('./paralelo');
 
-const MAX_POR_PATRON = 10; // igual a MAX_OCURRENCIAS do relatório HTML
+const MAX_POR_PATRON = 10; // o Excel liga-as; o relatório HTML mostra no máximo uma por problema
 
 // Vista e forma de captura de cada regra; o resto: elemento a 1366 px
 const MODOS = {
@@ -49,64 +50,81 @@ const MARCAR = (r) => {
 };
 const DESMARCAR = () => { const d = document.getElementById('__evidencia_marco'); if (d) d.remove(); };
 
-async function capturar({ datos, paginas, chrome, saida, progreso = () => {} }) {
+// Uma página que deixa de responder não prende as outras capturas
+const PRAZO = 120000;
+
+// «navegador»: browser já aberto (só se abre outro se faltar). «limite»: função correr partilhada pela auditoria (ver paralelo.js)
+async function capturar({ datos, paginas, chrome, saida, progreso = () => {}, navegador = null, limite: correr = limitador(1) }) {
   const dir = path.join(saida, 'evidencias');
   fs.mkdirSync(dir, { recursive: true });
   const lista = alvos(datos);
-  const indice = {};
-  const porPagina = new Map();
+  const porModo = new Map();
   for (const a of lista) {
     const k = `${a.pagina}|${nomeModo(a.modo)}`;
-    if (!porPagina.has(k)) porPagina.set(k, []);
-    porPagina.get(k).push(a);
+    if (!porModo.has(k)) porModo.set(k, []);
+    porModo.get(k).push(a);
   }
-  const b = await chromium.launch({ headless: true, ...(chrome ? { executablePath: chrome } : {}) });
-  let feitas = 0, n = 0;
-  try {
-    for (const grupo of porPagina.values()) {
-      const pg = paginas[grupo[0].pagina];
-      const ctx = await b.newContext({ viewport: grupo[0].modo.vista, reducedMotion: 'reduce', serviceWorkers: 'block' });
-      try {
-        await carregar.injetarSessao(ctx, pg);
-        const page = await ctx.newPage();
-        await carregar.carregar(page, pg);
-        for (const a of grupo) {
-          const nome = `p${String(a.pagina + 1).padStart(2, '0')}-${String(++n).padStart(4, '0')}.jpg`;
-          const reg = { pagina: a.pagina, regla: a.grupo, xpath: a.xpath, vista: `${a.modo.vista.width}×${a.modo.vista.height}`, foco: !!a.modo.foco };
-          try {
-            await page.evaluate(() => { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); });
-            let caixa = null;
-            if (a.xpath) {
-              const el = await localizador.manipular(page, a.xpath);
-              if (!el) throw new Error('elemento não encontrado');
-              await el.evaluate((e) => e.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' }));
-              if (a.modo.foco) await el.focus();
-              await page.waitForTimeout(120);
-              caixa = await el.boundingBox();
-              if (!caixa || caixa.width < 1 || caixa.height < 1) throw new Error('elemento não visível');
-              await page.evaluate(MARCAR, caixa);
-            }
-            const vw = a.modo.vista.width, vh = a.modo.vista.height;
-            let clip;
-            if (!caixa || a.modo.ecra) clip = { x: 0, y: 0, width: vw, height: vh };
-            else {
-              const m = 24, x = Math.max(0, caixa.x - m), y = Math.max(0, caixa.y - m);
-              clip = { x, y, width: Math.max(1, Math.min(vw, caixa.x + caixa.width + m) - x), height: Math.max(1, Math.min(vh, caixa.y + caixa.height + m) - y) };
-            }
-            await page.screenshot({ path: path.join(dir, nome), clip, type: 'jpeg', quality: 72 });
-            await page.evaluate(DESMARCAR);
-            indice[a.clave] = { ...reg, archivo: `evidencias/${nome}` };
-          } catch (e) {
-            await page.evaluate(DESMARCAR).catch(() => {});
-            indice[a.clave] = { ...reg, archivo: null, motivo: e.message.split('\n')[0].slice(0, 120) };
+  // Nomes e índice decididos antes de começar: não dependem da ordem em que as capturas terminam
+  const ordenados = [...porModo.values()].flat(), registos = new Map();
+  ordenados.forEach((a, i) => { a.nome = `p${String(a.pagina + 1).padStart(2, '0')}-${String(i + 1).padStart(4, '0')}.jpg`; });
+  // Uma só carga por página e dimensão: primeiro as capturas normais e depois as que dão o foco, que pode alterar a página
+  const grupos = new Map();
+  for (const a of [...ordenados.filter((x) => !x.modo.foco), ...ordenados.filter((x) => x.modo.foco)]) {
+    const k = `${a.pagina}|${a.modo.vista.width}x${a.modo.vista.height}`;
+    if (!grupos.has(k)) grupos.set(k, []);
+    grupos.get(k).push(a);
+  }
+  const proprio = navegador && navegador.isConnected() ? null : await chromium.launch({ headless: true, ...(chrome ? { executablePath: chrome } : {}) });
+  const b = proprio || navegador;
+  let feitas = 0;
+  const anotar = (a, reg) => { registos.set(a.clave, reg); progreso({ fase: 'evidencias', i: ++feitas, n: lista.length }); };
+  const fotografar = async (grupo) => {
+    const pg = paginas[grupo[0].pagina];
+    let ctx = null, t = null, expirou = false; const porque = (e, n) => (expirou ? `sem resposta em ${PRAZO / 1000} s` : e.message.split('\n')[0].slice(0, n));
+    const renovar = () => { clearTimeout(t); t = setTimeout(() => { expirou = true; ctx.close().catch(() => {}); }, PRAZO); };
+    try {
+      ctx = await b.newContext({ viewport: grupo[0].modo.vista, reducedMotion: 'reduce', serviceWorkers: 'block' }); renovar();
+      await carregar.injetarSessao(ctx, pg);
+      await ctx.addInitScript(carregar.FONTE_CALMA);
+      const page = await ctx.newPage();
+      await carregar.carregar(page, pg);
+      for (const a of grupo) {
+        renovar();
+        const reg = { pagina: a.pagina, regla: a.grupo, xpath: a.xpath, vista: `${a.modo.vista.width}×${a.modo.vista.height}`, foco: !!a.modo.foco };
+        try {
+          await page.evaluate(() => { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); });
+          let caixa = null;
+          if (a.xpath) {
+            const el = await localizador.manipular(page, a.xpath);
+            if (!el) throw new Error('elemento não encontrado');
+            await el.evaluate((e) => e.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' }));
+            if (a.modo.foco) await el.focus();
+            await carregar.assentar(page, 120);
+            caixa = await el.boundingBox();
+            if (!caixa || caixa.width < 1 || caixa.height < 1) throw new Error('elemento não visível');
+            await page.evaluate(MARCAR, caixa);
           }
-          progreso({ fase: 'evidencias', i: ++feitas, n: lista.length });
+          const vw = a.modo.vista.width, vh = a.modo.vista.height;
+          let clip;
+          if (!caixa || a.modo.ecra) clip = { x: 0, y: 0, width: vw, height: vh };
+          else {
+            const m = 24, x = Math.max(0, caixa.x - m), y = Math.max(0, caixa.y - m);
+            clip = { x, y, width: Math.max(1, Math.min(vw, caixa.x + caixa.width + m) - x), height: Math.max(1, Math.min(vh, caixa.y + caixa.height + m) - y) };
+          }
+          await page.screenshot({ path: path.join(dir, a.nome), clip, type: 'jpeg', quality: 72 });
+          await page.evaluate(DESMARCAR);
+          anotar(a, { ...reg, archivo: `evidencias/${a.nome}` });
+        } catch (e) {
+          await page.evaluate(DESMARCAR).catch(() => {});
+          anotar(a, { ...reg, archivo: null, motivo: porque(e, 120) });
         }
-      } catch (e) {
-        for (const a of grupo) if (!indice[a.clave]) { indice[a.clave] = { pagina: a.pagina, regla: a.grupo, xpath: a.xpath, archivo: null, motivo: `página: ${e.message.split('\n')[0].slice(0, 100)}` }; progreso({ fase: 'evidencias', i: ++feitas, n: lista.length }); }
-      } finally { await ctx.close(); }
-    }
-  } finally { await b.close(); }
+      }
+    } catch (e) {
+      for (const a of grupo) if (!registos.has(a.clave)) anotar(a, { pagina: a.pagina, regla: a.grupo, xpath: a.xpath, archivo: null, motivo: `página: ${porque(e, 100)}` });
+    } finally { clearTimeout(t); if (ctx) await ctx.close().catch(() => {}); }
+  };
+  try { await Promise.all([...grupos.values()].map((g) => correr(() => fotografar(g)))); } finally { if (proprio) await proprio.close(); }
+  const indice = Object.fromEntries(ordenados.map((a) => [a.clave, registos.get(a.clave)]));
   fs.writeFileSync(path.join(dir, 'indice.json'), JSON.stringify(indice, null, 1));
   return { total: lista.length, guardadas: Object.values(indice).filter((v) => v.archivo).length };
 }

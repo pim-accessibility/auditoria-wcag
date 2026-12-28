@@ -56,8 +56,8 @@
   "pt": "Meça o contraste do texto em todos os estados, incluindo o texto sobre imagens: 4,5:1 ou 3:1 se for grande."
  },
  "1.4.4": {
-  "es": "Amplíe al 200 % y recorra la página: no debe perderse contenido ni funcionalidad. Revise las capturas de este informe.",
-  "pt": "Amplie a 200 % e percorra a página: não se deve perder conteúdo nem funcionalidade. Reveja as capturas deste relatório."
+  "es": "Amplíe al 200 % y recorra la página: no debe perderse contenido ni funcionalidad.",
+  "pt": "Amplie a 200 % e percorra a página: não se deve perder conteúdo nem funcionalidade."
  },
  "1.4.5": {
   "es": "Busque imágenes con texto. Solo se admiten logotipos o casos en que esa presentación sea esencial.",

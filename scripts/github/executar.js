@@ -1,4 +1,7 @@
 'use strict';
+// Fases da auditoria no GitHub:
+//   executar.js lote <pedido.json> <k> <pasta>                                 analisa o lote k (uma máquina por lote)
+//   executar.js <pedido.json> <trabalho> <publicar> [nvda.json] [pasta dos lotes]   junta os lotes, ou faz tudo se o pedido não tiver lotes
 // Corre a auditoria do pedido e prepara a pasta a publicar: relatórios, capturas, ZIP e ficha.json.
 // Uma auditoria falhada também é publicada, com o motivo, para a página nunca ficar à espera sem resposta.
 const fs = require('fs');
@@ -18,14 +21,19 @@ function correr(args) {
 }
 function listar(d, base = d) { return fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? listar(path.join(d, e.name), base) : [path.relative(base, path.join(d, e.name)).split(path.sep).join('/')])); }
 
-async function executar({ pedido: p, trabalho, publicar, execucao, nvda }) {
+// O texto do pedido só passa como argumento de um processo, nunca por um shell
+const argsAnalise = (p) => ['--idioma', p.idioma, '--projeto', p.projeto, ...p.urls.flatMap((u) => ['--url', u]), ...(p.leitor ? [] : ['--sem-leitor'])];
+async function analisarLote({ pedido: p, lote, pasta }) {
+  const r = await correr([...argsAnalise(p), '--lote', `${lote}/${p.lotes}`, '--saida', pasta]);
+  if (r.codigo !== 0) throw new Error(r.erro || 'A análise do lote terminou com um erro.');
+}
+
+async function executar({ pedido: p, trabalho, publicar, execucao, nvda, lotes }) {
   fs.mkdirSync(publicar, { recursive: true });
   const ficha = { id: p.id, pedido: p.pedido || null, issue: p.issue || null, projeto: p.projeto, criada: new Date().toISOString(), idioma: p.idioma, urls: p.urls, estado: 'erro', execucao: execucao || null };
   if (p.erro) ficha.erro = p.erro;
   else {
-    const args = ['--idioma', p.idioma, '--projeto', p.projeto, '--saida', trabalho];
-    for (const u of p.urls) args.push('--url', u);
-    if (!p.leitor) args.push('--sem-leitor');
+    const args = [...(p.lotes ? ['--juntar', lotes, '--idioma', p.idioma, '--projeto', p.projeto] : argsAnalise(p)), '--saida', trabalho];
     if (p.nvda) {
       // Pedido com NVDA mas sem ficheiro: o relatório tem de o dizer
       let f = nvda;
@@ -41,7 +49,7 @@ async function executar({ pedido: p, trabalho, publicar, execucao, nvda }) {
       for (const n of nomes) {
         const de = path.join(trabalho, n), para = path.join(publicar, n);
         fs.mkdirSync(path.dirname(para), { recursive: true }); fs.copyFileSync(de, para);
-        zip.file(n, fs.readFileSync(de));
+        zip.file(n, fs.readFileSync(de), { compression: /\.(jpg|xlsx)$/.test(n) ? 'STORE' : 'DEFLATE' }); // imagens e Excel já vêm comprimidos
       }
       fs.copyFileSync(path.join(trabalho, 'validacao.json'), path.join(publicar, 'validacao.json'));
       fs.writeFileSync(path.join(publicar, 'relatorio.zip'), await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' }));
@@ -57,8 +65,9 @@ async function executar({ pedido: p, trabalho, publicar, execucao, nvda }) {
 }
 
 if (require.main === module) {
-  const [pedido, trabalho, publicar, nvda] = process.argv.slice(2);
-  executar({ pedido: JSON.parse(fs.readFileSync(pedido, 'utf8')), trabalho, publicar, nvda, execucao: process.env.URL_EXECUCAO })
-    .then((f) => console.log(`\n${f.estado}${f.erro ? `: ${f.erro}` : ''}`)).catch((e) => { console.error(e); process.exit(1); });
+  const a = process.argv.slice(2), ler = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
+  (a[0] === 'lote' ? analisarLote({ pedido: ler(a[1]), lote: a[2], pasta: a[3] })
+    : executar({ pedido: ler(a[0]), trabalho: a[1], publicar: a[2], nvda: a[3], lotes: a[4], execucao: process.env.URL_EXECUCAO })
+      .then((f) => console.log(`\n${f.estado}${f.erro ? `: ${f.erro}` : ''}`))).catch((e) => { console.error(e); process.exit(1); });
 }
-module.exports = { executar };
+module.exports = { executar, analisarLote };

@@ -38,7 +38,7 @@
     if (a.entrada && a.entrada.urls) p.push(...a.entrada.urls);
     return p.join(' · ');
   }
-  const resumoCurto = (a) => (a.resumen ? `confirmados: ${a.resumen.patrones.confirmado} · a validar: ${a.resumen.patrones.validar} · descartados: ${a.resumen.patrones.descartado}` : '—');
+  const resumoCurto = (a) => (a.resumen ? `confirmados: ${(a.resumen.entradas || a.resumen.patrones).confirmado} · a validar: ${(a.resumen.entradas || a.resumen.patrones).validar} · descartados: ${a.resumen.patrones.descartado}` : '—');
   // Partes da análise que falharam (resumen.incompleta): os critérios afetados não podem ser lidos como «sem erros»
   const incompleta = (a) => (a && a.resumen && a.resumen.incompleta) || null;
   function avisoIncompleta(a) {
@@ -107,8 +107,8 @@
       ${a.estado === 'cancelada' || a.estado === 'interrompida' ? '<p class="mensagem erro">A auditoria não chegou ao fim. Inicie-a de novo para obter resultados.</p>' : ''}
       ${avisoIncompleta(a)}
       ${s ? `<h3>Problemas distintos</h3><dl class="resumo">
-        <div><dt>Erros confirmados</dt><dd>${s.patrones.confirmado}</dd></div>
-        <div><dt>A validar</dt><dd>${s.patrones.validar}</dd></div>
+        <div><dt>Erros confirmados</dt><dd>${(s.entradas || s.patrones).confirmado}</dd></div>
+        <div><dt>A validar</dt><dd>${(s.entradas || s.patrones).validar}</dd></div>
         <div><dt>Descartados</dt><dd>${s.patrones.descartado}</dd></div>
         <div><dt>Páginas analisadas</dt><dd>${s.paginas}</dd></div></dl>
         <p>Por página: ${s.problemas.confirmado} confirmados, ${s.problemas.validar} a validar e ${s.problemas.descartado} descartados, a partir de ${s.resultadosBrutos} resultados das ferramentas.</p>
@@ -136,38 +136,11 @@
 
   // ---------- progresso em direto
   let emCurso = null;
-  function textoFase(p, t) {
-    if (!p) return 'A preparar…';
-    switch (p.fase) {
-      case 'envio': return `A enviar ficheiros: ${p.i} de ${p.n}`;
-      case 'sesion': return 'A iniciar a sessão de teste';
-      case 'pagina': return `A analisar a página ${p.i} de ${p.n}: ${p.nombre}`;
-      case 'pagina-falhada': return `Página ${p.i} de ${p.n} não analisada: ${p.motivo}`;
-      case 'consolidar': return 'A consolidar os resultados';
-      case 'evidencias': return `A guardar capturas de ecrã: ${p.i} de ${p.n}`;
-      case 'informes': return `A gerar os relatórios em ${LINGUAS[p.idioma] || p.idioma}`;
-      case 'fin': return 'A terminar';
-      default: return t && t.tipo === 'regenerar' ? `A regenerar os relatórios em ${LINGUAS[t.idioma]}` : 'A preparar…';
-    }
-  }
-  // Peso aproximado de cada fase na barra (as páginas ocupam a maior parte do tempo)
-  function valorBarra(p) {
-    if (!p) return null;
-    if (p.fase === 'envio') return null;
-    if (p.fase === 'pagina' || p.fase === 'pagina-falhada') return 5 + 70 * ((p.i - 1) / p.n);
-    if (p.fase === 'consolidar') return 76;
-    if (p.fase === 'evidencias') return 77 + 15 * (p.i / p.n);
-    if (p.fase === 'informes') return 93;
-    if (p.fase === 'fin') return 100;
-    return 2;
-  }
   function atualizarProgresso(p, t) {
-    const texto = textoFase(p, t);
-    $('#fase').textContent = texto;
-    const v = valorBarra(p); const b = $('#barra');
-    if (v == null) { b.removeAttribute('value'); } else { b.max = 100; b.value = Math.round(v); }
-    // Anunciar páginas e mudanças de fase; nas capturas só o início
-    if (!p || p.fase !== 'evidencias' || p.i === 1) anunciar(p && p.fase === 'evidencias' ? 'A guardar capturas de ecrã' : p && p.fase === 'envio' ? (p.i === 1 ? 'A enviar ficheiros' : ultimoAnuncio) : texto);
+    $('#fase').textContent = window.Progresso.texto(p, t);
+    const b = $('#barra'), v = window.Progresso.valor(p, b.hasAttribute('value') ? b.value : 0);
+    if (v == null) { b.removeAttribute('value'); } else { b.max = 100; b.value = v; }
+    const a = window.Progresso.anuncio(p, t); if (a) anunciar(a);
   }
   function mostrarProgresso(t, focar) {
     emCurso = t;
@@ -175,6 +148,7 @@
     $('#t-progresso').textContent = t.tipo === 'regenerar' ? `A regenerar os relatórios em ${LINGUAS[t.idioma]}` : `Auditoria em curso: ${t.projeto || ''}`;
     $('#iniciar').setAttribute('aria-disabled', 'true');
     $('#cancelar').hidden = t.tipo === 'regenerar';
+    $('#barra').removeAttribute('value'); // cada trabalho começa do zero
     atualizarProgresso(t.progresso, t);
     if (focar) $('#t-progresso').focus();
   }

@@ -260,7 +260,7 @@ test('análise: colar bloqueado e exceções do critério ficam a validar', { ti
   const f = await nav.analizar({ indice: 0, url: `${base}/colar` }, { resultados: [], correctos: [] });
   assert.strictEqual(f.resultados.find((x) => x.codigoRegla === 'pegar-bloqueado').veredicto, 'revisar');
   const c = require('../config/reglas-sensibles.json').categorias.find((x) => x.id === 'excepciones-del-criterio');
-  assert.ok(c.nombre.es && c.nombre.pt); assert.deepStrictEqual(c.reglas, ['axe:target-size', 'qualweb:QW-ACT-R7', 'qualweb:QW-WCAG-T26', 'qualweb:QW-WCAG-T8']);
+  assert.ok(c.nombre.es && c.nombre.pt); assert.deepStrictEqual(c.reglas, ['axe:target-size', 'qualweb:QW-ACT-R7', 'qualweb:QW-WCAG-T26', 'qualweb:QW-WCAG-T8', 'qualweb:QW-WCAG-T31']);
   await nav.cerrar(); nav = null;
 });
 
@@ -282,4 +282,14 @@ test('QualWeb: vê o conteúdo inserido depois da carga, não expõe a sessão e
   const u = await ouvir(instavel);
   try { const r = await qw.evaluar({ indice: 2, url: `${u}/` }); assert.strictEqual(r.falha, undefined); assert.ok(r.resultados.length && !qw.errores.length); } finally { instavel.closeAllConnections(); instavel.close(); }
   const e = await qw.evaluar({ indice: 3, url: `${u}/` }); assert.ok(e.falha && e.falha.length < 200); assert.deepStrictEqual(e.resultados, []); assert.strictEqual(qw.errores.length, 1);
+});
+test('bloqueio: um ecrã de verificação nunca é analisado como se fosse a página, e o QualWeb apresenta-se com o browser verdadeiro', { timeout: 120000 }, async () => {
+  // Aceita o browser verdadeiro e recusa a identificação simulada do QualWeb (Chrome 89), ou recusa todos
+  let todos = false; const agentes = new Set(), ecra = '<!DOCTYPE html><html><head><title>Just a moment...</title><meta http-equiv="refresh" content="360"></head><body><h1>Performing security verification</h1></body></html>';
+  const s = http.createServer((q, r) => { if (q.url === '/favicon.ico') return r.writeHead(204).end(); agentes.add(q.headers['user-agent']); const recusa = todos || /Chrome\/89\./.test(q.headers['user-agent']); r.writeHead(recusa ? 403 : 200, { 'content-type': 'text/html', ...(recusa ? { 'cf-mitigated': 'challenge' } : {}) }); r.end(recusa ? ecra : doc('<h1>Página</h1><img src="data:," width="9" height="9">')); });
+  const u = await ouvir(s), q = await qualweb.crear({ chrome, viewport: { width: 1366, height: 768 } });
+  try {
+    const bom = await q.evaluar({ indice: 0, url: `${u}/` }); assert.strictEqual(bom.falha, undefined); assert.ok(bom.resultados.some((x) => x.codigoRegla === 'QW-ACT-R17')); assert.ok(!bom.resultados.some((x) => x.codigoRegla === 'QW-ACT-R4')); assert.strictEqual(agentes.size, 1);
+    todos = true; const mau = await q.evaluar({ indice: 1, url: `${u}/` }); assert.ok(mau.falha); assert.deepStrictEqual(mau.resultados, []);
+  } finally { await q.cerrar(); s.closeAllConnections(); s.close(); }
 });

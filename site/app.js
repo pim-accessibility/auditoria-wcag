@@ -53,7 +53,7 @@
         ${a.falhadas && a.falhadas.length ? `<div class="mensagem erro"><p>Páginas não analisadas:</p><ul>${a.falhadas.map((p) => `<li>${esc(p.url)}: ${esc(p.motivo)}</li>`).join('')}</ul></div>` : ''}
         ${avisoIncompleta(a)}${a.emFalta ? `<p class="mensagem erro">Não foi possível gerar: ${a.emFalta.map((x) => ({ pdf: 'PDF', xlsx: 'Excel' }[x] || esc(x))).join(' e ')}. Os outros ficheiros estão completos.</p>` : ''}
         <h3>Problemas distintos</h3>
-        <dl class="resumo"><div><dt>Erros confirmados</dt><dd>${s.patrones.confirmado}</dd></div><div><dt>A validar</dt><dd>${s.patrones.validar}</dd></div>
+        <dl class="resumo"><div><dt>Erros confirmados</dt><dd>${(s.entradas || s.patrones).confirmado}</dd></div><div><dt>A validar</dt><dd>${(s.entradas || s.patrones).validar}</dd></div>
         <div><dt>Páginas analisadas</dt><dd>${s.paginas}</dd></div>${s.leitor ? `<div><dt>Indícios do leitor virtual</dt><dd>${s.leitor.indicios}</dd></div>` : ''}${s.nvda && s.nvda.paginas ? `<div><dt>Indícios do NVDA</dt><dd>${s.nvda.indicios}</dd></div>` : ''}</dl>
         ${s.nvda && !s.nvda.paginas ? '<p class="mensagem erro">O NVDA não conseguiu ler as páginas. O motivo está na secção NVDA do relatório.</p>' : ''}
         <details><summary>Estado dos 55 critérios</summary><ul>${Object.entries(s.criterios).map(([k, v]) => `<li>${esc(CRITERIOS[k] || k)}: ${v}</li>`).join('')}</ul></details>

@@ -58,7 +58,7 @@ test('auditoria: mantém o relatório quando uma página está bloqueada', { tim
   assert.deepStrictEqual(r.lecturas[0].indicios.map((i) => i.indicio).sort(), ['nome-generico', 'sem-nome', 'sem-nome', 'sem-nome']);
   assert.strictEqual(r.lecturas[0].frases.at(-1).frase, 'end of document');
   const h = fs.readFileSync(path.join(pub, 'informe-pt.html'), 'utf8');
-  assert.match(h, /Páginas não analisadas/); assert.match(h, /Leitor de ecrã virtual/); assert.doesNotMatch(h, /Teste <b>/);
+  assert.match(h, /Páginas não analisadas/); assert.match(h, /Leitor de ecrã<\/h3>/); assert.doesNotMatch(h, /Teste <b>/);
   const val = JSON.parse(fs.readFileSync(path.join(pub, 'validacao.json'))); assert.strictEqual(val.criterios.length, 55); assert.ok(val.patrones.length && val.patrones.every((g) => h.includes(`id="t-${g.id}"`) && g.nombre.pt));
   for (const n of Object.values(f.ficheiros)) assert.ok(fs.statSync(path.join(pub, n)).size > 5000, n);
 });
@@ -79,11 +79,11 @@ test('complementares: assinala cada caso, não inventa casos e nunca confirma', 
   for (const x of novas) { assert.ok(casos.has(x), `falta ${x}`); assert.ok(!limpa.has(x), `falso alarme ${x}`); }
   assert.ok(r.problemas.some((p) => p.clave === 'navegacion-coherente') && r.problemas.some((p) => p.clave === 'identificacion-coherente'));
   assert.ok(r.registro.filter((x) => novas.includes(x.codigoRegla)).every((x) => x.decision.estado === 'validar'));
-  assert.deepStrictEqual(r.criterios.filter((c) => c.estado === 'no-testado').map((c) => c.id), ['3.2.6']); // sem ligações de ajuda nas páginas de teste
+  assert.deepStrictEqual(r.criterios.filter((c) => c.estado === 'no-testado').map((c) => c.id), ['2.3.1', '3.2.6', '3.3.7', '1.2.4', '3.3.3', '3.3.4', '4.1.3']); // 3.2.6: sem ligações de ajuda nas páginas de teste; os outros: a regra só pede verificação manual, não avalia
   assert.strictEqual(r.escalas[0].vistas.length, 4); assert.ok(r.teclados[0].pasos.length >= 9); assert.ok(r.teclados[0].pasos.some((p) => p.nombre === 'Depois'));
   assert.strictEqual(r.resumen.nvda.paginas, 1); assert.strictEqual(r.resumen.nvda.indicios, 1);
   assert.ok(fs.existsSync(path.join(pub, 'evidencias', 'p01-9002.jpg')));
-  const h = fs.readFileSync(path.join(pub, 'informe-es.html'), 'utf8'); for (const x of ['id="teclado"', 'id="escala"', 'id="nvda"', 'id="guia"']) assert.ok(h.includes(x), x); assert.doesNotMatch(h, /undefined/);
+  const h = fs.readFileSync(path.join(pub, 'informe-es.html'), 'utf8'); for (const x of ['id="resumen"', 'id="problemas"', 'id="testes"', 'id="sem-problemas"', 'Teclado', 'Ampliación', 'Lector de pantalla']) assert.ok(h.includes(x), x); assert.doesNotMatch(h, /undefined/);
 });
 test('nvda: deteta o fim da página, os indícios e a janela errada', async () => {
   const { recolher, lerPagina } = require('../scripts/nvda/ler'); const { indicio: iN } = require('../src/motores/nvda');

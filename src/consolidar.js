@@ -3,6 +3,7 @@
 // en un problema con varias fuentes. Nada se borra: todo queda en el registro. Nunca se declara conformidad.
 const crypto = require('crypto');
 const { CRITERIOS, POR_ID, resolverCriterios } = require('./mapeo');
+const { contarEntradas } = require('./informe/titulos');
 
 const CONTRASTE = new Set(['qualweb:QW-ACT-R37', 'qualweb:QW-ACT-R76', 'qualweb:QW-WCAG-T31', 'axe:color-contrast', 'axe:color-contrast-enhanced', 'playwright:contraste-pixeles']);
 const SEV = { alta: 3, media: 2, baja: 1 };
@@ -80,7 +81,10 @@ function consolidar({ paginas, porPagina, sensibles, descartes, base, nvda }) {
 
   // Los brutos antiguos listan también lo que hay dentro del contenido exceptuado (filas, celdas): es la misma causa
   const exceptuados = registro.filter((r) => r.regla === 'playwright:reflow-320' && r.elemento.xpath && excepcionReflow(r.elemento.html));
-  const conExcepcion = (r) => r.regla === 'playwright:reflow-320' && (excepcionReflow(r.elemento.html) || exceptuados.some((x) => x.pagina === r.pagina && `${r.elemento.xpath}/`.startsWith(`${x.elemento.xpath}/`)));
+  const exceptuadosPorPagina = new Map(); for (const x of exceptuados) { if (!exceptuadosPorPagina.has(x.pagina)) exceptuadosPorPagina.set(x.pagina, new Set()); exceptuadosPorPagina.get(x.pagina).add(x.elemento.xpath); }
+  // Procura o próprio elemento e cada antepassado (o XPath cortado em cada «/»)
+  const dentroDe = (xpath, xs) => { const x = `${xpath}/`; for (let i = x.indexOf('/'); i >= 0; i = x.indexOf('/', i + 1)) if (xs.has(x.slice(0, i))) return true; return false; };
+  const conExcepcion = (r) => r.regla === 'playwright:reflow-320' && (excepcionReflow(r.elemento.html) || (exceptuadosPorPagina.has(r.pagina) && dentroDe(r.elemento.xpath, exceptuadosPorPagina.get(r.pagina))));
 
   // 2. Decisión por resultado
   for (const r of registro) {
@@ -174,7 +178,8 @@ function consolidar({ paginas, porPagina, sensibles, descartes, base, nvda }) {
     p.estadoTrabajo = p.estado === 'confirmado' ? 'Por corregir' : p.estado === 'validar' ? 'Validar' : '—';
     p.nivel = p.criterios.some((c) => POR_ID[c].nivel === 'A') ? 'A' : 'AA';
   }
-  for (const r of registro) { const p = problemas.find((x) => x.clave === r.problemaClave); r.problema = p ? p.id : null; delete r.problemaClave; }
+  const porClaveProblema = new Map(problemas.map((p) => [p.clave, p]));
+  for (const r of registro) { const p = porClaveProblema.get(r.problemaClave); r.problema = p ? p.id : null; delete r.problemaClave; }
 
   // 5b. Patrones: el mismo problema repetido en varias páginas (cabecera, pie, componentes comunes) se revisa una sola vez
   const patrones = new Map();
@@ -197,7 +202,7 @@ function consolidar({ paginas, porPagina, sensibles, descartes, base, nvda }) {
   const lu = uids([...patrones.keys()]), porIdProblema = new Map(problemas.map((p) => [p.id, p]));
   // id (G001…) é só o rótulo visível; as decisões guardam-se por uid + huella
   const listaPatrones = [...patrones.values()].map((g, i) => ({ ...g, id: `G${String(++ng).padStart(3, '0')}`, uid: lu[i], huella: huellaDe(g.problemas.map((x) => porIdProblema.get(x))), motivos: [...g.motivos], reglas: [...g.reglas.values()], ocurrencias: [...g.ocurrencias.values()].sort((a, b) => b.paginas.length - a.paginas.length) }));
-  for (const g of listaPatrones) for (const pid of g.problemas) { const p = problemas.find((x) => x.id === pid); p.patron = g.id; }
+  for (const g of listaPatrones) for (const pid of g.problemas) porIdProblema.get(pid).patron = g.id;
 
   // 5c. Motores que faltaram e avisos de cada página: uma falha nunca pode parecer um resultado limpo
   const avisosPagina = porPagina.map((pp) => ({ pagina: pp.indice, qualweb: falhaQualweb(pp, paginas[pp.indice]), navegador: falhaNavegador(pp), avisos: pp.nav.avisos || [], limites: pp.nav.limites || [] })).filter((a) => a.qualweb || a.navegador || a.avisos.length || a.limites.length);
@@ -214,16 +219,19 @@ function consolidar({ paginas, porPagina, sensibles, descartes, base, nvda }) {
     const conf = ps.filter((p) => p.estado === 'confirmado'), val = ps.filter((p) => p.estado === 'validar'), desc = ps.filter((p) => p.estado === 'descartado');
     const ej = ejecucion.filter((e) => e.criterios.includes(c.id));
     const aplic = ej.filter((e) => e.resultado && e.resultado !== 'inapplicable');
+    // Uma regra que só diz «é preciso ver isto à mão» («warning» sem nenhum resultado e sem ter ficado a meio) não avaliou o critério
+    const truncado = ej.some((e) => e.n && e.n.truncado), avaliou = desc.length || truncado || aplic.some((e) => e.resultado !== 'warning');
     let estado;
     if (conf.length) estado = 'con-errores';
     else if (val.length) estado = 'por-validar';
     else if (!ej.length) estado = 'no-testado';
     else if (!aplic.length) estado = 'sin-contenido';
+    else if (!avaliou) estado = 'no-testado';
     else if (c.cobertura === 'A') estado = 'sin-errores-auto';
     else estado = 'revision-pendiente';
     // Falhou algo, ou uma regra deste critério só viu parte da página
-    if ((faltan || ej.some((e) => e.n && e.n.truncado)) && (estado === 'sin-errores-auto' || estado === 'sin-contenido')) estado = 'revision-pendiente';
-    return { ...c, estado, faltan, confirmados: conf.length, aValidar: val.length, descartados: desc.length, reglasEjecutadas: [...new Set(ej.map((e) => e.regla))], validacionAuditor: '' };
+    if ((faltan || truncado) && (estado === 'sin-errores-auto' || estado === 'sin-contenido')) estado = 'revision-pendiente';
+    return { ...c, estado, faltan, truncado, confirmados: conf.length, aValidar: val.length, descartados: desc.length, reglasEjecutadas: [...new Set(ej.map((e) => e.regla))], validacionAuditor: '' };
   });
 
   const resumen = {
@@ -237,6 +245,7 @@ function consolidar({ paginas, porPagina, sensibles, descartes, base, nvda }) {
   };
   resumen.incompleta = incompleta;
   resumen.patrones = { confirmado: listaPatrones.filter((g) => g.estado === 'confirmado').length, validar: listaPatrones.filter((g) => g.estado === 'validar').length, descartado: listaPatrones.filter((g) => g.estado === 'descartado').length };
+  resumen.entradas = contarEntradas(listaPatrones); // o que o relatório mostra: o mesmo problema, separado por causa nos padrões, conta uma vez
   const lecturas = porPagina.filter((pp) => pp.nav.lectura).map((pp) => ({ pagina: pp.indice, ...pp.nav.lectura }));
   const deNav = (k) => porPagina.filter((pp) => pp.nav[k]).map((pp) => ({ pagina: pp.indice, ...pp.nav[k] }));
   const nvdaPaginas = nvda ? nvda.paginas.map((x) => ({ pagina: paginas.findIndex((p) => p.url === x.url), ...x })).filter((x) => x.pagina >= 0) : [];

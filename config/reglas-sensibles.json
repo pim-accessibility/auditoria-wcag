@@ -33,7 +33,7 @@
     {
       "id": "excepciones-del-criterio",
       "nombre": { "es": "Excepciones del criterio que la herramienta no comprueba", "pt": "Exceções do critério que a ferramenta não verifica" },
-      "reglas": ["axe:target-size", "qualweb:QW-ACT-R7", "qualweb:QW-WCAG-T26", "qualweb:QW-WCAG-T8"]
+      "reglas": ["axe:target-size", "qualweb:QW-ACT-R7", "qualweb:QW-WCAG-T26", "qualweb:QW-WCAG-T8", "qualweb:QW-WCAG-T31"]
     }
   ]
 }

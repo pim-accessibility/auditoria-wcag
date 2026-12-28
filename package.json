@@ -12,7 +12,8 @@
     "parar": "node bin/iniciar.js --parar",
     "atalho": "node scripts/instalar-atalho.js",
     "instalar": "npm ci && node scripts/instalar.js",
-    "test": "node --test --test-concurrency=1 testes/*.test.js"
+    "test": "node --test --test-concurrency=1 testes/*.test.js",
+    "test:rapido": "node --test testes/consolidar.test.js testes/relatorio.test.js testes/paralelo.test.js testes/servidor.test.js"
   },
   "engines": {
     "node": ">=20.0.0"

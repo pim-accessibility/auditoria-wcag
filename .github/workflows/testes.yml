@@ -14,6 +14,8 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest]
+        # «rapido» junta os ficheiros que não usam browser; os outros são um ficheiro cada
+        grupo: [rapido, motores, desempenho, cancelar, kit, interface]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -25,5 +27,22 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - id: playwright
+        if: matrix.grupo != 'rapido'
+        run: node -p '"versao=" + require("./package-lock.json").packages["node_modules/playwright"].version' >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v5
+        if: matrix.grupo != 'rapido'
+        with:
+          path: |
+            ~/.cache/ms-playwright
+            ~/Library/Caches/ms-playwright
+          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright.outputs.versao }}
+      # Com o browser em cache só instala as dependências do sistema
       - run: npx playwright install --with-deps chromium
-      - run: npm test
+        if: matrix.grupo != 'rapido'
+      - run: npm run test:rapido
+        if: matrix.grupo == 'rapido'
+      - run: node --test "testes/$GRUPO.test.js"
+        if: matrix.grupo != 'rapido'
+        env:
+          GRUPO: ${{ matrix.grupo }}

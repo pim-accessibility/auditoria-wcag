@@ -77,7 +77,7 @@
   function desenharTestes() {
     $('#testes').innerHTML = fases.map((f, i) => `<div class="grupo" data-fase="${i}"><h3>${esc(f)} <span id="conta-${i}"></span></h3>${testes.filter((t) => t.fase.pt === f).map((t) => { const r = V.teste(e, t.id); return `<fieldset class="teste ${r.r}" data-teste="${t.id}"><legend><h4>${esc(t.nome.pt)}</h4></legend>
       <p><strong>Como testar:</strong> ${esc(t.como)}</p><p><strong>Deve acontecer:</strong> ${esc(t.esperado)}</p>
-      <p class="ajuda">${t.criterios.length ? `Critérios: ${t.criterios.map((c) => esc(nomeCrit(c))).join('; ')}. ` : ''}${manual ? '' : t.relatorio === 'Só manual' ? 'Só teste manual.' : `No relatório: secção «${esc(t.relatorio)}».`}</p>
+      <p class="ajuda">${t.criterios.length ? `Critérios: ${t.criterios.map((c) => esc(nomeCrit(c))).join('; ')}. ` : ''}${manual ? '' : t.relatorio === 'Só manual' ? 'Só teste manual.' : ['Teclado', 'NVDA', 'Leitor de ecrã virtual'].includes(t.relatorio) ? `Lista completa no Excel: folha «${esc(t.relatorio)}».` : `No relatório: secção «${esc(t.relatorio)}».`}</p>
       ${radios(`r-${t.id}`, R, r.r)}
       <div id="erros-${t.id}">${r.erros.map((x, j) => htmlErro(t, x, j)).join('')}</div>
       <button type="button" class="botao secundario pequeno" data-novo-erro>Apontar erro<span class="visualmente-oculto"> em ${esc(t.nome.pt)}</span></button>
@@ -159,7 +159,10 @@
       try { if (!cache.has(s)) { const q = await fetch(base + s); if (!q.ok) throw new Error(); cache.set(s, await paraDados(await q.blob())); } i.src = cache.get(s); i.removeAttribute('loading'); } catch (x) { /* fica o texto alternativo */ }
       const a = i.closest('a'); if (a && /^evidencias\//.test(a.getAttribute('href') || '')) a.replaceWith(...a.childNodes);
     }
-    const t = V.T[idioma]; const li = doc.createElement('li'); li.innerHTML = `<a href="#validacao-manual">${esc(t.titulo)}</a>`; doc.querySelector('nav ol').prepend(li);
+    // As vistas ampliadas não vão no ficheiro: ficam sem ligação
+    for (const a of doc.querySelectorAll('a[href^="evidencias/"]')) a.replaceWith(...a.childNodes);
+    // A validação manual entra antes das secções numeradas
+    const t = V.T[idioma]; doc.querySelector('nav ol').style.listStyle = 'none'; const li = doc.createElement('li'); li.innerHTML = `<a href="#validacao-manual">${esc(t.titulo)}</a>`; doc.querySelector('nav ol').prepend(li);
     doc.querySelector('main').insertAdjacentHTML('afterbegin', V.seccaoHtml(dados, testes, e, idioma));
     doc.querySelector('meta[charset]') || doc.head.insertAdjacentHTML('afterbegin', '<meta charset="utf-8">');
     return `<!DOCTYPE html>\n${doc.documentElement.outerHTML}`;

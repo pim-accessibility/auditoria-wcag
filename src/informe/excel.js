@@ -1,17 +1,21 @@
 'use strict';
-// Exportación a Excel: una fila por problema, por ocurrencia y por resultado bruto (trazabilidad completa).
+// Excel: primeiro as cinco secções do relatório, com o mesmo conteúdo (modelo.js); depois o detalhe técnico, com uma linha por problema e página, por ocorrência e por resultado bruto.
 const ExcelJS = require('exceljs');
 const TEXTOS = require('./textos');
 const { POR_ID } = require('../mapeo');
 const { nombreRegla, linhasIncompleta, faltanTexto } = require('./html');
+const { modelo } = require('./modelo');
 const { motivo: motivoFalha } = require('../carregar');
 const GUIA = require('../../config/guia.json');
 const { buscar: buscarEvidencia } = require('../evidencias');
+
+const ESTILO = { alignment: { vertical: 'top', wrapText: true } };
 
 async function generar({ datos, paginas, idioma, proyecto, fecha, versiones, ruta, evidencias: ev = {} }) {
   const t = TEXTOS[idioma];
   const { problemas, criterios, registro, ejecucion, resumen } = datos;
   const nomPag = (i) => (i == null ? t.varias : paginas[i].nombre);
+  const m = modelo({ datos, paginas, idioma, evidencias: ev }), { r } = m;
   const wb = new ExcelJS.Workbook();
   wb.creator = 'auditoria-wcag'; wb.created = new Date();
 
@@ -20,7 +24,8 @@ async function generar({ datos, paginas, idioma, proyecto, fecha, versiones, rut
     h.columns = columnas.map(([header, key, width]) => ({ header, key, width: width || 18 }));
     h.getRow(1).font = { bold: true }; h.getRow(1).alignment = { vertical: 'top', wrapText: true };
     for (const f of filas) h.addRow(f);
-    h.eachRow((row, i) => { if (i > 1) row.alignment = { vertical: 'top', wrapText: true }; });
+    // Todas as células partilham o mesmo objeto de estilo: o ExcelJS só o converte uma vez
+    h.eachRow((row, i) => { if (i > 1) { row.alignment = ESTILO.alignment; row.eachCell((c) => { c.style = ESTILO; }); } });
     h.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: columnas.length } };
     return h;
   };
@@ -30,10 +35,21 @@ async function generar({ datos, paginas, idioma, proyecto, fecha, versiones, rut
   hoja(t.excel.resumen, [['', 'k', 44], ['', 'v', 60]], [
     ...(resumen.incompleta ? [{ k: t.incompleta.t.toUpperCase(), v: `${t.incompleta.x}\n${linhasIncompleta(datos, paginas, t).map((l) => l.join(': ')).join('\n')}`.slice(0, 32000) }, { k: '', v: '' }] : []),
     { k: t.proyecto, v: proyecto }, { k: t.fecha, v: fecha }, { k: t.paginas, v: resumen.paginas }, { k: t.leitor.np, v: paginas.filter((p) => p.falha).map((p) => `${p.nombre}: ${motivoFalha(p.falha, idioma)}`).join('\n') || 0 },
-    { k: t.secciones.confirmados, v: resumen.problemas.confirmado }, { k: t.secciones.validar, v: resumen.problemas.validar }, { k: t.secciones.descartados, v: resumen.problemas.descartado },
-    ...Object.entries(resumen.criterios).map(([e, n]) => ({ k: t.estadosCriterio[e], v: n })),
+    ...(resumen.incompleta ? [] : (datos.avisosPagina || []).filter((a) => (a.limites || []).length).map((a) => ({ k: `${t.incompleta.lim}: ${nomPag(a.pagina)}`, v: a.limites.join('\n') }))),
+    { k: t.secciones.confirmados, v: m.confirmados.length }, { k: r.porValidar, v: m.validar.length }, { k: r.titulos.naoTestados, v: m.naoTestados.length },
     { k: '', v: '' }, { k: t.aviso, v: '' }
   ]);
+
+  // As outras secções do relatório, com o mesmo conteúdo
+  const ligacao = (f) => (f ? { text: f, hyperlink: f } : '');
+  hoja(r.titulos.problemas, [[r.ids, 'id', 14], [r.soProblema, 'nome', 40], [r.estado, 'est', 18], [r.criterio, 'crit', 36], [r.onde, 'onde', 50], [`${r.errado} / ${r.verificar}`, 'que', 60], [r.fazer, 'fazer', 50], [t.colCaptura, 'cap', 30]],
+    [...m.confirmados, ...m.validar].map((p) => ({ id: p.ids.join(', '), nome: p.nome, est: r.estados[p.estado], crit: p.criterios.join('\n'), onde: [p.paginas, ...p.elementos.map((x) => `• ${x}`)].join('\n'), que: [...p.que, ...p.notas].join('\n'), fazer: p.fazer, cap: ligacao(p.captura && p.captura.archivo) })));
+  hoja(r.titulos.testes, [[r.prova, 'p', 20], [r.resultado, 'res', 34], [r.estado, 'est', 18], [r.detalheCol, 'd', 90], [t.colCaptura, 'cap', 30]], m.provas.flatMap((p) => {
+    const l = [...p.achados.map((a) => ({ est: r.estados[a.estado], d: a.id ? `${a.id} · ${a.texto}` : a.anuncio ? `${a.fonte}: «${a.anuncio}», ${a.texto}` : a.texto })), ...[p.mais, ...p.falhas, ...p.notas].filter(Boolean).map((d) => ({ d })), ...p.vistas.flatMap((v) => v.ligacoes.map((x) => ({ d: `${v.texto} ${x.texto}${x.nota ? ` (${x.nota})` : ''}`, cap: ligacao(x.archivo) })))];
+    return (l.length ? l : [{}]).map((x) => ({ p: p.nome, res: p.resultado, ...x }));
+  }));
+  hoja(t.excel.limpos, [[r.criterio, 'c', 50], [r.notaCol, 's', 50], [t.col.justificacion, 'm', 60]], m.semProblemas.flatMap((g) => g.criterios.map((c) => ({ c, s: g.titulo, m: g.motivo || '' }))));
+  hoja(t.excel.naoTestados, [[r.criterio, 'c', 50], [r.estado, 'e', 20]], m.naoTestados.map((c) => ({ c, e: t.estadosCriterio['no-testado'] })));
 
   // Criterios
   const hc = hoja(t.excel.criterios, [[t.col.criterio, 'c', 40], [t.col.nivel, 'n', 7], [t.col.cobertura, 'cob', 15], [t.col.estado, 'e', 32], [t.col.confirmados, 'conf', 11], [t.col.aValidar, 'val', 10], [t.col.descartados, 'des', 11], [t.col.reglas, 'r', 50], [t.col.validacion, 'va', 30], [t.extra.como, 'g', 60], ...(resumen.incompleta ? [[t.incompleta.col, 'f', 50]] : [])],

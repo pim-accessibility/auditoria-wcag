@@ -1,16 +1,21 @@
 'use strict';
 // Percurso de teclado partilhado: carrega em Tab desde o início da página e segue o foco, também dentro de shadow roots abertos e de
 // iframes da mesma origem. Um sentinela focável, invisível e fora do layout, no fim do documento, prova que o foco sai da página.
+// Depois de cada tecla espera pelos sinais da página (frames, temporizadores curtos e transições; ver FONTE_CALMA) e não por um tempo fixo.
 // Só há armadilha se o foco repetir uma volta sem elementos novos e nem Esc nem Shift+Tab o libertarem.
+
+const { FONTE_CALMA } = require('../carregar');
 
 // Repetições seguidas num controlo com paragens internas (áudio, vídeo, data, iframe de outra origem) antes de passar à frente
 const MAX_INTERNOS = 60;
 // Paragens seguidas em que a página cancelou o Tab nesse mesmo controlo: já não são paragens internas, é o foco preso
 const MAX_CANCELADOS = 8;
+// Até quantos ms depois do foco um temporizador da página ainda pode mudar o endereço ou abrir uma janela
+const ATRASO = 1500;
 
 const PREPARAR = () => {
   const fim = new AbortController(), o = { capture: true, signal: fim.signal };
-  const T = window.__tec = { fim, ids: new WeakMap(), n: 0, recebeu: null, prevenido: false, inertes: [] };
+  const T = window.__tec = { fim, ids: new WeakMap(), n: 0, recebeu: null, prevenido: false, inertes: [], sair: false, abrir: false, repor: [] };
   const corpo = (d, e) => !e || e === d.body || e === d.documentElement;
   T.ativo = () => {
     let e = document.activeElement; if (corpo(document, e)) return null;
@@ -31,12 +36,21 @@ const PREPARAR = () => {
   T.rotulo = (e) => { const t = (e.getAttribute('aria-label') || e.textContent || e.getAttribute('title') || '').replace(/\s+/g, ' ').trim().slice(0, 40); return `<${e.tagName.toLowerCase()}>${t ? ` «${t}»` : ''}`; };
   const s = T.s = document.createElement('div'); s.tabIndex = 0; s.id = '__sentinela';
   s.style.cssText = 'all:initial!important;position:fixed!important;top:0!important;left:0!important;width:1px!important;height:1px!important;opacity:0!important;pointer-events:none!important;outline:none!important';
+  // Sai logo da página: numa navegação, o documento pode desaparecer antes da leitura seguinte
+  T.culpar = (k) => { if (k) window.__causa({ xpath: window.__xp(k), html: k.outerHTML.slice(0, 300) }); };
   const escutar = (d) => {
-    d.addEventListener('focus', (ev) => { const e = ev.composedPath()[0]; if (e.nodeType === 1 && e !== s) T.recebeu = e; }, o);
+    // Quem tinha recebido o foco quando se pediu a mudança, mesmo que ela venha de um temporizador posterior
+    const relogio = d.defaultView.__calma || {}, culpar = () => T.culpar(relogio.marca); T.repor.push(() => { relogio.marca = null; });
+    d.addEventListener('focus', (ev) => { const e = ev.composedPath()[0]; if (e.nodeType === 1 && e !== s) { T.recebeu = e; relogio.marca = e; } }, o);
     d.defaultView.addEventListener('keydown', (ev) => { if (ev.key === 'Tab') setTimeout(() => { T.prevenido = ev.defaultPrevented; }, 0); }, o);
+    // O que pode abrir uma janela: window.open, ou um clique ou envio feitos por script com outro destino
+    const w = d.defaultView, abrir = w.open; w.open = function open(...a) { T.abrir = true; culpar(); return abrir.apply(w, a); }; T.repor.push(() => { w.open = abrir; });
+    for (const ev of ['click', 'submit']) d.addEventListener(ev, (x) => { const a = x.composedPath()[0], k = a.closest && a.closest('a[target],area[target],form[target]'); if (k && !/^_(self|parent|top)$/.test(k.target)) { T.abrir = true; culpar(); } }, o);
     for (const f of d.querySelectorAll('iframe,frame')) { let c = null; try { c = f.contentDocument; } catch (z) { /* outra origem */ } if (c && c.defaultView) escutar(c); }
   };
   escutar(document);
+  // A mudança de endereço anuncia-se antes de acontecer, mesmo que o servidor demore a responder
+  if (window.navigation) window.navigation.addEventListener('navigate', (ev) => { if (!ev.hashChange && ev.downloadRequest === null && (ev.navigationType === 'reload' || ev.destination.url.split('#')[0] !== location.href.split('#')[0])) { T.sair = true; T.culpar(window.__calma.marca); } }, { signal: fim.signal });
   // Com deslocamento suave, a posição do elemento seria lida a meio do movimento
   const h = document.documentElement; T.estilo = h.getAttribute('style'); h.style.setProperty('scroll-behavior', 'auto', 'important');
   window.scrollTo(0, 0); if (document.activeElement) document.activeElement.blur();
@@ -45,21 +59,25 @@ const PREPARAR = () => {
 };
 const PASSO = (medir) => {
   const T = window.__tec; if (!T) return { perdido: true };
+  const sinais = { sair: T.sair, abrir: T.abrir }; T.sair = T.abrir = false;
   let e = T.ativo(); const recebeu = T.recebeu, prevenido = T.prevenido; T.recebeu = null; T.prevenido = false;
-  if (e === T.s) return { saiu: true };
+  if (e === T.s) return { saiu: true, ...sinais };
   // Recebeu o foco e já não o tem: a página retirou-o
   const retirado = !e && !!recebeu && recebeu.isConnected; if (retirado) e = recebeu;
   const modal = !!document.querySelector('dialog:modal');
-  if (!e) return { nada: true, modal };
+  if (!e) return { nada: true, modal, ...sinais };
   T.atual = e;
-  return { id: T.id(e), xpath: window.__xp(e), html: e.outerHTML.slice(0, 300), rotulo: T.rotulo(e), interno: T.interno(e), prevenido, retirado, modal, ...(medir ? medir(e, T) : {}) };
+  return { id: T.id(e), xpath: window.__xp(e), html: e.outerHTML.slice(0, 300), rotulo: T.rotulo(e), interno: T.interno(e), prevenido, retirado, modal, ...sinais, ...(medir ? medir(e, T) : {}) };
 };
 const LIMPAR = () => {
   const T = window.__tec; if (!T) return;
   const h = document.documentElement; h.setAttribute('style', T.estilo || ''); if (T.estilo === null) h.removeAttribute('style');
-  T.fim.abort(); T.s.remove(); T.inertes.forEach((e) => e.removeAttribute('inert')); delete window.__tec;
+  T.fim.abort(); T.repor.forEach((f) => f()); T.s.remove(); T.inertes.forEach((e) => e.removeAttribute('inert')); delete window.__tec;
   if (document.activeElement) document.activeElement.blur();
 };
+
+// Último elemento que pediu uma mudança de página ou uma janela, por página
+const causas = new WeakMap();
 
 const MOTIVO = {
   limite: (n) => `limite de ${n} paragens atingido`, perdido: () => 'o foco perdeu-se a meio da página', cambio: () => 'a página mudou de endereço ou abriu uma janela ao receber o foco',
@@ -68,17 +86,23 @@ const MOTIVO = {
 
 /**
  * Percorre a página com Tab. «medir(e, T)» corre na página em cada paragem e junta os seus campos ao passo.
- * Devolve { pasos (uma vez cada elemento), trampa: { ciclo } | null, truncado: motivo | null, cambio: 'url' | 'popup' | null,
+ * Devolve { pasos (uma vez cada elemento), trampa: { ciclo } | null, truncado: motivo | null, cambio: 'url' | 'popup' | null, causa: elemento que a provocou, se se souber,
+ * «url» é o endereço com que a página foi carregada: se já for outro, conta como mudança. «progreso» chama-se em cada tecla.
+ * «pausa» é o máximo a esperar depois de cada Tab, se a página tiver sinais de ainda ir mudar.
  * alterou (usou Esc: a página pode já não ser a inicial), pulsaciones, fim }.
  */
-async function percorrer(page, { max = 300, pausa = 60, medir = null } = {}) {
-  const url = page.url().split('#')[0], pasos = [], vistos = new Set(), saltados = [];
-  let volta = new Map(), cambio = null, trampa = null, fim = 'limite', pulsaciones = 0, internos = 0, cancelados = 0, alterou = false, nulos = 0, saidas = 0, ultimo = null, pendente = null;
+async function percorrer(page, { max = 300, pausa = 60, medir = null, url: carregada = page.url(), progreso = () => {} } = {}) {
+  const url = carregada.split('#')[0], pasos = [], vistos = new Set(), saltados = [];
+  let volta = new Map(), cambio = null, trampa = null, fim = 'limite', pulsaciones = 0, internos = 0, cancelados = 0, alterou = false, nulos = 0, saidas = 0, ultimo = null, pendente = null, anunciada = false;
   const popup = () => { cambio = 'popup'; }; page.on('popup', popup);
-  const expr = `(${PASSO})(${medir ? medir.toString() : 'null'})`;
-  const tecla = async (k, ms = pausa) => { await page.keyboard.press(k); pulsaciones++; await page.waitForTimeout(ms); };
+  const expr = (ms) => `window.__calma(${ms}).then(() => (${PASSO})(${medir ? medir.toString() : 'null'}))`;
+  let espera = pausa;
+  const tecla = async (k, ms = pausa) => { progreso(); await page.keyboard.press(k); pulsaciones++; espera = ms; };
+  const ate = async (ms, fn) => { for (const t0 = Date.now(); !fn() && Date.now() - t0 < ms;) await page.waitForTimeout(20); };
   const ver = async () => {
-    const f = await page.evaluate(expr).catch(async () => { await page.waitForTimeout(300); return { perdido: true }; });
+    const f = await page.evaluate(expr(espera)).catch(async () => { await page.waitForTimeout(300); return { perdido: true }; });
+    // Mudança anunciada: espera que se concretize, para a atribuir a esta paragem (um 204 ou uma transferência não mudam nada)
+    if (f.sair || f.abrir) { let saiu = false; anunciada = true; const nav = (m) => { if (m === page.mainFrame()) saiu = true; }; page.on('framenavigated', nav); await ate(2000, () => saiu || cambio || page.url().split('#')[0] !== url); page.off('framenavigated', nav); if (saiu && f.sair) f.perdido = true; if (saiu || cambio) anunciada = false; }
     if (!cambio && (f.perdido || page.url().split('#')[0] !== url)) cambio = 'url';
     return f;
   };
@@ -91,7 +115,8 @@ async function percorrer(page, { max = 300, pausa = 60, medir = null } = {}) {
     for (let i = 0; i < n; i++) { await tecla('Shift+Tab'); const f = await ver(); if (fora(f) || f.nada) return 'atras'; }
     return passos.every((f) => f.modal && !f.prevenido) ? 'modal' : null;
   };
-  await page.evaluate(PREPARAR);
+  if (!causas.has(page)) { causas.set(page, null); await page.exposeBinding('__causa', (_, c) => { causas.set(page, c); }); }
+  causas.set(page, null); await page.evaluate(FONTE_CALMA); await page.evaluate(PREPARAR);
   try {
     for (let n = 0; n < max;) {
       let f = pendente; pendente = null;
@@ -122,9 +147,14 @@ async function percorrer(page, { max = 300, pausa = 60, medir = null } = {}) {
       if (!l) trampa = { ciclo: [...volta.values()] };
       fim = l === 'atras' ? 'retido' : l || 'trampa'; break;
     }
+    // O percurso é mais rápido do que uma mudança pedida com atraso: antes de acabar, espera pelos temporizadores que o foco deixou e pelo que foi anunciado e não chegou
+    if (!cambio) {
+      for (let i = 0; i < 5 && !cambio; i++) { const ms = await page.evaluate((t) => window.__calma.marcado(t), ATRASO).catch(() => 1); if (!ms) break; await page.waitForTimeout(ms); espera = pausa; await ver(); }
+      if (!cambio && anunciada) { await ate(3000, () => cambio || page.url().split('#')[0] !== url); if (!cambio && page.url().split('#')[0] !== url) cambio = 'url'; }
+    }
   } finally { page.off('popup', popup); await page.evaluate(LIMPAR).catch(() => {}); }
   const motivos = [...(fim === 'saida' ? [] : [MOTIVO[fim](max)]), ...saltados.map((x) => `${x} tem mais de ${MAX_INTERNOS} paragens internas`)];
-  return { pasos, trampa, truncado: motivos.join('; ') || null, cambio, alterou, pulsaciones, fim };
+  return { pasos, trampa, truncado: motivos.join('; ') || null, cambio, causa: cambio ? causas.get(page) : null, alterou, pulsaciones, fim };
 }
 
 // Quem tapa por completo o elemento (os 5 pontos), visto em cada documento até à janela principal; null se algum ponto se vê

@@ -196,9 +196,9 @@ const incompleta = () => { const b = pp(1, { avisos: ['iframe <externo> não ana
 const dadosInf = (d, idioma) => ({ datos: d, paginas: pags(2), idioma, proyecto: 'P', fecha: '2026-01-01', versiones });
 test('HTML: aviso no topo, em cada página e nos critérios', () => {
   for (const [i, t, q] of [['pt', 'Auditoria incompleta', 'Sem resultados do QualWeb: motor parou'], ['es', 'Auditoría incompleta', 'Sin resultados del QualWeb: motor parou']]) {
-    const h = html.generar({ ...dadosInf(incompleta(), i), config: 'c' }); const topo = h.slice(0, h.indexOf('</header>')), tab = h.slice(h.indexOf('id="paginas"'));
-    for (const x of [topo, tab]) { assert.ok(x.includes(q)); assert.ok(x.includes('iframe &lt;externo&gt; não analisado')); }
-    assert.ok(topo.includes(t)); assert.match(h, /class="sec falta"/); assert.doesNotMatch(h, /undefined/);
+    const h = html.generar({ ...dadosInf(incompleta(), i), config: 'c' }); const topo = h.slice(0, h.indexOf('</header>'));
+    assert.ok(topo.includes(q)); assert.ok(topo.includes('iframe &lt;externo&gt; não analisado'));
+    assert.ok(topo.includes(t)); assert.match(h, /class="falta"/); assert.doesNotMatch(h, /undefined/);
   }
   const limpo = html.generar({ ...dadosInf(cons([pp(0), pp(1)]), 'pt'), config: 'c' }); assert.doesNotMatch(limpo, /Auditoria incompleta|undefined/);
 });
@@ -208,7 +208,7 @@ test('Excel: aviso no resumo e estado de trabalho na língua do relatório', asy
     const wb = new ExcelJS.Workbook(); await wb.xlsx.readFile(ruta); const celdas = (h) => { const l = []; h.eachRow((r) => r.eachCell((c) => l.push(String(c.value)))); return l; };
     const resumo = celdas(wb.worksheets[0]).join('\n'); assert.match(resumo, t); assert.match(resumo, /motor parou/); assert.match(resumo, /iframe <externo>/);
     const todas = wb.worksheets.flatMap(celdas); assert.ok(todas.includes(por)); assert.ok(!todas.includes(naoPor)); assert.ok(!todas.some((x) => /undefined/.test(x)));
-    assert.ok(wb.worksheets[2].getCell('M2').dataValidation.formulae[0].includes(por));
+    assert.ok(wb.getWorksheet('Problemas por página').getCell('M2').dataValidation.formulae[0].includes(por));
   }
 });
 test('formatos: um valor desconhecido é um erro', () => {
@@ -256,7 +256,7 @@ test('página que nenhum motor analisou: a auditoria é incompleta e nada parece
   for (const [i, rot, falta] of [['pt', 'Páginas não analisadas', 'não foi analisada Página 2'], ['es', 'Páginas no analizadas', 'no se analizó Página 2']]) {
     const h = html.generar({ ...dadosInf(d, i), paginas: p, config: 'c' }); assert.match(h.slice(0, h.indexOf('</header>')), new RegExp(`id="incompleta"[\\s\\S]*${rot}</strong>: Página 2`)); assert.ok(h.includes(falta)); assert.doesNotMatch(h, /undefined/);
     const ruta = path.join(tmp, `f-${i}.xlsx`); await excel.generar({ ...dadosInf(d, i), paginas: p, ruta }); const wb = new ExcelJS.Workbook(); await wb.xlsx.readFile(ruta);
-    assert.ok(String(wb.worksheets[0].getCell('B2').value).includes(`${rot}: Página 2`)); let n = 0; wb.worksheets[1].eachRow((r) => r.eachCell((c) => { if (String(c.value).includes(falta)) n++; })); assert.ok(n);
+    assert.ok(String(wb.worksheets[0].getCell('B2').value).includes(`${rot}: Página 2`)); let n = 0; wb.worksheets.find((w) => /55/.test(w.name)).eachRow((r) => r.eachCell((c) => { if (String(c.value).includes(falta)) n++; })); assert.ok(n);
   }
 });
 test('brutos antigos: indícios e conteúdo com exceção não voltam a sair confirmados', () => {
@@ -271,4 +271,9 @@ test('código de saída: 1 se falharem todos os formatos pedidos', () => {
   const dir = path.join(tmp, 'c'); fs.mkdirSync(dir); const porPagina = [pp(0)];
   fs.writeFileSync(path.join(dir, 'brutos.json'), JSON.stringify({ base: null, porPagina, nvda: null })); fs.writeFileSync(path.join(dir, 'resultados.json'), JSON.stringify({ proyecto: 'P', fecha: 'f', idioma: 'pt', versiones, paginas: pags(1), ...cons(porPagina) }));
   for (const [f, c] of [['pdf', 1], ['html,pdf', 0], ['pdf,xlsx', 0]]) { const r = sair(['--regenerar', path.join(dir, 'resultados.json'), '--formatos', f]); assert.strictEqual(r.status, c, f); assert.match(r.stderr, /ficheiro PDF/); }
+});
+test('cor definida sem a outra (T31): nunca confirma, mesmo com contraste baixo medido no elemento; o contraste, sim', () => {
+  const sensibles = require('../config/reglas-sensibles.json'), xpath = '/html[1]/body[1]/b[1]', el = { xpath, html: '<b>x</b>' }, medidas = { [xpath]: { sobreImagen: false, minimo: 4.5, p90: 3.88, mediana: 3.88 } };
+  const d = cons([pp(0, { nav: [res(0, 'axe', 'color-contrast', ['1.4.3'], el)], qw: [res(0, 'qualweb', 'QW-WCAG-T31', ['1.4.3'], el)], medidas })], { sensibles });
+  const est = (r) => d.registro.find((x) => x.regla === r).decision.estado; assert.strictEqual(est('axe:color-contrast'), 'confirmado'); assert.strictEqual(est('qualweb:QW-WCAG-T31'), 'validar');
 });

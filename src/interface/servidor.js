@@ -6,7 +6,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
-const { spawn } = require('child_process');
+const { spawn, execFileSync } = require('child_process');
 const JSZip = require('jszip');
 
 const RAIZ = path.join(__dirname, '..', '..');
@@ -86,14 +86,14 @@ function arrumar() {
 function apagarSubida(id) { if (/^[a-f0-9]{18}$/.test(id || '')) try { fs.rmSync(path.join(SUBIDAS, id), { recursive: true, force: true }); } catch (e) { /* fica para o próximo arranque */ } }
 
 // ---------- trabalho em curso (um de cada vez) e eventos em direto
-let trabalho = null;
+let trabalho = null, aFechar = false;
 const clientes = new Set();
 function emitir(tipo, dados) { const msg = `event: ${tipo}\ndata: ${JSON.stringify(dados)}\n\n`; for (const c of clientes) c.write(msg); }
 const resumoTrabalho = (t = trabalho) => t && { id: t.id, tipo: t.tipo, idioma: t.idioma, estado: t.estado, progresso: t.progresso, inicio: t.inicio, projeto: t.projeto };
 
 // Ocupa o lugar de imediato, sem esperas pelo meio: dois pedidos simultâneos nunca passam os dois
 function reservar(dados) {
-  if (trabalho) return null;
+  if (trabalho || aFechar) return null;
   trabalho = { id: null, projeto: '', ...dados, filho: null, estado: 'em-curso', progresso: { fase: 'inicio' }, inicio: new Date().toISOString(), linhas: [] };
   return trabalho;
 }
@@ -138,10 +138,29 @@ function executar(t, { id, tipo, idioma, projeto, args }) {
     emitir('fim', { ...resumoTrabalho(t), erro: estado === 'erro' ? ultimo : null, auditoria: auditoria(id) });
   });
 }
+// Descendentes de um processo (macOS e Linux). Os browsers têm grupo próprio: não basta matar o grupo do processo
+function descendentes(pid) {
+  const filhos = new Map(), out = [];
+  for (const l of execFileSync('ps', ['-axo', 'pid=,ppid='], { encoding: 'utf8', timeout: 3000 }).trim().split('\n')) { const [p, pai] = l.trim().split(/\s+/).map(Number); if (!filhos.has(pai)) filhos.set(pai, []); filhos.get(pai).push(p); }
+  const ver = (p) => { for (const f of filhos.get(p) || []) { out.push(f); ver(f); } }; ver(pid);
+  return out;
+}
+function forcar(filho) {
+  if (process.platform === 'win32') { spawn('taskkill', ['/pid', String(filho.pid), '/T', '/F'], { windowsHide: true }).on('error', () => filho.kill()); return; }
+  // A lista tira-se antes de matar o pai: depois já não se sabe de quem são
+  let l = []; try { l = descendentes(filho.pid); } catch (e) { /* sem ps: mata só o processo */ }
+  for (const p of [filho.pid, ...l]) try { process.kill(p, 'SIGKILL'); } catch (e) { /* já saiu */ }
+}
+// Pede ao processo que saia e, se não sair dentro do prazo, mata-o com os descendentes. A Promise termina quando ele sair
+const PRAZO_PARAR = 5000, paragens = new WeakMap();
 function parar(filho) {
-  if (!filho || filho.exitCode !== null) return;
-  if (process.platform === 'win32') spawn('taskkill', ['/pid', String(filho.pid), '/T', '/F'], { windowsHide: true });
-  else filho.kill('SIGTERM');
+  if (!filho || filho.exitCode !== null || filho.signalCode) return Promise.resolve();
+  if (!paragens.has(filho)) paragens.set(filho, new Promise((ok) => {
+    const t = setTimeout(() => forcar(filho), PRAZO_PARAR), fim = setTimeout(ok, PRAZO_PARAR * 2);
+    filho.once('exit', () => { clearTimeout(t); clearTimeout(fim); ok(); });
+    if (process.platform === 'win32') forcar(filho); else filho.kill('SIGTERM'); // o Windows não tem SIGTERM: a árvore mata-se logo
+  }));
+  return paragens.get(filho);
 }
 
 // ---------- entradas carregadas
@@ -265,7 +284,7 @@ async function tratar(req, res) {
   if (req.method === 'GET' && (p === '/' || p === '/index.html')) return enviarFicheiro(res, path.join(PUBLICO, 'index.html'), { cabecalhos: { 'Content-Security-Policy': CSP_APP } });
   if (req.method === 'GET' && p === '/validar.html') return enviarFicheiro(res, path.join(SITE, 'validar.html'), { cabecalhos: { 'Content-Security-Policy': CSP_VALIDAR } });
   if (req.method === 'GET' && /^\/(validar\.js|validar\.css|validacao-nucleo\.js|testes\.json|criterios\.json|vendor\/exceljs\.min\.js)$/.test(p)) return enviarFicheiro(res, path.join(SITE, ...p.slice(1).split('/')));
-  if (req.method === 'GET' && /^\/(app\.js|estilos\.css)$/.test(p)) return enviarFicheiro(res, path.join(PUBLICO, p.slice(1)));
+  if (req.method === 'GET' && /^\/(app\.js|progresso\.js|estilos\.css)$/.test(p)) return enviarFicheiro(res, path.join(PUBLICO, p.slice(1)));
 
   if (p === '/favicon.ico') { res.writeHead(204); return res.end(); }
   if (p === '/api/identidade') return json(res, 200, { app: 'auditoria-wcag', versao: VERSAO, pid: process.pid });
@@ -364,10 +383,14 @@ async function tratar(req, res) {
 }
 
 const servidor = http.createServer((req, res) => { tratar(req, res).catch((e) => { try { erro(res, 500, e.message); } catch (x) { /* resposta já enviada */ } }); });
+// Só sai depois de a auditoria em curso sair: um processo órfão continuaria a analisar
 function encerrar() {
-  if (trabalho) { trabalho.cancelado = true; parar(trabalho.filho); }
+  if (aFechar) return; aFechar = true;
+  const paragem = trabalho ? (trabalho.cancelado = true, parar(trabalho.filho)) : Promise.resolve();
+  servidor.close(); // liberta já a porta para uma nova abertura
   for (const c of clientes) { c.write('event: encerrar\ndata: {}\n\n'); c.end(); }
-  setTimeout(() => process.exit(0), 600);
+  const minimo = new Promise((ok) => setTimeout(ok, 600)); // tempo para a resposta chegar à página
+  Promise.all([paragem, minimo]).then(() => setTimeout(() => process.exit(0), 200));
 }
 
 function iniciar() {

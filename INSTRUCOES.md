@@ -22,7 +22,7 @@ Faça duplo clique no atalho. A ferramenta abre no browser, em `http://127.0.0.1
    - ou uma **pasta**.
 2. Para protótipos com várias vistas, âncoras ou sessão iniciada, carregue também a **lista de vistas** (JSON, como `exemplos/vistas.json`).
 3. Escolha a língua do relatório: **Espanhol** (por omissão) ou **Português**.
-4. Carregue em **Iniciar auditoria** e acompanhe o progresso. Pode fechar o separador: a auditoria continua.
+4. Carregue em **Iniciar auditoria** e acompanhe o progresso. Várias páginas são analisadas ao mesmo tempo. Pode fechar o separador: a auditoria continua.
 
 ## Ver os resultados
 

@@ -31,6 +31,15 @@ function novoId(agora = new Date()) { return `${agora.toISOString().slice(0, 16)
 
 function doEvento(ev) { return ev.issue ? { ...daIssue(ev.issue.body), issue: ev.issue.number } : validar(ev.inputs || {}); }
 
+// Em quantas máquinas repartir a análise. Preparar cada uma demora cerca de um minuto, por isso só compensa a partir de 4 páginas.
+// 0: a fase final faz tudo sozinha (pedido inválido, ou pequeno e sem NVDA). Com NVDA há sempre um lote, para analisar enquanto o Windows lê.
+const PAGINAS_POR_LOTE = 3, MAX_LOTES = 4;
+function numeroDeLotes(p) {
+  if (p.erro || !p.urls.length) return 0;
+  const n = Math.min(MAX_LOTES, Math.ceil(p.urls.length / PAGINAS_POR_LOTE));
+  return n > 1 || p.nvda ? n : 0;
+}
+
 if (require.main === module) {
   const saida = process.argv[2];
   const ev = JSON.parse(fs.readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'));
@@ -40,8 +49,9 @@ if (require.main === module) {
     const m = /"pedido"\s*:\s*"([a-z0-9]{6,40})"/.exec((ev.issue && ev.issue.body) || '');
     p = { id, erro: e.message, urls: [], projeto: 'Pedido inválido', idioma: 'es', pedido: m ? m[1] : null, issue: ev.issue ? ev.issue.number : null };
   }
+  p.lotes = numeroDeLotes(p);
   fs.writeFileSync(saida, JSON.stringify(p, null, 1));
   console.log(JSON.stringify(p, null, 1));
-  if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `nvda=${!p.erro && p.nvda}\n`);
+  if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `nvda=${!p.erro && p.nvda}\nlotes=${JSON.stringify(Array.from({ length: p.lotes }, (_, i) => i + 1))}\n`);
 }
-module.exports = { validar, daIssue, doEvento, novoId };
+module.exports = { validar, daIssue, doEvento, novoId, numeroDeLotes };

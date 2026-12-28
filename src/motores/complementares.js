@@ -5,6 +5,8 @@
 // Não envia formulários nem carrega em botões: só usa Tab, Esc e o ponteiro por cima, para não alterar nada no site.
 const teclado = require('./teclado');
 const { FONTE_COR } = require('./contraste');
+const { assentar, curto } = require('../carregar');
+const { limitador } = require('../paralelo');
 
 const def = (criterios, es, pt) => ({ criterios, nombre: { es, pt } });
 const PWX = {
@@ -89,18 +91,58 @@ const MEDIR = (e, T) => {
     oculto: r.width < 2 || r.height < 2 || s.visibility === 'hidden' || op < 0.05 || x + r.width <= 0 || y + r.height <= 0 };
 };
 
-async function analizar({ abrir, pagina, viewport, r, ej, avisos, limites = avisos }) {
-  const paso = async (nombre, fn) => { try { return await fn(); } catch (e) { avisos.push(`${nombre}: ${String(e.message).split('\n')[0].slice(0, 120)}`); return null; } };
+// Ligações de «saltar para o conteúdo» entre as primeiras paragens, e se o destino existe
+const verSaltos = (page, pasos) => page.evaluate((xs) => xs.map((x) => window.__loc(x)).filter((e) => e && e.matches('a[href^="#"]') && /salt|skip|pular|ir (al|para|a) /i.test(window.__u.nombre(e))).map((e) => ({ ...window.__u.el(e), destino: e.hash.slice(1), existe: !!(e.hash.length > 1 && (e.ownerDocument.getElementById(decodeURIComponent(e.hash.slice(1))) || e.ownerDocument.getElementsByName(e.hash.slice(1))[0])) })), pasos.slice(0, 5).map((f) => f.xpath));
+
+// Percurso de teclado numa carga própria, para quem não o traz já feito
+async function percorrerTeclado(abrir, pagina, viewport) {
+  let k = await abrir(pagina, viewport);
+  try {
+    await k.page.evaluate(UTIL);
+    const p = await teclado.percorrer(k.page, { medir: MEDIR, url: k.url, progreso: k.renovar });
+    try {
+      // O percurso pode ter mudado de página ou fechado um diálogo com Esc: os destinos veem-se numa carga nova
+      if (p.cambio || p.alterou) { const nova = await abrir(pagina, viewport); await k.ctx.close().catch(() => {}); k = nova; await k.page.evaluate(UTIL); }
+      return { p, saltos: await verSaltos(k.page, p.pasos) };
+    } catch (erro) { return { p, erro }; }
+  } finally { await k.ctx.close(); }
+}
+
+/**
+ * «correr» (ver paralelo.js) limita as etapas em simultâneo: cada uma tem o seu contexto. «recorrido» é o percurso de teclado já feito
+ * ({ p, saltos | erro }, null ou uma Promise); sem ele, faz-se aqui. A ampliação só entra na fila quando «depois» terminar. Seja qual for a ordem de chegada, os resultados juntam-se pela ordem das etapas.
+ */
+async function analizar({ abrir, pagina, viewport, r, ej: ejFora, avisos: avisosFora, limites: limitesFora = avisosFora, correr = limitador(1), recorrido = null, depois = null }) {
   const out = { teclado: null, escala: null, navegacion: null, capturas: [] };
-  const res = [];
+  // Uma etapa que não chega ao fim deixa um aviso e não perde as outras
+  const salvar = (nombre, x) => x.catch((e) => { const c = caderno(r); c.avisos.push(`${nombre}: ${curto(e)}`); return c; });
+  const partes = await Promise.all([
+    salvar('página', correr(() => etapaPagina({ abrir, pagina, viewport, r, out }))),
+    salvar('teclado', Promise.resolve(recorrido).then((x) => etapaTeclado({ dados: x ? async () => x : () => correr(() => percorrerTeclado(abrir, pagina, viewport)), r, out }))),
+    salvar('ampliação', Promise.resolve(depois).then(() => etapaAmpliacao({ abrir, pagina, r, out, correr })))
+  ]);
+  for (const c of partes) { c.ejs.forEach((x) => ejFora(...x)); avisosFora.push(...c.avisos); limitesFora.push(...c.limites); }
+  return { resultados: partes.flatMap((c) => c.res), ...out };
+}
+
+// Registo próprio de cada etapa
+function caderno(r) {
+  const res = [], ejs = [], avisos = [], limites = [], ej = (...x) => { ejs.push(x); };
+  const paso = async (nombre, fn) => { try { return await fn(); } catch (e) { const a = `${nombre}: ${String(e.message).split('\n')[0].slice(0, 120)}`; if (!avisos.includes(a)) avisos.push(a); return null; } };
   const anotar = (regla, items, mensaje, max = 25) => { for (const i of items.slice(0, max)) res.push(r(regla, { veredicto: 'revisar', mensaje: typeof mensaje === 'function' ? mensaje(i) : mensaje, elemento: { xpath: i.xpath, html: i.html } })); };
   const decidir = (regla, items, mensaje, hayContenido = true, n = {}) => { anotar(regla, items, mensaje); if (items.length > 25) limites.push(`${regla}: só se listam os primeiros 25 de ${items.length} casos`); ej(regla, items.length || n.truncado ? 'warning' : hayContenido ? 'passed' : 'inapplicable', { candidatos: items.length, ...n }); };
 
-  // ---------- 1. Página normal, com movimento permitido
+  return { res, ejs, avisos, limites, ej, paso, anotar, decidir };
+}
+
+// ---------- 1. Página normal, com movimento permitido
+async function etapaPagina({ abrir, pagina, viewport, r, out }) {
+  const c0 = caderno(r), { res, ej, paso, anotar, decidir, limites } = c0;
   await paso('página', async () => {
-  const { ctx, page } = await abrir(pagina, viewport, false, { movimento: true });
+  const { ctx, page, renovar = () => {} } = await abrir(pagina, viewport, false, { movimento: true });
   try {
     await page.evaluate(UTIL);
+    // O prazo da etapa renova-se com o progresso: só um bloqueio real o esgota
     await paso('conteúdo', async () => {
       const c = await page.evaluate(() => {
         const u = window.__u, vis = (s) => [...document.querySelectorAll(s)].filter(u.visible), todo = (l) => l.map(u.el);
@@ -152,6 +194,7 @@ async function analizar({ abrir, pagina, viewport, r, ej, avisos, limites = avis
     });
 
     await paso('eventos', async () => {
+      renovar();
       const o = await oyentes(ctx, page), corte = { truncado: o.corte }; if (o.corte) limites.push(`eventos: só foram vistos os primeiros ${MAX_OYENTES} elementos com eventos`); const con = (n, ...t) => t.some((x) => n.tipos.includes(x));
       const raton = o.nodos.filter((n) => !n.teclado && !n.grande && con(n, 'click', 'mousedown', 'pointerdown', 'mouseup'));
       const puntero = await page.evaluate((ya) => { const u = window.__u; return [...document.querySelectorAll('body *')].filter((e) => { if (e.closest('svg') && e.tagName !== 'svg') return false; const s = getComputedStyle(e); return s.cursor === 'pointer' && (!e.parentElement || getComputedStyle(e.parentElement).cursor !== 'pointer') && u.visible(e) && !e.matches(u.foco) && !e.querySelector(u.foco) && !e.closest('a,button,label,summary,[tabindex],:disabled'); }).map(u.el).filter((x) => !ya.includes(x.xpath)); }, raton.map((x) => x.xpath));
@@ -166,6 +209,7 @@ async function analizar({ abrir, pagina, viewport, r, ej, avisos, limites = avis
       ej('movimiento-dispositivo', mov.length ? 'warning' : 'inapplicable', {});
     });
 
+    // As esperas são máximos: terminam quando não há temporizadores, transições nem pedidos que ainda possam mostrar ou esconder conteúdo
     await paso('hover', async () => {
       const alvos = await page.evaluate(() => { const u = window.__u; return [...document.querySelectorAll('a[href],button,[aria-describedby],[aria-haspopup],[tabindex="0"],[class*=tooltip i],abbr')].filter(u.visible).map(u.el); });
       const total = alvos.length; alvos.length = Math.min(total, 40); if (total > 40) limites.push(`hover: só se experimentaram os primeiros 40 elementos de ${total}`);
@@ -174,15 +218,16 @@ async function analizar({ abrir, pagina, viewport, r, ej, avisos, limites = avis
       const achados = []; let provados = 0;
       const url = page.url();
       for (const a of alvos) {
-        await page.mouse.move(1, 1); await page.waitForTimeout(60);
+        renovar();
+        await page.mouse.move(1, 1); await assentar(page, 60);
         const c = await page.evaluate((x) => { const e = window.__loc(x); if (!e) return null; e.scrollIntoView({ block: 'center', behavior: 'instant' }); const b = e.getBoundingClientRect(); return b.width ? { x: b.left + b.width / 2, y: b.top + b.height / 2 } : null; }, a.xpath);
         if (!c) continue; provados++;
-        const antes = new Set(await ver()); await page.mouse.move(c.x, c.y); await page.waitForTimeout(350);
+        const antes = new Set(await ver()); await page.mouse.move(c.x, c.y); await assentar(page, 350);
         const novos = (await ver()).filter((x) => !antes.has(x)); if (!novos.length) continue;
-        await page.keyboard.press('Escape'); await page.waitForTimeout(200);
+        await page.keyboard.press('Escape'); await assentar(page, 200);
         const cerra = !(await ver()).includes(novos[0]);
         let mantem = null;
-        if (!cerra) { const d = await page.evaluate((x) => { const e = window.__loc(x); if (!e) return null; const b = e.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; }, novos[0]); if (d) { await page.mouse.move(d.x, d.y, { steps: 8 }); await page.waitForTimeout(300); mantem = (await ver()).includes(novos[0]); } }
+        if (!cerra) { const d = await page.evaluate((x) => { const e = window.__loc(x); if (!e) return null; const b = e.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; }, novos[0]); if (d) { await page.mouse.move(d.x, d.y, { steps: 8 }); await assentar(page, 300); mantem = (await ver()).includes(novos[0]); } }
         achados.push({ ...a, cerra, mantem });
         if (page.url() !== url) break;
       }
@@ -191,57 +236,67 @@ async function analizar({ abrir, pagina, viewport, r, ej, avisos, limites = avis
   } finally { await ctx.close(); }
   });
 
-  // ---------- 2. Teclado, numa carga nova
-  await paso('teclado', async () => {
-    let k = await abrir(pagina, viewport);
-    try {
-      await k.page.evaluate(UTIL);
-      const p = await teclado.percorrer(k.page, { medir: MEDIR }), n = { focos: p.pasos.length, truncado: !!p.truncado };
-      if (p.truncado) limites.push(`percurso de teclado: ${p.truncado}`);
-      const saltos = [];
-      p.pasos.forEach((f, i) => { const a = p.pasos[i - 1]; if (f.tabindex > 0) saltos.push({ ...f, i, m: `tabindex="${f.tabindex}": altera el orden natural.` }); else if (a && !a.fijo && !f.fijo && !a.oculto && !f.oculto && f.y + f.alto < a.y - 40 && f.x <= a.x + 5) saltos.push({ ...f, i, m: `El foco retrocede: pasa de y=${a.y} px a y=${f.y} px sin cambiar de columna.` }); });
-      decidir('orden-foco', saltos, (i) => i.m, p.pasos.length > 0, n);
-      decidir('foco-retirado', p.pasos.filter((f) => f.retirado), 'Recibe el foco con Tab y lo pierde de inmediato (por ejemplo, onfocus="blur()"): no se puede activar con teclado.', p.pasos.length > 0, n);
-      decidir('foco-invisible', p.pasos.filter((f) => f.oculto && f.papel !== 'iframe'), 'Recibe el foco y no se ve en pantalla.', p.pasos.length > 0, n);
-      const u = p.pasos[p.pasos.length - 1];
-      if (p.cambio) res.push(r('cambio-al-foco', { veredicto: 'revisar', mensaje: p.cambio === 'url' ? 'La página cambió de dirección al avanzar con Tab.' : 'Se abrió una ventana al avanzar con Tab.', elemento: u ? { xpath: u.xpath, html: u.html } : { xpath: '/html[1]', html: '<html>' } }));
-      ej('cambio-al-foco', p.cambio || p.truncado ? 'warning' : p.pasos.length ? 'passed' : 'inapplicable', {});
-      // O percurso pode ter mudado de página ou fechado um diálogo com Esc: os destinos veem-se numa carga nova
-      if (p.cambio || p.alterou) { const nova = await abrir(pagina, viewport); await k.ctx.close().catch(() => {}); k = nova; await k.page.evaluate(UTIL); }
-      const s = await k.page.evaluate((xs) => xs.map((x) => window.__loc(x)).filter((e) => e && e.matches('a[href^="#"]') && /salt|skip|pular|ir (al|para|a) /i.test(window.__u.nombre(e))).map((e) => ({ ...window.__u.el(e), destino: e.hash.slice(1), existe: !!(e.hash.length > 1 && (e.ownerDocument.getElementById(decodeURIComponent(e.hash.slice(1))) || e.ownerDocument.getElementsByName(e.hash.slice(1))[0])) })), p.pasos.slice(0, 5).map((f) => f.xpath));
-      decidir('saltar-contenido', s.filter((x) => !x.existe), (i) => `El destino «#${i.destino}» no existe.`, s.length > 0);
-      const probl = new Map(); saltos.forEach((x) => probl.set(x.i, 'ordem')); p.pasos.forEach((f, i) => { if (f.retirado) probl.set(i, 'retirado'); else if (f.oculto && f.papel !== 'iframe') probl.set(i, 'invisivel'); else if (!f.nombre && f.papel !== 'iframe') probl.set(i, 'sem-nome'); });
-      out.teclado = { cambio: p.cambio, cortado: !!p.truncado, pasos: p.pasos.map((f, i) => ({ papel: f.papel, nombre: f.nombre, xpath: f.xpath, aviso: probl.get(i) || null })) };
-    } finally { await k.ctx.close(); }
-  });
-
-  // ---------- 3. Texto a 200 % (zoom e só texto) e espaçamento do texto
-  await paso('ampliação', async () => {
-    const vistas = []; const foto = async (p, id) => { await p.evaluate(() => window.scrollTo({ top: 0, left: 0, behavior: 'instant' })); out.capturas.push({ id, buffer: await p.screenshot({ type: 'jpeg', quality: 70, animations: 'disabled' }) }); };
-    const medir = (p) => p.evaluate(() => ({ cortados: window.__u.cortados(), corte: window.__u.corte, ancho: Math.max(document.documentElement.scrollWidth, document.body.scrollWidth), visible: document.documentElement.clientWidth }));
-    const novos = (d, b) => Object.entries(d.cortados).filter(([x, v]) => !b.cortados[x] || v.x > b.cortados[x].x + 6 || v.y > b.cortados[x].y + 6).map(([xpath, v]) => ({ xpath, ...v }));
-    const emitir = (id, regla, d, base) => { const l = novos(d, base); decidir(regla, l, (i) => `El texto queda recortado (${i.x} px en horizontal, ${i.y} px en vertical).`, true, { truncado: d.corte || base.corte }); vistas.push({ id, cortados: l.length, desborda: d.ancho > d.visible + 2 && !(base.ancho > base.visible + 2) ? d.ancho - d.visible : 0 }); };
-    const b = await abrir(pagina, { width: 1280, height: 800 });
-    try {
-      await b.page.evaluate(UTIL); const base = await medir(b.page); if (base.corte) limites.push('ampliação e espaçamento: só foram medidos os primeiros 6000 textos'); await foto(b.page, 'base'); vistas.push({ id: 'base', cortados: Object.keys(base.cortados).length, desborda: 0 });
-      await b.page.evaluate(() => { const l = [...document.querySelectorAll('body *')].filter((e) => e.matches('input,select,textarea,button') || [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())).map((e) => [e, parseFloat(getComputedStyle(e).fontSize)]); for (const [e, f] of l) e.style.setProperty('font-size', `${f * 2}px`, 'important'); });
-      await b.page.waitForTimeout(400); emitir('texto-200', 'texto-200', await medir(b.page), base); await foto(b.page, 'texto-200');
-      await b.ctx.close();
-      const e = await abrir(pagina, { width: 1280, height: 800 });
-      try {
-        await e.page.evaluate(UTIL); const base2 = await medir(e.page);
-        await e.page.addStyleTag({ content: '* { line-height: 1.5 !important; letter-spacing: 0.12em !important; word-spacing: 0.16em !important; } p { margin-bottom: 2em !important; }' });
-        await e.page.waitForTimeout(400); emitir('espaciado', 'espaciado-texto', await medir(e.page), base2); await foto(e.page, 'espaciado');
-      } finally { await e.ctx.close(); }
-      // Zoom do navegador a 200 % numa janela de 1280×800: 640×400 px CSS com o dobro da densidade
-      const z = await abrir(pagina, { width: 640, height: 400 }, false, { escala: 2 });
-      try { await z.page.evaluate(UTIL); emitir('zoom-200', 'zoom-200', await medir(z.page), base); await foto(z.page, 'zoom-200'); } finally { await z.ctx.close(); }
-    } finally { await b.ctx.close().catch(() => {}); }
-    const orden = ['base', 'zoom-200', 'texto-200', 'espaciado'];
-    out.escala = { vistas: vistas.sort((x, y) => orden.indexOf(x.id) - orden.indexOf(y.id)) };
-  });
-
-  return { resultados: res, ...out };
+  return c0;
 }
 
-module.exports = { PWX, analizar };
+// ---------- 2. Teclado
+async function etapaTeclado({ dados, r, out }) {
+  const c0 = caderno(r), { res, ej, paso, decidir, limites } = c0;
+  await paso('teclado', async () => {
+    const { p, saltos: s, erro } = await dados(), n = { focos: p.pasos.length, truncado: !!p.truncado };
+    if (p.truncado) limites.push(`percurso de teclado: ${p.truncado}`);
+    const saltos = [];
+    p.pasos.forEach((f, i) => { const a = p.pasos[i - 1]; if (f.tabindex > 0) saltos.push({ ...f, i, m: `tabindex="${f.tabindex}": altera el orden natural.` }); else if (a && !a.fijo && !f.fijo && !a.oculto && !f.oculto && f.y + f.alto < a.y - 40 && f.x <= a.x + 5) saltos.push({ ...f, i, m: `El foco retrocede: pasa de y=${a.y} px a y=${f.y} px sin cambiar de columna.` }); });
+    decidir('orden-foco', saltos, (i) => i.m, p.pasos.length > 0, n);
+    decidir('foco-retirado', p.pasos.filter((f) => f.retirado), 'Recibe el foco con Tab y lo pierde de inmediato (por ejemplo, onfocus="blur()"): no se puede activar con teclado.', p.pasos.length > 0, n);
+    decidir('foco-invisible', p.pasos.filter((f) => f.oculto && f.papel !== 'iframe'), 'Recibe el foco y no se ve en pantalla.', p.pasos.length > 0, n);
+    const u = p.pasos[p.pasos.length - 1];
+    if (p.cambio) res.push(r('cambio-al-foco', { veredicto: 'revisar', mensaje: p.cambio === 'url' ? 'La página cambió de dirección al avanzar con Tab.' : 'Se abrió una ventana al avanzar con Tab.', elemento: p.causa ? p.causa : u ? { xpath: u.xpath, html: u.html } : { xpath: '/html[1]', html: '<html>' } }));
+    ej('cambio-al-foco', p.cambio || p.truncado ? 'warning' : p.pasos.length ? 'passed' : 'inapplicable', {});
+    if (erro) throw erro;
+    decidir('saltar-contenido', s.filter((x) => !x.existe), (i) => `El destino «#${i.destino}» no existe.`, s.length > 0);
+    const probl = new Map(); saltos.forEach((x) => probl.set(x.i, 'ordem')); p.pasos.forEach((f, i) => { if (f.retirado) probl.set(i, 'retirado'); else if (f.oculto && f.papel !== 'iframe') probl.set(i, 'invisivel'); else if (!f.nombre && f.papel !== 'iframe') probl.set(i, 'sem-nome'); });
+    out.teclado = { cambio: p.cambio, cortado: !!p.truncado, pasos: p.pasos.map((f, i) => ({ papel: f.papel, nombre: f.nombre, xpath: f.xpath, aviso: probl.get(i) || null })) };
+  });
+  return c0;
+}
+
+// ---------- 3. Texto a 200 % (zoom e só texto) e espaçamento do texto: três cargas independentes, comparadas com a mesma referência
+async function etapaAmpliacao({ abrir, pagina, r, out, correr }) {
+  const c0 = caderno(r), { paso, decidir, limites } = c0, normal = { width: 1280, height: 800 };
+  const foto = async (p) => { await p.evaluate(() => window.scrollTo({ top: 0, left: 0, behavior: 'instant' })); return p.screenshot({ type: 'jpeg', quality: 70, animations: 'disabled' }); };
+  const medir = (p) => p.evaluate(() => ({ cortados: window.__u.cortados(), corte: window.__u.corte, ancho: Math.max(document.documentElement.scrollWidth, document.body.scrollWidth), visible: document.documentElement.clientWidth }));
+  const novos = (d, b) => Object.entries(d.cortados).filter(([x, v]) => !b.cortados[x] || v.x > b.cortados[x].x + 6 || v.y > b.cortados[x].y + 6).map(([xpath, v]) => ({ xpath, ...v }));
+  // Cada carga mede e fotografa; a comparação e o registo fazem-se no fim, por ordem
+  const carga = (fn, ...a) => correr(async () => { const x = await abrir(pagina, ...a); try { await x.page.evaluate(UTIL); return await fn(x.page); } finally { await x.ctx.close().catch(() => {}); } }).catch((erro) => ({ erro }));
+  const [b, e, z] = await Promise.all([
+    carga(async (p) => {
+      const base = await medir(p), fotoBase = await foto(p);
+      try {
+        await p.evaluate(() => { const l = [...document.querySelectorAll('body *')].filter((x) => x.matches('input,select,textarea,button') || [...x.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())).map((x) => [x, parseFloat(getComputedStyle(x).fontSize)]); for (const [x, f] of l) x.style.setProperty('font-size', `${f * 2}px`, 'important'); });
+        await assentar(p, 400); return { base, fotoBase, d: await medir(p), foto: await foto(p) };
+      } catch (falha) { return { base, fotoBase, falha }; }
+    }, normal),
+    carga(async (p) => {
+      const base = await medir(p);
+      await p.addStyleTag({ content: '* { line-height: 1.5 !important; letter-spacing: 0.12em !important; word-spacing: 0.16em !important; } p { margin-bottom: 2em !important; }' });
+      await assentar(p, 400); return { base, d: await medir(p), foto: await foto(p) };
+    }, normal),
+    // Zoom do navegador a 200 % numa janela de 1280×800: 640×400 px CSS com o dobro da densidade
+    carga(async (p) => ({ d: await medir(p), foto: await foto(p) }), { width: 640, height: 400 }, false, { escala: 2 })
+  ]);
+  const vistas = []; let completa = true;
+  const emitir = (id, regla, x, base) => paso('ampliação', async () => {
+    if (x.erro || x.falha) { completa = false; throw x.erro || x.falha; }
+    if (!base) { completa = false; return; } // a falha da referência já ficou registada
+    const l = novos(x.d, base); decidir(regla, l, (i) => `El texto queda recortado (${i.x} px en horizontal, ${i.y} px en vertical).`, true, { truncado: x.d.corte || base.corte });
+    vistas.push({ id, cortados: l.length, desborda: x.d.ancho > x.d.visible + 2 && !(base.ancho > base.visible + 2) ? x.d.ancho - x.d.visible : 0 }); out.capturas.push({ id, buffer: x.foto });
+  });
+  if (b.base) { if (b.base.corte) limites.push('ampliação e espaçamento: só foram medidos os primeiros 6000 textos'); out.capturas.push({ id: 'base', buffer: b.fotoBase }); vistas.push({ id: 'base', cortados: Object.keys(b.base.cortados).length, desborda: 0 }); }
+  await emitir('texto-200', 'texto-200', b, b.base); await emitir('espaciado', 'espaciado-texto', e, e.base); await emitir('zoom-200', 'zoom-200', z, b.base);
+  const orden = ['base', 'zoom-200', 'texto-200', 'espaciado'];
+  if (completa) out.escala = { vistas: vistas.sort((x, y) => orden.indexOf(x.id) - orden.indexOf(y.id)) };
+  return c0;
+}
+
+module.exports = { PWX, UTIL, MEDIR, verSaltos, analizar };

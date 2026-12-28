@@ -1,5 +1,6 @@
 'use strict';
 // Motor principal: QualWeb (ACT, técnicas WCAG y buenas prácticas) con el driver Playwright.
+const { chromium } = require('playwright');
 const { QualWeb } = require('@qualweb/core');
 const { ACTRules } = require('@qualweb/act-rules');
 const { WCAGTechniques } = require('@qualweb/wcag-techniques');
@@ -8,52 +9,70 @@ const { PlaywrightDriver } = require('@qualweb/playwright-driver');
 const { COMPUESTA_DE } = require('../mapeo');
 const versiones = require('../versiones');
 const carregar = require('../carregar');
+const { limitador } = require('../paralelo');
 
 const VEREDICTO = { failed: 'fallo', warning: 'revisar', passed: 'correcto', inapplicable: 'no-aplicable' };
 
-async function crear({ chrome, viewport }) {
-  const driver = new PlaywrightDriver({ browser: 'chromium', launchOptions: { headless: true, ...(chrome ? { executablePath: chrome } : {}) } });
-  const qw = new QualWeb(undefined, driver);
-  let atual = {}, erroTarea = null, limite = null;
-  // O gestor de plugins do QualWeb não espera pelas funções assíncronas: aqui só se trocam, de forma síncrona, as funções de carga
-  // da página por outras que injetam a sessão, navegam e esperam pelo conteúdo dinâmico antes de as regras correrem.
-  qw.use({
-    beforePageLoad: (page) => {
-      const pagina = atual;
-      for (const nome of ['goto', 'setContent']) {
-        const original = page[nome].bind(page);
-        page[nome] = async (...a) => {
-          carregar.vigiar(page.nativePage);
-          await carregar.injetarSessao(page.nativePage, pagina);
-          const resp = await original(...a);
-          limite = await carregar.estabilizar(page.nativePage, pagina.espera);
-          return resp;
-        };
-      }
-    }
-  });
-  // Com a espera pelo conteúdo dinâmico, os 60 s que o QualWeb dá por página ficariam curtos em sites lentos
-  const arrancar = async () => { await qw.start({ timeout: 120000 }); qw.pool.onTaskError((e) => { erroTarea = e; }); };
+async function crear({ chrome, viewport, limite: correr = limitador(1) }) {
+  // Um browser para todas as páginas. Se uma avaliação falhar, as seguintes usam outro e este fecha-se quando a última que o usa acabar
+  let atual = null;
+  const arrancar = async () => {
+    const v = { usos: 0, velho: false, browser: chromium.launch({ headless: true, ...(chrome ? { executablePath: chrome } : {}) }) };
+    v.browser.catch(() => { if (atual === v) atual = null; }); atual = v; await v.browser; return v;
+  };
+  const fechar = async (v) => { const b = await v.browser.catch(() => null); if (b) await b.close().catch(() => {}); };
+  const reformar = (v) => { v.velho = true; if (atual === v) atual = null; };
+  const largar = async (v) => { v.usos--; if (v.velho && !v.usos) await fechar(v); };
   await arrancar();
   const errores = [];
 
+  // Cada avaliação tem o seu QualWeb (fila, tarefa e erros próprios): o núcleo guarda a tarefa em curso na instância e duas páginas trocariam resultados
+  async function correrUma(pagina, opciones) {
+    const v = atual || (await arrancar()); v.usos++;
+    let erro = null, limite = null, qw = null;
+    try {
+      const browser = await v.browser, partilhado = { newContext: (o) => browser.newContext(o), close: async () => {} };
+      qw = new QualWeb(undefined, new PlaywrightDriver({ launcher: { launch: async () => partilhado } }));
+      // O gestor de plugins do QualWeb não espera pelas funções assíncronas: aqui só se trocam, de forma síncrona, as funções de carga
+      // da página por outras que injetam a sessão, navegam e esperam pelo conteúdo dinâmico antes de as regras correrem.
+      qw.use({
+        beforePageLoad: (page) => {
+          for (const nome of ['goto', 'setContent']) {
+            const original = page[nome].bind(page);
+            page[nome] = async (...a) => {
+              carregar.vigiar(page.nativePage);
+              await carregar.injetarSessao(page.nativePage, pagina);
+              const resp = await original(...a);
+              limite = await carregar.estabilizar(page.nativePage, pagina);
+              // Um ecrã de bloqueio analisado como se fosse a página daria erros que não são dela
+              if (nome === 'goto') await carregar.conferir(page.nativePage, resp);
+              return resp;
+            };
+          }
+        }
+      });
+      // Com a espera pelo conteúdo dinâmico, os 60 s que o QualWeb dá por página ficariam curtos em sites lentos
+      await qw.start({ timeout: 120000 }); qw.pool.onTaskError((e) => { erro = e; });
+      // Por omissão, o QualWeb apresenta-se como um Chrome 89 simulado, que alguns sites bloqueiam: usa-se a identificação verdadeira do browser
+      v.agente = v.agente || (async () => { const c = await browser.newContext(); try { return await (await c.newPage()).evaluate(() => navigator.userAgent); } finally { await c.close(); } })();
+      const inf = Object.values(await qw.evaluate({ ...opciones, viewport: { ...opciones.viewport, userAgent: await v.agente } }))[0] || null;
+      if (!inf) throw erro || new Error('El QualWeb no devolvió informe');
+      return { inf, limite };
+    } catch (e) { reformar(v); throw e; } // o browser pode ter ficado em mau estado
+    finally { if (qw) await qw.stop().catch(() => {}); await largar(v); }
+  }
+
   async function evaluar(pagina) {
-    atual = pagina;
-    const opciones = {
-      translate: 'en',
-      log: { console: false },
-      modules: [new ACTRules(), new WCAGTechniques(), new BestPractices()],
-      viewport: { mobile: false, landscape: true, width: viewport.width, height: viewport.height }
-    };
-    if (pagina.html) opciones.html = pagina.html; else opciones.url = pagina.url;
-    let inf = null, falha = null;
+    let inf = null, limite = null, falha = null;
     for (let intento = 0; intento < 2 && !inf; intento++) {
-      try {
-        if (intento) { await qw.stop().catch(() => {}); await arrancar(); } // o browser pode ter ficado em mau estado
-        erroTarea = null; limite = null;
-        inf = Object.values(await qw.evaluate(opciones))[0] || null;
-        if (!inf) falha = erroTarea ? carregar.curto(erroTarea) : 'El QualWeb no devolvió informe';
-      } catch (e) { falha = carregar.curto(e); }
+      const opciones = {
+        translate: 'en',
+        log: { console: false },
+        modules: [new ACTRules(), new WCAGTechniques(), new BestPractices()],
+        viewport: { mobile: false, landscape: true, width: viewport.width, height: viewport.height },
+        ...(pagina.html ? { html: pagina.html } : { url: pagina.url })
+      };
+      try { ({ inf, limite } = await correr(() => correrUma(pagina, opciones))); } catch (e) { falha = carregar.curto(e); }
     }
     if (!inf) { errores.push({ pagina: pagina.indice, error: falha }); return { resultados: [], ejecucion: [], correctos: [], falha }; }
     const resultados = [], ejecucion = [], correctos = [];
@@ -78,7 +97,7 @@ async function crear({ chrome, viewport }) {
     return { resultados, ejecucion, correctos, ...(limite ? { limites: [limite] } : {}) };
   }
 
-  return { evaluar, cerrar: async () => { await qw.stop(); }, errores };
+  return { evaluar, cerrar: async () => { if (atual) await fechar(atual); }, errores };
 }
 
 module.exports = { crear };
