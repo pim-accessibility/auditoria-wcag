@@ -16,9 +16,9 @@ jobs:
         os: [ubuntu-latest]
         # «rapido» junta os ficheiros que não usam browser; os outros são um ficheiro cada
         grupo: [rapido, motores, desempenho, cancelar, kit, interface]
-        # O GitHub tem poucas máquinas macOS livres e cancela os trabalhos que ficam à espera: uma só corre todos os testes
+        # Uma só máquina macOS corre todos os testes, e Intel: as arm64 (macos-latest) estão muitas vezes esgotadas e o GitHub cancela o trabalho
         include:
-          - os: macos-latest
+          - os: macos-15-intel
             grupo: todos
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
