@@ -8,6 +8,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { spawn, execFileSync } = require('child_process');
 const JSZip = require('jszip');
+const FicheiroHtml = require('../../site/ficheiro-html');
 
 const RAIZ = path.join(__dirname, '..', '..');
 const AUDITAR = path.join(RAIZ, 'bin', 'auditar.js');
@@ -231,8 +232,14 @@ async function novaAuditoria(corpo, t) {
         const n = await extrairZip(path.join(subida, ficheiros[0]), destino);
         entrada.ficheiros = { tipo: 'zip', nome: ficheiros[0], n };
       } else {
+        // Um HTML sozinho: confirma que o é e grava-o em UTF-8, a codificação com que será servido
+        if (ficheiros.length === 1 && FicheiroHtml.EXTENSAO.test(ficheiros[0])) {
+          const f = path.join(subida, ficheiros[0]), r = FicheiroHtml.validar(fs.readFileSync(f), ficheiros[0]);
+          if (r.erro) throw erroCampo('ficheiro', r.erro);
+          fs.writeFileSync(f, r.texto);
+        }
         fs.renameSync(subida, destino);
-        entrada.ficheiros = { tipo: ficheiros.length === 1 && /\.html?$/i.test(ficheiros[0]) ? 'html' : 'pasta', nome: corpo.nomeEntrada || ficheiros[0], n: contar(destino) };
+        entrada.ficheiros = { tipo: ficheiros.length === 1 && /\.html?$/i.test(ficheiros[0]) ? 'html' : 'pasta', nome: ficheiros.length === 1 && FicheiroHtml.EXTENSAO.test(ficheiros[0]) ? ficheiros[0] : corpo.nomeEntrada || ficheiros[0], n: contar(destino) };
       }
       fs.rmSync(subida, { recursive: true, force: true });
       const raiz = procurarRaiz(destino, paginasDef);
@@ -283,7 +290,7 @@ async function tratar(req, res) {
 
   if (req.method === 'GET' && (p === '/' || p === '/index.html')) return enviarFicheiro(res, path.join(PUBLICO, 'index.html'), { cabecalhos: { 'Content-Security-Policy': CSP_APP } });
   if (req.method === 'GET' && p === '/validar.html') return enviarFicheiro(res, path.join(SITE, 'validar.html'), { cabecalhos: { 'Content-Security-Policy': CSP_VALIDAR } });
-  if (req.method === 'GET' && /^\/(validar\.js|validar\.css|validacao-nucleo\.js|testes\.json|criterios\.json|vendor\/exceljs\.min\.js)$/.test(p)) return enviarFicheiro(res, path.join(SITE, ...p.slice(1).split('/')));
+  if (req.method === 'GET' && /^\/(validar\.js|validar\.css|validacao-nucleo\.js|ficheiro-html\.js|testes\.json|criterios\.json|vendor\/exceljs\.min\.js)$/.test(p)) return enviarFicheiro(res, path.join(SITE, ...p.slice(1).split('/')));
   if (req.method === 'GET' && /^\/(app\.js|progresso\.js|estilos\.css)$/.test(p)) return enviarFicheiro(res, path.join(PUBLICO, p.slice(1)));
 
   if (p === '/favicon.ico') { res.writeHead(204); return res.end(); }

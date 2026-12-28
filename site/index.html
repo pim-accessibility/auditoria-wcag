@@ -7,6 +7,7 @@
 <title>Auditoria WCAG 2.2 A/AA</title>
 <link rel="stylesheet" href="estilos.css">
 <script src="validacao-nucleo.js" defer></script>
+<script src="ficheiro-html.js" defer></script>
 <script src="app.js" defer></script>
 </head>
 <body>
@@ -22,12 +23,25 @@
 
   <section aria-labelledby="t-nova">
     <h2 id="t-nova">Nova auditoria</h2>
-    <p class="aviso">Os endereços e os relatórios ficam públicos. Para trabalho confidencial, use a versão instalada no computador.</p>
+    <p class="aviso">Os endereços, os ficheiros e os relatórios ficam públicos. Para trabalho confidencial, use a versão instalada no computador.</p>
     <form id="form" novalidate>
-      <div class="campo">
+      <fieldset>
+        <legend>O que analisar</legend>
+        <div class="opcoes">
+          <div class="opcao"><input type="radio" id="origem-urls" name="origem" value="urls" checked><label for="origem-urls">Endereços</label></div>
+          <div class="opcao"><input type="radio" id="origem-ficheiro" name="origem" value="ficheiro"><label for="origem-ficheiro">Ficheiro HTML</label></div>
+        </div>
+      </fieldset>
+      <div class="campo" id="campo-urls">
         <label for="urls">Endereços a analisar</label>
         <p class="ajuda" id="ajuda-urls">Um por linha, até 10. Exemplo: https://www.exemplo.pt/</p>
         <textarea id="urls" rows="3" spellcheck="false" autocapitalize="none" required aria-describedby="ajuda-urls"></textarea>
+      </div>
+      <div class="campo" id="campo-ficheiro" hidden>
+        <label for="ficheiro">Ficheiro HTML a analisar</label>
+        <p class="ajuda" id="ajuda-ficheiro">Um ficheiro .html ou .htm. O conteúdo fica público no GitHub. O CSS, o JavaScript e as imagens têm de estar dentro do ficheiro ou num endereço https://.</p>
+        <input type="file" id="ficheiro" accept=".html,.htm,text/html" required aria-describedby="ajuda-ficheiro">
+        <p id="info-ficheiro" role="status"></p>
       </div>
       <div class="campo">
         <label for="projeto">Nome do projeto (opcional)</label>
@@ -47,7 +61,7 @@
         <input type="checkbox" id="nvda" checked aria-describedby="ajuda-nvda"><label for="nvda">Incluir o NVDA</label>
       </div>
       <p class="ajuda" id="ajuda-nvda">Lê as páginas com o NVDA num computador Windows do GitHub. A auditoria demora mais.</p>
-      <p class="ajuda" id="ajuda-iniciar">Abre o GitHub num novo separador, com o pedido preenchido. Carregue lá em «Create» para começar.</p>
+      <p class="ajuda" id="ajuda-iniciar">Abre o GitHub num novo separador, com o pedido preenchido. Carregue lá em «Create» para começar. Se o ficheiro for grande, esta página explica como o enviar.</p>
       <button type="submit" class="botao" aria-describedby="ajuda-iniciar">Iniciar auditoria</button>
     </form>
   </section>
@@ -56,6 +70,18 @@
     <h2 id="t-espera" tabindex="-1">Auditoria pedida</h2>
     <p id="espera-projeto"></p>
     <p id="espera-estado" class="fase" role="status"></p>
+    <div id="espera-copiar" hidden>
+      <p>O ficheiro é grande demais para seguir na ligação. Para enviar o pedido:</p>
+      <ol>
+        <li>Copie o pedido. <button type="button" id="copiar" class="botao pequeno">Copiar o pedido</button> <span id="copiado" role="status"></span></li>
+        <li>Abra o GitHub, na ligação abaixo.</li>
+        <li>Cole o pedido na caixa de texto grande, no lugar do que lá está, e carregue em «Create».</li>
+      </ol>
+      <div id="copiar-manual" hidden>
+        <label for="texto-pedido">Pedido para copiar</label>
+        <textarea id="texto-pedido" rows="4" readonly spellcheck="false"></textarea>
+      </div>
+    </div>
     <ul class="acoes">
       <li><a id="espera-pedido" href="#" target="_blank" rel="noopener">Abrir de novo o pedido no GitHub (novo separador)</a></li>
       <li><a id="espera-execucoes" href="#" target="_blank" rel="noopener">Ver a execução no GitHub (novo separador)</a></li>

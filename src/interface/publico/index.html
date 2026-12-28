@@ -6,6 +6,7 @@
 <title>Auditoria WCAG 2.2 A/AA</title>
 <link rel="stylesheet" href="estilos.css">
 <script src="validacao-nucleo.js" defer></script>
+<script src="ficheiro-html.js" defer></script>
 <script src="progresso.js" defer></script>
 <script src="app.js" defer></script>
 </head>
@@ -43,6 +44,7 @@
           <label for="ficheiro">Ficheiro ZIP ou HTML</label>
           <p class="ajuda" id="ajuda-ficheiro">Um ZIP com o HTML e os recursos (CSS, JS, imagens), ou um único ficheiro HTML.</p>
           <input type="file" id="ficheiro" name="ficheiro" accept=".zip,.html,.htm" aria-describedby="ajuda-ficheiro">
+          <p id="info-ficheiro" role="status"></p>
         </div>
         <div class="campo">
           <label for="pasta">Ou uma pasta</label>

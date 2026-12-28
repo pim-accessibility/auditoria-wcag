@@ -18,7 +18,7 @@ Faça duplo clique no atalho. A ferramenta abre no browser, em `http://127.0.0.1
 
 1. Em **O que analisar**, escreva um ou mais URLs (um por linha) ou carregue:
    - um **ficheiro ZIP** com o site ou protótipo;
-   - um **ficheiro HTML**;
+   - um **ficheiro HTML** (a ferramenta confirma que é HTML e avisa se faltarem CSS ou imagens);
    - ou uma **pasta**.
 2. Para protótipos com várias vistas, âncoras ou sessão iniciada, carregue também a **lista de vistas** (JSON, como `exemplos/vistas.json`).
 3. Escolha a língua do relatório: **Espanhol** (por omissão) ou **Português**.

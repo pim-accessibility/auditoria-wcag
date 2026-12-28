@@ -96,8 +96,8 @@ test('interface: uma entrada recusada não deixa restos e diz a que campo respei
   const i = await interfaceFalsa('restos');
   const carregar = async (nome, corpo) => { const { id } = (await i.api('POST', '/api/subidas')).dados; assert.strictEqual((await i.api('PUT', `/api/subidas/${id}/ficheiro?caminho=${encodeURIComponent(nome)}`, Buffer.from(corpo))).codigo, 200); return id; };
   try {
-    for (const [nome, extra, campo] of [['mau.zip', {}, 'ficheiro'], ['x.txt', {}, 'ficheiro'], ['a.html', { paginas: '{' }, 'paginas'], ['a.html', { urls: ['nada'] }, 'urls'], ['a.html', { paginas: { paginas: [{ caminho: 'b.html' }] } }, 'paginas']]) {
-      const r = await i.api('POST', '/api/auditorias', { subida: await carregar(nome, 'x'), ...extra });
+    for (const [nome, extra, campo] of [['mau.zip', {}, 'ficheiro'], ['x.txt', {}, 'ficheiro'], ['texto.html', {}, 'ficheiro'], ['a.html', { paginas: '{' }, 'paginas'], ['a.html', { urls: ['nada'] }, 'urls'], ['a.html', { paginas: { paginas: [{ caminho: 'b.html' }] } }, 'paginas']]) {
+      const r = await i.api('POST', '/api/auditorias', { subida: await carregar(nome, nome === 'a.html' ? '<p>x</p>' : 'x'), ...extra });
       assert.strictEqual(r.codigo, 400, nome); assert.strictEqual(r.dados.campo, campo, r.dados.erro); assert.deepStrictEqual(i.subidas(), [], nome);
     }
     assert.deepStrictEqual(fs.readdirSync(i.dados), ['.subidas']);

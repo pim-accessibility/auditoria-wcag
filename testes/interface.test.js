@@ -155,3 +155,40 @@ test('ligação perdida: ao religar repõe o estado de um trabalho que já acabo
   } finally { fs.writeFileSync(pode, ''); await ctx.close(); } // deixa sair a auditoria falsa que ficou órfã
 });
 const esperarPorta = () => new Promise((r) => setTimeout(r, 300));
+
+const HTML_BOM = { name: 'pagina.html', mimeType: 'text/html', buffer: Buffer.from('<!DOCTYPE html><html lang="pt"><title>x</title><link rel="stylesheet" href="a.css"><h1>Olá</h1></html>') };
+const HTML_MAU = { name: 'nota.html', mimeType: 'text/html', buffer: Buffer.from('só texto') };
+const ruido = () => { let s = ''; while (s.length < 30000) s += Math.random().toString(36).slice(2); return s; };
+test('página pública, ficheiro HTML: valida, envia no pedido e, se for grande, dá-o a copiar', { timeout: 120000 }, async () => {
+  const { validar, daIssue } = require('../scripts/github/pedido'); const falhas = [];
+  for (const l of LARGURAS) {
+    const { ctx, page, erros } = await aberta(l, srv.url, '#historico table');
+    await page.evaluate(() => { window.abertas = []; window.open = (u) => { window.abertas.push(u); return null; }; });
+    await page.check('#origem-ficheiro'); assert.strictEqual(await page.isVisible('#urls'), false);
+    await page.click('#form button[type=submit]'); await page.waitForSelector('#erro-ficheiro'); assert.strictEqual(await page.evaluate(() => document.activeElement.id), 'ficheiro');
+    await page.setInputFiles('#ficheiro', HTML_MAU); await page.waitForFunction(() => /não contém código HTML/.test((document.querySelector('#erro-ficheiro') || {}).textContent)); await verificar(page, `pública ficheiro ${l}`, falhas);
+    await page.setInputFiles('#ficheiro', HTML_BOM); await page.waitForFunction(() => /válido: pagina\.html.*a\.css/.test(document.querySelector('#info-ficheiro').textContent)); assert.strictEqual(await page.getAttribute('#ficheiro', 'aria-invalid'), null);
+    await page.click('#form button[type=submit]'); await page.waitForFunction(() => window.abertas.length === 1);
+    const u = new URL((await page.evaluate(() => window.abertas))[0]); assert.strictEqual(daIssue(u.searchParams.get('body')).html.texto, HTML_BOM.buffer.toString()); assert.strictEqual(u.searchParams.get('title'), '[Auditoria] pagina.html'); assert.ok(u.href.length < 6000); assert.strictEqual(await page.isVisible('#espera-copiar'), false);
+    // Grande: não cabe na ligação
+    const g = `<h1>Grande</h1><p>${ruido()}</p>`; await page.setInputFiles('#ficheiro', { ...HTML_BOM, name: 'grande.html', buffer: Buffer.from(g) }); await page.click('#form button[type=submit]'); await page.waitForSelector('#espera-copiar:not([hidden])');
+    assert.strictEqual((await page.evaluate(() => window.abertas)).length, 1); const provisorio = new URL(await page.getAttribute('#espera-pedido', 'href')).searchParams.get('body');
+    const corpo = await page.evaluate(() => document.querySelector('#texto-pedido').value), p = daIssue(corpo); assert.strictEqual(p.html.texto, g); assert.ok(corpo.length < 65536);
+    assert.strictEqual(/"pedido"\s*:\s*"([a-z0-9]{6,40})"/.exec(provisorio)[1], p.pedido); assert.throws(() => daIssue(provisorio));
+    await page.evaluate(() => { navigator.clipboard.writeText = () => Promise.reject(new Error('x')); }); await page.click('#copiar'); await page.waitForSelector('#copiar-manual:not([hidden])'); assert.strictEqual(await page.evaluate(() => getSelection().toString().length > 100 || document.activeElement.selectionEnd > 100), true);
+    await verificar(page, `pública copiar ${l}`, falhas);
+    // Maior do que um pedido admite
+    await page.setInputFiles('#ficheiro', { ...HTML_BOM, buffer: Buffer.from(`<p>${ruido() + ruido() + ruido() + ruido()}</p>`) }); await page.waitForFunction(() => /demasiado grande.*versão instalada/.test((document.querySelector('#erro-ficheiro') || {}).textContent));
+    await page.check('#origem-urls'); assert.strictEqual(await page.isVisible('#ficheiro'), false); assert.deepStrictEqual(erros, []); await ctx.close();
+  }
+  assert.deepStrictEqual(falhas, []); assert.ok(validar);
+});
+test('interface local, ficheiro HTML: recusa o que não é HTML e inicia a auditoria com um válido', { timeout: 60000 }, async () => {
+  const { ctx, page, erros } = await aberta(1366, url, '#historico table');
+  try {
+    await page.setInputFiles('#ficheiro', HTML_MAU); await page.waitForFunction(() => /não contém código HTML/.test(document.querySelector('#info-ficheiro').textContent));
+    await page.click('#iniciar'); await page.waitForSelector('#erro-ficheiro'); assert.strictEqual(await page.getAttribute('#ficheiro', 'aria-invalid'), 'true');
+    await page.setInputFiles('#ficheiro', HTML_BOM); await page.waitForFunction(() => /válido: pagina\.html/.test(document.querySelector('#info-ficheiro').textContent));
+    fs.writeFileSync(pode, ''); await page.click('#iniciar'); await anuncio(page, 'concluída'); assert.match(await page.textContent('#resultado'), /HTML pagina\.html/); assert.deepStrictEqual(erros, []);
+  } finally { fs.rmSync(pode, { force: true }); await ctx.close(); }
+});

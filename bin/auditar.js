@@ -269,7 +269,7 @@ function gravarValidacao(saida, r) {
     incompleta: r.resumen.incompleta, // motores que faltaram, para a checklist o dizer
     // Auditorias antigas regeneradas: número G antigo → uid (null se a correspondência não é exata)
     ...(r.migracao ? { migracao: Object.fromEntries(Object.entries(r.migracao).map(([id, m]) => [id, { uid: m.uid, huella: m.huella, criterios: m.criterios, nombre: m.regla ? { es: nome({ reglas: [m.regla], criterios: m.criterios }, 'es'), pt: nome({ reglas: [m.regla], criterios: m.criterios }, 'pt') } : null }])) } : {}),
-    paginas: r.paginas.map((p) => ({ nombre: p.nombre, url: p.url || null, falha: !!p.falha })),
+    paginas: r.paginas.map((p) => ({ nombre: p.nombre, url: p.mostrar && p.mostrar !== p.url ? null : p.url || null, falha: !!p.falha })),
     criterios: r.criterios.map((c) => ({ id: c.id, nivel: c.nivel, nombre: c.nombre, estado: c.estado })),
     patrones: r.patrones.filter((g) => g.estado !== 'descartado').map((g) => ({ id: g.id, uid: g.uid, huella: g.huella, estado: g.estado, criterios: g.criterios, nombre: { es: nome(g, 'es'), pt: nome(g, 'pt') }, veces: g.ocurrencias.length }))
   }));
@@ -351,6 +351,15 @@ async function juntar(o) {
   try { await concluir({ o, t0, fecha, saida, paginas, porPagina, base: null, proyecto: o.projeto || lotes[0].proyecto, chrome, browser, limite: limitador(capacidad(o.paralelo)) }); } finally { if (browser) await browser.close(); }
 }
 
+// Uma página sem o CSS ou as imagens dela não se vê como na realidade: o relatório di-lo
+function juntarEmFalta(emFalta, paginas, porPagina) {
+  for (const pp of porPagina) {
+    const p = paginas[pp.indice]; if (!p.url) continue;
+    const l = emFalta.filter((x) => x.pagina === new URL(p.url).pathname).map((x) => { try { return decodeURIComponent(x.caminho).slice(1); } catch (e) { return x.caminho.slice(1); } });
+    if (l.length) (pp.nav.limites = pp.nav.limites || []).push(`recursos: a página pede ${l.length} ficheiro(s) que não foram carregados (${l.slice(0, 5).join(', ')}${l.length > 5 ? '…' : ''}); o aspeto e o contraste podem ser diferentes dos reais`);
+  }
+}
+
 async function principal() {
   const o = args(process.argv.slice(2));
   if (o.regenerar) return regenerar(o);
@@ -367,9 +376,8 @@ async function principal() {
     srv = await servidor.iniciar(raiz);
     let lista;
     if (o.paginas) { const def = JSON.parse(fs.readFileSync(o.paginas, 'utf8')); lista = def.paginas.map((p) => ({ ...p, ruta: p.caminho || p.ruta })); sessao = def.sessao || null; proyecto = proyecto || def.projeto || ''; }
-    else if (o.html) lista = [{ ruta: path.basename(o.html) }];
-    else lista = listarHtml(raiz).map((r) => ({ ruta: r }));
-    paginas = lista.map((p) => ({ nombre: p.nome || p.nombre || p.ruta, url: new URL(p.ruta, srv.url).href, mostrar: p.ruta, sesion: !!p.sessao || !!p.sesion, espera: p.espera }));
+    else lista = (o.html ? [path.basename(o.html)] : listarHtml(raiz)).map((r) => ({ nombre: r, mostrar: r, ruta: r.split('/').map(encodeURIComponent).join('/') })); // um nome com «#», «?» ou «%» continua a ser um ficheiro
+    paginas = lista.map((p) => ({ nombre: p.nome || p.nombre || p.ruta, url: new URL(p.ruta, srv.url).href, mostrar: p.mostrar || p.ruta, sesion: !!p.sessao || !!p.sesion, espera: p.espera }));
     proyecto = proyecto || path.basename(raiz);
   }
   for (const u of o.url) paginas.push({ nombre: u, url: u, mostrar: u });
@@ -399,10 +407,11 @@ async function principal() {
     if (qw.errores.length) console.log('Erros do QualWeb:', qw.errores);
     const q = qw; qw = null; await q.cerrar();
     if (lote) { console.log(`Lote ${o.lote.k} de ${o.lote.n} concluído em ${((Date.now() - t0) / 1000).toFixed(0)} s: ${porPagina.length} de ${escolhidas.length} página(s) analisada(s). Resultados em ${saida}`); return; }
+    if (srv) juntarEmFalta(srv.emFalta, paginas, porPagina);
     // O browser da análise fica aberto para as capturas e o PDF
     await concluir({ o, t0, fecha, saida, paginas, porPagina, base: srv ? srv.url : null, proyecto, chrome, browser: nav.navegador, limite });
   } finally { if (qw) await qw.cerrar(); if (nav) await nav.cerrar(); if (srv) await srv.cerrar(); }
 }
 
 if (require.main === module) { tratarSinais(); principal().catch((e) => { console.error('\nErro:', e.message); process.exit(1); }); }
-module.exports = { args, analisarPagina, analisarPaginas, doLote, gravarLote, lerLotes, gerarRelatorios, gravarValidacao, regenerar };
+module.exports = { args, analisarPagina, analisarPaginas, doLote, gravarLote, lerLotes, gerarRelatorios, gravarValidacao, juntarEmFalta, regenerar };

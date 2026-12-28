@@ -252,9 +252,22 @@
     return id;
   }
 
+  // Um HTML é validado logo que é escolhido e outra vez ao enviar; o servidor repete a validação
+  async function validarHtml(f) {
+    if (f.size > window.FicheiroHtml.MAXIMO) return { erro: `O ficheiro tem ${window.FicheiroHtml.tamanho(f.size)}. O máximo é ${window.FicheiroHtml.tamanho(window.FicheiroHtml.MAXIMO)}.` };
+    try { return window.FicheiroHtml.validar(new Uint8Array(await f.arrayBuffer()), f.name); } catch (x) { return { erro: 'Não foi possível ler o ficheiro. Volte a escolhê-lo.' }; }
+  }
+  let leitura = 0;
+  $('#ficheiro').addEventListener('change', async () => {
+    const n = ++leitura, f = $('#ficheiro').files[0], info = $('#info-ficheiro'); info.textContent = ''; info.className = '';
+    if (!f || /\.zip$/i.test(f.name)) return;
+    const r = await validarHtml(f); if (n !== leitura) return;
+    info.className = r.erro ? 'texto-erro' : ''; info.textContent = r.erro ? `Erro: ${r.erro}` : window.FicheiroHtml.resumo(r);
+  });
+
   $('#form').addEventListener('submit', async (e) => {
     e.preventDefault();
-    limparErros();
+    limparErros(); if ($('#info-ficheiro').className) { $('#info-ficheiro').textContent = ''; $('#info-ficheiro').className = ''; }
     if (emCurso) { mostrarErros([{ campo: null, texto: 'Já há um trabalho em curso. Espere que termine ou cancele-o.' }]); return; }
     const urls = $('#urls').value.split(/\s*\n\s*/).map((s) => s.trim()).filter(Boolean);
     const ficheiro = $('#ficheiro').files[0] || null;
@@ -266,6 +279,7 @@
     if (!urls.length && !ficheiro && !pasta.length) erros.push({ campo: 'urls', texto: 'Indique pelo menos um URL, ou carregue um ficheiro ZIP ou HTML, ou uma pasta.' });
     if (ficheiro && pasta.length) erros.push({ campo: 'pasta', texto: 'Escolha um ficheiro ou uma pasta, não os dois.' });
     if (ficheiro && !/\.(zip|html?)$/i.test(ficheiro.name)) erros.push({ campo: 'ficheiro', texto: 'O ficheiro tem de ser ZIP ou HTML.' });
+    else if (ficheiro && !/\.zip$/i.test(ficheiro.name)) { const r = await validarHtml(ficheiro); if (r.erro) erros.push({ campo: 'ficheiro', texto: r.erro }); if (emCurso) return; }
     let paginas = null;
     if (jsonPaginas) {
       try { paginas = JSON.parse(await jsonPaginas.text()); if (!Array.isArray(paginas.paginas)) throw new Error(); } catch (x) { erros.push({ campo: 'paginas', texto: 'A lista de vistas não é um JSON válido com a propriedade «paginas».' }); }

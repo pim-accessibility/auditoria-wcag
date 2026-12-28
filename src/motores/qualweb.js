@@ -70,7 +70,7 @@ async function crear({ chrome, viewport, limite: correr = limitador(1) }) {
         log: { console: false },
         modules: [new ACTRules(), new WCAGTechniques(), new BestPractices()],
         viewport: { mobile: false, landscape: true, width: viewport.width, height: viewport.height },
-        ...(pagina.html ? { html: pagina.html } : { url: pagina.url })
+        ...(pagina.html ? { html: pagina.html } : { url: encodeURIComponent(pagina.url) }) // o QualWeb descodifica-o uma vez: sem isto, «%23» ou «%26» abririam outro endereço
       };
       try { ({ inf, limite } = await correr(() => correrUma(pagina, opciones))); } catch (e) { falha = carregar.curto(e); }
     }

@@ -139,3 +139,16 @@ test('validação manual: estado final, relatório e cópia de segurança', asyn
   assert.deepStrictEqual(V.limpar(JSON.parse(JSON.stringify(e)), 'a'), e); assert.throws(() => V.limpar({ x: 1 }, 'a'));
   assert.strictEqual(V.limpar({ v: 1, testes: { T01: { r: 'x"', erros: [{ id: '"><b>', img: 'javascript:1' }] } }, decisoes: {} }, 'a').testes.T01.erros[0].img, null);
 });
+
+test('ficheiro HTML: percurso completo do pedido ao relatório, no formato de sempre e sem publicar o ficheiro', { timeout: 180000 }, async () => {
+  const nome = 'página 100% #1.html', texto = HTML.replace('<img src="x.png">', '<img src="x.png"><p>Ação</p>'), pub = path.join(tmp, 'pub-html');
+  const pedido = { id: novoId(), ...validar({ html: { nome, gz: require('zlib').gzipSync(texto).toString('base64url') }, idioma: 'pt', leitor: true, nvda: true }) }, final = pedido.html.nome;
+  const nv = path.join(tmp, 'nv-html.json'); fs.writeFileSync(nv, JSON.stringify({ version: 'x', paginas: [{ url: final, leitura: ['Unlabeled graphic', 'Teste'], titulos: [], tab: [] }] }));
+  const f = await executar({ pedido, trabalho: path.join(tmp, 't-html'), publicar: pub, nvda: nv });
+  assert.strictEqual(f.estado, 'concluida', f.erro); assert.deepStrictEqual(f.urls, [final]); assert.strictEqual(f.resumen.paginas, 1); assert.ok(f.resumen.entradas.confirmado > 0); assert.strictEqual(f.resumen.nvda.paginas, 1);
+  assert.deepStrictEqual(Object.keys(f.ficheiros), ['html', 'pdf', 'xlsx', 'zip']);
+  const h = fs.readFileSync(path.join(pub, 'informe-pt.html'), 'utf8'); for (const x of ['Problemas identificados', 'Testes manuais', 'Critérios não testados']) assert.ok(h.includes(x), x);
+  assert.ok(h.includes(final)); assert.doesNotMatch(h, /127\.0\.0\.1/); assert.match(h, /Análise limitada em/); // x.png não veio com o ficheiro
+  assert.deepStrictEqual(fs.readdirSync(pub).filter((x) => /\.html$/.test(x)), ['informe-pt.html']); assert.ok(!fs.readFileSync(path.join(pub, 'ficha.json'), 'utf8').includes('Texto fraco'));
+  assert.strictEqual(JSON.parse(fs.readFileSync(path.join(pub, 'validacao.json'), 'utf8')).paginas[0].url, null);
+});

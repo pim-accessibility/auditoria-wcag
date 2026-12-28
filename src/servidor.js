@@ -38,13 +38,17 @@ function localizar(base, pedido) {
 
 function iniciar(raiz) {
   const base = fs.realpathSync(path.resolve(raiz));
-  let hosts = new Set();
+  let hosts = new Set(); const emFalta = []; // [{ caminho, pagina }]: recursos pedidos por uma página que não existem
   const srv = http.createServer((req, res) => {
     const fim = (codigo, extra = {}) => { res.writeHead(codigo, { 'X-Content-Type-Options': 'nosniff', ...extra }); res.end(); };
     if (!hosts.has(req.headers.host)) return fim(403); // DNS rebinding
     if (req.method !== 'GET' && req.method !== 'HEAD') return fim(405, { Allow: 'GET, HEAD' });
     const p = localizar(base, req.url);
-    if (typeof p === 'number') return fim(p);
+    if (typeof p === 'number') {
+      let pagina = null; try { pagina = new URL(req.headers.referer).pathname; } catch (e) { /* sem referência */ }
+      const caminho = req.url.split('?')[0]; if (p === 404 && pagina && caminho !== '/favicon.ico' && !emFalta.some((x) => x.caminho === caminho && x.pagina === pagina)) emFalta.push({ caminho, pagina });
+      return fim(p);
+    }
     if (p.mover) return fim(301, { Location: p.mover + ((/\?[^#]*/.exec(req.url) || [''])[0]).replace(/[^\x21-\x7e]/g, encodeURIComponent), 'Cache-Control': 'no-store' });
     fs.open(p, 'r', (e, fd) => {
       if (e) return fim(e.code === 'ENOENT' ? 404 : e.code === 'EACCES' || e.code === 'EPERM' ? 403 : 500);
@@ -56,7 +60,7 @@ function iniciar(raiz) {
   const cerrar = () => new Promise((r) => { srv.close(() => r()); srv.closeAllConnections(); });
   return new Promise((ok, falha) => {
     srv.once('error', falha);
-    srv.listen(0, '127.0.0.1', () => { const { port } = srv.address(); hosts = new Set([`127.0.0.1:${port}`, `localhost:${port}`]); ok({ url: `http://127.0.0.1:${port}/`, cerrar }); });
+    srv.listen(0, '127.0.0.1', () => { const { port } = srv.address(); hosts = new Set([`127.0.0.1:${port}`, `localhost:${port}`]); ok({ url: `http://127.0.0.1:${port}/`, cerrar, emFalta }); });
   });
 }
 
