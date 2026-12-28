@@ -94,8 +94,12 @@ async function mudarVista(page, vista, teto) { await page.setViewportSize(vista)
 // os cabeçalhos que se escondem ao descer veem um movimento para cima e repõem-se antes de qualquer medição.
 const DESCIDA = async (teto) => {
   const s = document.scrollingElement; if (!s || s.scrollHeight <= innerHeight + 2) return;
-  const t0 = performance.now(), fim = s.scrollHeight, passo = Math.max(innerHeight * 0.8, fim / 14), ir = (y) => { s.scrollTo({ top: y, behavior: 'instant' }); return new Promise((ok) => setTimeout(ok, 50)); };
-  for (let y = passo; performance.now() - t0 < teto - 200; y += passo) { await ir(y); if (y >= fim) break; }
+  const t0 = performance.now(), fim = s.scrollHeight, passo = Math.max(innerHeight * 0.8, fim / 14), espera = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  // Cada passo dura 50 ms e pelo menos dois frames: é ao desenhar que a página descobre o que ficou à vista
+  const frames = () => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))), ir = (y) => { s.scrollTo({ top: y, behavior: 'instant' }); return Promise.all([espera(50), Promise.race([frames(), espera(200)])]); };
+  // São no máximo 14 passos. O teto só conta em páginas muito lentas, e mesmo aí vai-se sempre ao fim
+  let y = 0; while (y < fim && performance.now() - t0 < teto) { y += passo; await ir(y); }
+  if (y < fim) await ir(fim);
   await ir(s.scrollTop / 2); await ir(0); await ir(0);
 };
 
@@ -144,7 +148,7 @@ async function estabilizar(page, pagina = {}) {
     const desde = Math.min(min, ref.ultima + FOLGA); await page.waitForTimeout(desde);
     while (passou() < min && !(await completa(ref.elementos))) await page.waitForTimeout(Math.max(1, Math.min(50, min - passou())));
   } else await page.waitForTimeout(min);
-  const antes = passou(); await page.evaluate(DESCIDA, 1000).catch(() => {});
+  const antes = passou(); await page.evaluate(DESCIDA, 4000).catch(() => {});
   // Antecipada: o que a primeira carga viu depois da descida tem de cá estar, ou espera-se até à hora a que a carga normal chegaria aqui
   if (ref && antes < min) { const hora = min + passou() - antes; while (passou() < hora && !(await completa(ref.total))) await page.waitForTimeout(Math.max(1, Math.min(50, hora - passou()))); }
   let motivo = await falta();

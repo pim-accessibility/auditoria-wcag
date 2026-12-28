@@ -224,6 +224,14 @@ test('carga: desce a página para o conteúdo lazy, volta ao topo e diz se não 
   const m = await nav.abrir({ url: `${base}/dialogo` }, { width: 800, height: 600 }); await m.ctx.close(); dialogos = 0;
   assert.match(m.limite, /não estabilizou.*elementos ainda a entrar/);
 });
+test('carga: numa página lenta a descida chega na mesma ao fim e passa por todas as secções', async () => {
+  // Cada deslocamento ocupa a página 120 ms, como numa máquina lenta: a descida demora mais do que o habitual
+  const seccoes = Array.from({ length: 8 }, (_, i) => `<div class="s" style="height:10px;margin-top:900px">${i}</div>`).join('');
+  const { ctx, page, limite } = await nav.abrir({ html: doc(`<h1>Lenta</h1>${seccoes}<script>addEventListener('scroll', () => { const t = performance.now(); while (performance.now() - t < 120); }); const o = new IntersectionObserver((l) => l.forEach((e) => { if (e.isIntersecting && !e.target.firstElementChild) e.target.appendChild(new Image()); })); document.querySelectorAll('.s').forEach((e) => o.observe(e));</script>`) }, { width: 800, height: 600 });
+  try {
+    assert.deepStrictEqual(await page.evaluate(() => [scrollY, document.images.length]), [0, 8]); assert.strictEqual(limite, null);
+  } finally { await ctx.close(); }
+});
 test('carga: espera pelos pedidos em curso; sessão só na origem da página', async () => {
   const { ctx, page } = await nav.abrir({ url: `${base}/lenta` }, { width: 800, height: 600 });
   try { assert.strictEqual(await page.locator('#veio').textContent(), 'chegou'); } finally { await ctx.close(); }
