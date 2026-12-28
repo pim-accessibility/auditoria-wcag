@@ -1,6 +1,7 @@
 'use strict';
 // Consolidación: cada resultado bruto recibe criterio, decisión y justificación; los iguales se fusionan
 // en un problema con varias fuentes. Nada se borra: todo queda en el registro. Nunca se declara conformidad.
+const crypto = require('crypto');
 const { CRITERIOS, POR_ID, resolverCriterios } = require('./mapeo');
 
 const CONTRASTE = new Set(['qualweb:QW-ACT-R37', 'qualweb:QW-ACT-R76', 'qualweb:QW-WCAG-T31', 'axe:color-contrast', 'axe:color-contrast-enhanced', 'playwright:contraste-pixeles']);
@@ -10,6 +11,14 @@ const CONDICIONES = {
   'tabla-aria-con-nombre': (r) => /role=["'](grid|table|treegrid)["']/.test(r.elemento.html || '') && /aria-(labelledby|label)=/.test(r.elemento.html || '')
 };
 
+// Reglas propias que solo dan indicios. Los brutos.json antiguos las guardaron como «fallo»: no se confirman al regenerar
+const SOLO_INDICIO = new Set(['playwright:trampa-teclado', 'playwright:pegar-bloqueado']);
+// 1.4.10 exceptúa lo que necesita dos dimensiones (mismo criterio que src/motores/reflow.js, a partir del HTML guardado)
+function excepcionReflow(h) {
+  const m = /^\s*<(table|img|video|iframe|canvas|svg|math)\b[^>]*/i.exec(h || '');
+  return !!m && !(/^table$/i.test(m[1]) && /\srole\s*=\s*["']?(presentation|none)\b/i.test(m[0]));
+}
+
 function limpiarHtml(h, base) {
   if (!h) return h;
   let x = h.replace(/ qw-[a-z-]+="[^"]*"/g, '').replace(/ _documentSelector="[^"]*"/g, '');
@@ -17,23 +26,61 @@ function limpiarHtml(h, base) {
   return x;
 }
 
+// ---- Motores que faltaram. Um motor que correu deixa sempre a lista de regras executadas: sem ela, não houve análise
+const SEM_RESULTADOS = 'sin detalle / sem detalhe';
+const navVazio = (falha) => ({ resultados: [], ejecucion: [], correctos: [], xpaths: {}, medidas: {}, ayuda: [], avisos: [], falha: falha || SEM_RESULTADOS });
+const qwVazio = (falha) => ({ resultados: [], ejecucion: [], correctos: [], falha: falha || SEM_RESULTADOS });
+const falhaQualweb = (pp, pagina) => pp.qw.falha || (pp.qw.ejecucion.length ? null : (pagina && pagina.semQualweb) || SEM_RESULTADOS);
+const falhaNavegador = (pp) => pp.nav.falha || (pp.nav.ejecucion.some((e) => e.herramienta === 'axe') ? null : 'axe-core');
+
+// ---- Identificação estável dos padrões
+const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
+// uid: depende só da própria chave. Se dois resumos curtos coincidirem, ambos passam a usar o resumo completo
+function uids(claves, largo = 12) {
+  const n = {}; for (const c of claves) { const h = sha(c).slice(0, largo); n[h] = (n[h] || 0) + 1; }
+  return claves.map((c) => { const h = sha(c); return `P${n[h.slice(0, largo)] > 1 ? h : h.slice(0, largo)}`; });
+}
+// huella: conjunto das ocorrências (página, elemento e HTML), sem depender da ordem
+const huellaDe = (problemas) => sha(problemas.flatMap((p) => p.ocurrencias.map((o) => JSON.stringify([p.pagina, o.xpath || o.selector || '', (o.html || '').replace(/\s+/g, ' ')]))).sort().join('\n')).slice(0, 16);
+
+// Auditorias antigas: G antigo → uid, só com a mesma chave e as mesmas ocorrências. As restantes ficam sem uid (a reconfirmar)
+function migrarIds(anterior, patrones) {
+  if (anterior.migracao) return anterior.migracao;
+  const antigos = anterior.patrones || []; if (!antigos.length || antigos.some((g) => g.uid)) return null;
+  const porClave = new Map(patrones.map((g) => [g.clave, g])), porId = new Map((anterior.problemas || []).map((p) => [p.id, p]));
+  return Object.fromEntries(antigos.map((g) => {
+    const novo = porClave.get(g.clave), probs = (g.problemas || []).map((id) => porId.get(id));
+    const exata = novo && probs.length && probs.every(Boolean) && huellaDe(probs) === novo.huella;
+    return [g.id, { ...(exata ? { uid: novo.uid, huella: novo.huella } : { uid: null }), criterios: g.criterios, regla: g.reglas && g.reglas[0] ? g.reglas[0] : null }];
+  }));
+}
+
 function consolidar({ paginas, porPagina, sensibles, descartes, base, nvda }) {
   const registro = [];
+  // O QualWeb pode trazer o XPath já resolvido (mesmo null); senão, resolve-se pelo seletor
+  const xpathDe = (pp, q) => (q.elemento.xpath !== undefined ? q.elemento.xpath : (pp.nav.xpaths || {})[q.elemento.selector] || null);
   let n = 0;
   const id = (p, k) => `${p}-${String(++n).padStart(4, '0')}`;
 
   // 1. Registro bruto con XPath canónico
   for (const pp of porPagina) {
-    for (const q of pp.qw.resultados) registro.push({ ...q, id: id('R'), elemento: { ...q.elemento, html: limpiarHtml(q.elemento.html, base), xpath: pp.nav.xpaths[q.elemento.selector] || null } });
+    for (const q of pp.qw.resultados) registro.push({ ...q, id: id('R'), elemento: { ...q.elemento, html: limpiarHtml(q.elemento.html, base), xpath: xpathDe(pp, q) } });
     for (const x of pp.nav.resultados) registro.push({ ...x, id: id('R'), elemento: { ...x.elemento, html: limpiarHtml(x.elemento.html, base) } });
   }
   // Índice de resultados correctos (para detectar desacuerdos entre herramientas por ID ACT)
   const correctos = new Set();
   for (const pp of porPagina) {
-    for (const c of pp.qw.correctos) { const xp = pp.nav.xpaths[c.elemento.selector]; if (xp && c.act) correctos.add(`${c.pagina}|${xp}|${c.act}|qualweb`); }
+    for (const c of pp.qw.correctos) { const xp = xpathDe(pp, c); if (xp && c.act) correctos.add(`${c.pagina}|${xp}|${c.act}|qualweb`); }
     for (const c of pp.nav.correctos) if (c.act && c.elemento.xpath) correctos.add(`${c.pagina}|${c.elemento.xpath}|${c.act}|axe`);
   }
   const medidas = Object.fromEntries(porPagina.map((pp) => [pp.indice, pp.nav.medidas || {}]));
+
+  // Uma medida inconclusiva não prova que não há imagem, salvo se o disser
+  const sinMedidaFiable = (m) => !m || m.sobreImagen || (m.inconclusa && m.sobreImagen !== false);
+
+  // Los brutos antiguos listan también lo que hay dentro del contenido exceptuado (filas, celdas): es la misma causa
+  const exceptuados = registro.filter((r) => r.regla === 'playwright:reflow-320' && r.elemento.xpath && excepcionReflow(r.elemento.html));
+  const conExcepcion = (r) => r.regla === 'playwright:reflow-320' && (excepcionReflow(r.elemento.html) || exceptuados.some((x) => x.pagina === r.pagina && `${r.elemento.xpath}/`.startsWith(`${x.elemento.xpath}/`)));
 
   // 2. Decisión por resultado
   for (const r of registro) {
@@ -44,15 +91,15 @@ function consolidar({ paginas, porPagina, sensibles, descartes, base, nvda }) {
       r.decision = { estado: 'buena-practica', motivo: m.soloAAA ? 'solo-aaa' : m.obsoletos.length ? 'criterio-obsoleto' : 'sin-criterio' };
       continue;
     }
-    const cat = sensibles.categorias.find((c) => c.reglas.includes(r.regla) && (!c.condicion || (c.condicion === 'sobre-imagen' && (!r.medida || r.medida.sobreImagen))));
+    const cat = sensibles.categorias.find((c) => c.reglas.includes(r.regla) && (!c.condicion || (c.condicion === 'sobre-imagen' && sinMedidaFiable(r.medida))));
     if (cat) {
       r.decision = { estado: 'validar', motivo: 'regla-sensible', categoria: cat.id };
-      if (r.medida) r.decision.sugerencia = r.medida.p90 >= r.medida.minimo ? 'probable-falso-positivo' : 'probable-fallo';
+      if (r.medida && !r.medida.inconclusa) r.decision.sugerencia = r.medida.p90 >= r.medida.minimo ? 'probable-falso-positivo' : 'probable-fallo';
       continue;
     }
     const d = descartes.descartes.find((x) => x.regla === r.regla && CONDICIONES[x.condicion] && CONDICIONES[x.condicion](r));
     if (d) { r.decision = { estado: 'descartado', motivo: 'descarte-configurado', justificacion: d.justificacion, condicion: d.condicion }; continue; }
-    if (r.veredicto === 'revisar') { r.decision = { estado: 'validar', motivo: 'herramienta-no-decide' }; continue; }
+    if (r.veredicto === 'revisar' || SOLO_INDICIO.has(r.regla) || conExcepcion(r)) { r.decision = { estado: 'validar', motivo: 'herramienta-no-decide' }; continue; }
     // Técnicas WCAG: solo una técnica de fallo (F…) demuestra un incumplimiento. No usar una técnica suficiente (G, H, C, SCR, ARIA) no lo demuestra
     if (r.modulo === 'wcag-techniques' && r.tecnica && !/^F\d/.test(r.tecnica)) { r.decision = { estado: 'validar', motivo: 'tecnica-suficiente', tecnica: r.tecnica }; continue; }
     // Las buenas prácticas del QualWeb con criterio asociado indican un indicio, no un incumplimiento
@@ -60,6 +107,8 @@ function consolidar({ paginas, porPagina, sensibles, descartes, base, nvda }) {
     // Desacuerdo: otra herramienta da correcto el mismo elemento en la misma regla ACT
     const otra = r.herramienta === 'qualweb' ? 'axe' : 'qualweb';
     if (r.act && r.elemento.xpath && correctos.has(`${r.pagina}|${r.elemento.xpath}|${r.act}|${otra}`)) { r.decision = { estado: 'validar', motivo: 'desacuerdo', otra }; continue; }
+    // Una medición que no se pudo hacer con rigor no permite confirmar el fallo (sin medición, decide la regla)
+    if (r.medida && r.medida.inconclusa) { r.decision = { estado: 'validar', motivo: 'medicion-inconclusa' }; continue; }
     // Contraste sin imagen: la medición en píxeles que contradice el fallo pasa a validar
     if (r.medida && r.medida.p90 >= r.medida.minimo) { r.decision = { estado: 'validar', motivo: 'medicion-contradice' }; continue; }
     r.decision = { estado: 'confirmado', motivo: 'regla-automatica' };
@@ -135,15 +184,27 @@ function consolidar({ paginas, porPagina, sensibles, descartes, base, nvda }) {
     if (!g) { g = { clave: k, criterios: p.criterios, grupo: p.grupo, estado: p.estado, categoria: p.categoria, sugerencias: p.sugerencias, motivos: new Set(), reglas: new Map(), problemas: [], paginas: [], ocurrencias: new Map(), justificaciones: p.justificaciones, severidad: p.severidad, nivel: p.nivel }; patrones.set(k, g); }
     p.motivos.forEach((m) => g.motivos.add(m)); p.reglas.forEach((r) => g.reglas.set(r.regla, r));
     g.problemas.push(p.id); g.paginas.push(p.pagina);
+    // A k-ésima repetição numa página agrupa com a k-ésima das outras: elementos iguais na mesma página contam todos
+    const vezes = new Map();
     for (const o of p.ocurrencias) {
-      const firma = (o.html || o.xpath || '').replace(/\s+/g, ' ').slice(0, 300);
+      const igual = (o.html || o.xpath || '').replace(/\s+/g, ' ').slice(0, 300), k = (vezes.get(igual) || 0) + 1; vezes.set(igual, k);
+      const firma = `${k}|${igual}`;
       const u = g.ocurrencias.get(firma) || { ...o, paginas: [] };
       u.paginas.push(p.pagina); g.ocurrencias.set(firma, u);
     }
   }
   let ng = 0;
-  const listaPatrones = [...patrones.values()].map((g) => ({ ...g, id: `G${String(++ng).padStart(3, '0')}`, motivos: [...g.motivos], reglas: [...g.reglas.values()], ocurrencias: [...g.ocurrencias.values()].sort((a, b) => b.paginas.length - a.paginas.length) }));
+  const lu = uids([...patrones.keys()]), porIdProblema = new Map(problemas.map((p) => [p.id, p]));
+  // id (G001…) é só o rótulo visível; as decisões guardam-se por uid + huella
+  const listaPatrones = [...patrones.values()].map((g, i) => ({ ...g, id: `G${String(++ng).padStart(3, '0')}`, uid: lu[i], huella: huellaDe(g.problemas.map((x) => porIdProblema.get(x))), motivos: [...g.motivos], reglas: [...g.reglas.values()], ocurrencias: [...g.ocurrencias.values()].sort((a, b) => b.paginas.length - a.paginas.length) }));
   for (const g of listaPatrones) for (const pid of g.problemas) { const p = problemas.find((x) => x.id === pid); p.patron = g.id; }
+
+  // 5c. Motores que faltaram e avisos de cada página: uma falha nunca pode parecer um resultado limpo
+  const avisosPagina = porPagina.map((pp) => ({ pagina: pp.indice, qualweb: falhaQualweb(pp, paginas[pp.indice]), navegador: falhaNavegador(pp), avisos: pp.nav.avisos || [], limites: pp.nav.limites || [] })).filter((a) => a.qualweb || a.navegador || a.avisos.length || a.limites.length);
+  // Páginas que nenhum motor analisou (bloqueadas, com erro HTTP ou com falha nos dois)
+  const analisadas = new Set(porPagina.map((pp) => pp.indice)), semAnalise = paginas.map((p, i) => i).filter((i) => paginas[i].falha || !analisadas.has(i));
+  const incompleta = semAnalise.length || avisosPagina.some((a) => a.qualweb || a.navegador || a.avisos.length) ? { paginas: semAnalise, qualweb: avisosPagina.filter((a) => a.qualweb).map((a) => a.pagina), navegador: avisosPagina.filter((a) => a.navegador).map((a) => a.pagina), avisos: avisosPagina.reduce((s, a) => s + a.avisos.length, 0) } : null;
+  const faltan = incompleta && { qualweb: incompleta.qualweb, navegador: incompleta.navegador, parcial: avisosPagina.filter((a) => a.avisos.length).map((a) => a.pagina), paginas: semAnalise };
 
   // 6. Estado de cada criterio (nunca «conforme»)
   const ejecucion = [...porPagina.flatMap((pp) => [...pp.qw.ejecucion, ...pp.nav.ejecucion]), ...ejecucionExtra];
@@ -160,7 +221,9 @@ function consolidar({ paginas, porPagina, sensibles, descartes, base, nvda }) {
     else if (!aplic.length) estado = 'sin-contenido';
     else if (c.cobertura === 'A') estado = 'sin-errores-auto';
     else estado = 'revision-pendiente';
-    return { ...c, estado, confirmados: conf.length, aValidar: val.length, descartados: desc.length, reglasEjecutadas: [...new Set(ej.map((e) => e.regla))], validacionAuditor: '' };
+    // Falhou algo, ou uma regra deste critério só viu parte da página
+    if ((faltan || ej.some((e) => e.n && e.n.truncado)) && (estado === 'sin-errores-auto' || estado === 'sin-contenido')) estado = 'revision-pendiente';
+    return { ...c, estado, faltan, confirmados: conf.length, aValidar: val.length, descartados: desc.length, reglasEjecutadas: [...new Set(ej.map((e) => e.regla))], validacionAuditor: '' };
   });
 
   const resumen = {
@@ -172,14 +235,15 @@ function consolidar({ paginas, porPagina, sensibles, descartes, base, nvda }) {
     buenasPracticas: registro.filter((r) => r.decision.estado === 'buena-practica').length,
     criterios: Object.fromEntries(['con-errores', 'por-validar', 'revision-pendiente', 'sin-errores-auto', 'sin-contenido', 'no-testado'].map((e) => [e, criterios.filter((c) => c.estado === e).length]))
   };
+  resumen.incompleta = incompleta;
   resumen.patrones = { confirmado: listaPatrones.filter((g) => g.estado === 'confirmado').length, validar: listaPatrones.filter((g) => g.estado === 'validar').length, descartado: listaPatrones.filter((g) => g.estado === 'descartado').length };
   const lecturas = porPagina.filter((pp) => pp.nav.lectura).map((pp) => ({ pagina: pp.indice, ...pp.nav.lectura }));
   const deNav = (k) => porPagina.filter((pp) => pp.nav[k]).map((pp) => ({ pagina: pp.indice, ...pp.nav[k] }));
   const nvdaPaginas = nvda ? nvda.paginas.map((x) => ({ pagina: paginas.findIndex((p) => p.url === x.url), ...x })).filter((x) => x.pagina >= 0) : [];
   if (nvda) resumen.nvda = { version: nvda.version, erro: nvda.erro, paginas: nvdaPaginas.filter((x) => !x.erro).length, indicios: nvdaPaginas.reduce((s, x) => s + [...x.lectura, ...x.tabulacion].filter((f) => f.indicio).length, 0) };
-  return { problemas, patrones: listaPatrones, criterios, registro, ejecucion, resumen, lecturas, teclados: deNav('teclado'), escalas: deNav('escala'), nvda: nvda ? { ...nvda, paginas: nvdaPaginas } : null };
+  return { avisosPagina, problemas, patrones: listaPatrones, criterios, registro, ejecucion, resumen, lecturas, teclados: deNav('teclado'), escalas: deNav('escala'), nvda: nvda ? { ...nvda, paginas: nvdaPaginas } : null };
 }
 
 function cmpSC(a, b) { const x = (a || '9.9.9').split('.').map(Number), y = (b || '9.9.9').split('.').map(Number); return x[0] - y[0] || x[1] - y[1] || x[2] - y[2]; }
 
-module.exports = { consolidar, cmpSC };
+module.exports = { consolidar, cmpSC, navVazio, qwVazio, uids, huellaDe, migrarIds };

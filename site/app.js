@@ -28,9 +28,17 @@
       <caption id="cap-historico">Auditorias guardadas (${lista.length}), da mais recente para a mais antiga</caption>
       <thead><tr><th scope="col">Projeto</th><th scope="col">Data</th><th scope="col">Endereços</th><th scope="col">Estado</th><th scope="col">Erros confirmados</th><th scope="col">A validar</th><th scope="col">Ação</th></tr></thead>
       <tbody>${lista.map((a) => `<tr><th scope="row"><a href="?auditoria=${a.id}">${esc(a.projeto)}</a></th><td>${esc(data(a.criada))}</td><td>${a.urls.map(esc).join('<br>')}</td>
-        <td class="estado estado-${a.estado === 'concluida' ? 'concluida' : 'erro'}">${a.estado === 'concluida' ? 'Concluída' : 'Não concluída'}</td><td>${a.resumen ? a.resumen.patrones.confirmado : '—'}</td><td>${a.resumen ? a.resumen.patrones.validar : '—'}</td>
+        <td class="estado estado-${a.estado === 'concluida' ? 'concluida' : 'erro'}">${a.estado === 'concluida' ? (a.resumen && a.resumen.incompleta ? 'Concluída, com análises em falta' : 'Concluída') : 'Não concluída'}</td><td>${a.resumen ? a.resumen.patrones.confirmado : '—'}</td><td>${a.resumen ? a.resumen.patrones.validar : '—'}</td>
         <td><button type="button" class="botao secundario pequeno" data-remover="${a.id}">Remover<span class="visualmente-oculto"> ${esc(a.projeto)}, ${esc(data(a.criada))}</span></button></td></tr>`).join('')}</tbody></table></div>
       <button type="button" class="botao secundario" data-remover="todas">Remover todas</button>`;
+  }
+
+  // Motores que faltaram ou avisos: as páginas seguem a ordem dos endereços do pedido
+  function avisoIncompleta(a) {
+    const i = a.resumen.incompleta; if (!i) return '';
+    const l = (is) => is.map((k) => esc(a.urls[k] || `Página ${k + 1}`)).join(', ');
+    const itens = [(i.paginas || []).length ? `<li>Páginas não analisadas: ${l(i.paginas)}</li>` : '', i.qualweb.length ? `<li>Sem resultados do QualWeb: ${l(i.qualweb)}</li>` : '', i.navegador.length ? `<li>Sem resultados do axe/Playwright: ${l(i.navegador)}</li>` : '', i.avisos ? `<li>${i.avisos} ${i.avisos === 1 ? 'aviso' : 'avisos'} de análise</li>` : ''].join('');
+    return `<div class="mensagem erro"><p><strong>Auditoria incompleta.</strong> Não aparecerem erros não é um resultado limpo. O detalhe está no início do relatório.</p><ul>${itens}</ul></div>`;
   }
 
   // ---------- resultado: números, transferências e relatório na própria página
@@ -43,6 +51,7 @@
       const f = a.ficheiros, nome = `auditoria-${a.id}`;
       $('#resultado').innerHTML = `${cab}
         ${a.falhadas && a.falhadas.length ? `<div class="mensagem erro"><p>Páginas não analisadas:</p><ul>${a.falhadas.map((p) => `<li>${esc(p.url)}: ${esc(p.motivo)}</li>`).join('')}</ul></div>` : ''}
+        ${avisoIncompleta(a)}${a.emFalta ? `<p class="mensagem erro">Não foi possível gerar: ${a.emFalta.map((x) => ({ pdf: 'PDF', xlsx: 'Excel' }[x] || esc(x))).join(' e ')}. Os outros ficheiros estão completos.</p>` : ''}
         <h3>Problemas distintos</h3>
         <dl class="resumo"><div><dt>Erros confirmados</dt><dd>${s.patrones.confirmado}</dd></div><div><dt>A validar</dt><dd>${s.patrones.validar}</dd></div>
         <div><dt>Páginas analisadas</dt><dd>${s.paginas}</dd></div>${s.leitor ? `<div><dt>Indícios do leitor virtual</dt><dd>${s.leitor.indicios}</dd></div>` : ''}${s.nvda && s.nvda.paginas ? `<div><dt>Indícios do NVDA</dt><dd>${s.nvda.indicios}</dd></div>` : ''}</dl>
@@ -52,8 +61,8 @@
         <h3>Testes manuais</h3><p>Faça os testes manuais, aponte os erros e gere o relatório final com tudo junto.</p><p><a class="botao" href="validar.html?auditoria=${a.id}">Fazer os testes manuais</a></p>
         <h3>Transferir o relatório automático em ${LINGUAS[a.idioma]}</h3>
         <ul class="acoes">
-          <li><a class="botao" href="${base}${f.pdf}" download="${nome}.pdf">Transferir PDF</a></li>
-          <li><a class="botao" href="${base}${f.xlsx}" download="${nome}.xlsx">Transferir Excel</a></li>
+          ${f.pdf ? `<li><a class="botao" href="${base}${f.pdf}" download="${nome}.pdf">Transferir PDF</a></li>` : ''}
+          ${f.xlsx ? `<li><a class="botao" href="${base}${f.xlsx}" download="${nome}.xlsx">Transferir Excel</a></li>` : ''}
           <li><a class="botao" href="${base}${f.zip}" download="${nome}.zip">Transferir tudo (ZIP com HTML)</a></li>
           <li><a class="botao secundario" href="${base}${f.html}">Abrir o relatório em página inteira</a></li>
         </ul>

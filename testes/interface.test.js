@@ -1,0 +1,157 @@
+'use strict';
+// A própria interface: axe, contraste em repouso, :hover e :focus-visible, e o comportamento no fim de uma auditoria.
+const { test, before, after } = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs'); const os = require('os'); const path = require('path'); const net = require('net');
+const { spawn } = require('child_process');
+const { chromium } = require('playwright');
+const axe = require('axe-core');
+const { chromeDisponivel } = require('../src/chrome');
+const servidor = require('../src/servidor');
+
+const RAIZ = path.join(__dirname, '..');
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'interface-'));
+const app = path.join(tmp, 'app'), dados = path.join(tmp, 'dados'), site = path.join(tmp, 'site'), pode = path.join(tmp, 'pode-acabar');
+const LARGURAS = [1366, 320];
+const criterios = { 'con-errores': 3, 'por-validar': 10, 'revision-pendiente': 20, 'sin-errores-auto': 20, 'sin-contenido': 2 };
+const resumen = { patrones: { confirmado: 2, validar: 3, descartado: 1 }, problemas: { confirmado: 2, validar: 3, descartado: 1 }, resultadosBrutos: 9, paginas: 2, paginasFalhadas: 1, criterios, buenasPracticas: 0, incompleta: { qualweb: [1], navegador: [0], avisos: 2 } };
+const RESULTADOS = { idioma: 'es', paginas: [{ nombre: 'Início' }, { nombre: 'Contacto <b>' }], resumen };
+const VALIDACAO = { proyecto: 'Exemplo', idioma: 'es', paginas: [{ nombre: 'Início', url: 'https://a.exemplo/' }], criterios: require('../site/criterios.json'), patrones: [['G001', 'confirmado', '1.4.3'], ['G002', 'validar', '2.4.4']].map(([id, estado, c]) => ({ id, estado, criterios: [c], nombre: { es: id, pt: id }, veces: 1 })) };
+const RELATORIO = '<!doctype html><html lang="es"><title>r</title><p>r</p></html>';
+const HIST = { id: '2027-01-01_1000_exemplo', projeto: 'Exemplo', criada: '2027-01-01T10:00:00Z', idioma: 'es', entrada: { urls: ['https://um-endereco-bastante-comprido.exemplo/com/um/caminho/longo'] }, estado: 'concluida' };
+
+let browser, srv, filho, porta, url;
+async function abrirInterface() {
+  filho = spawn(process.execPath, [path.join(app, 'bin/interface.js')], { env: { ...process.env, AUDITORIA_DADOS: dados, AUDITORIA_PORTA: String(porta) } });
+  await new Promise((ok, no) => { filho.stdout.on('data', (d) => /Interface/.test(d) && ok()); filho.on('exit', () => no(new Error('a interface não arrancou'))); });
+}
+const fechar = () => new Promise((r) => { if (!filho || filho.exitCode !== null || filho.signalCode) return r(); filho.on('exit', r); filho.kill('SIGKILL'); });
+function guardar(m) {
+  const d = path.join(dados, m.id); fs.mkdirSync(d, { recursive: true });
+  for (const [f, x] of [['auditoria.json', m], ['resultados.json', RESULTADOS], ['validacao.json', VALIDACAO]]) fs.writeFileSync(path.join(d, f), JSON.stringify(x));
+  fs.writeFileSync(path.join(d, 'informe-es.html'), RELATORIO); fs.writeFileSync(path.join(d, 'informe-es.pdf'), 'x');
+}
+before(async () => {
+  for (const d of ['src', 'site', 'package.json', 'bin/interface.js']) fs.cpSync(path.join(RAIZ, d), path.join(app, d), { recursive: true });
+  fs.symlinkSync(path.join(RAIZ, 'node_modules'), path.join(app, 'node_modules'), 'junction');
+  // Auditoria falsa: espera pelo sinal e escreve um resultado incompleto
+  fs.writeFileSync(path.join(app, 'bin/auditar.js'), `const fs=require('fs'),p=require('path');const s=process.argv[process.argv.indexOf('--saida')+1];console.log('@@PROGRESO {"fase":"pagina","i":1,"n":2,"nombre":"Início"}');console.log('linha do registo');
+    const t=setInterval(()=>{if(!fs.existsSync(${JSON.stringify(pode)}))return;clearInterval(t);fs.writeFileSync(p.join(s,'resultados.json'),${JSON.stringify(JSON.stringify(RESULTADOS))});fs.writeFileSync(p.join(s,'informe-es.html'),${JSON.stringify(RELATORIO)});},50);`);
+  guardar(HIST);
+  porta = await new Promise((ok) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => ok(p)); }); }); url = `http://127.0.0.1:${porta}/`;
+  await abrirInterface();
+  // Página pública, com uma auditoria publicada
+  fs.cpSync(path.join(RAIZ, 'site'), site, { recursive: true });
+  const id = '20270101-1000-a1b2c3'; const d = path.join(site, 'relatorios', id); fs.mkdirSync(d, { recursive: true });
+  fs.writeFileSync(path.join(site, 'config.json'), '{"repositorio":"a/b"}');
+  fs.writeFileSync(path.join(site, 'relatorios/indice.json'), JSON.stringify({ auditorias: [{ id, pedido: 'x', projeto: 'Exemplo', criada: HIST.criada, urls: HIST.entrada.urls, idioma: 'es', estado: 'concluida', resumen, falhadas: [{ url: 'https://b.exemplo/', motivo: 'erro 403' }], ficheiros: { html: 'informe-es.html', pdf: 'informe-es.pdf', xlsx: 'informe-es.xlsx', zip: 'r.zip' }, execucao: 'https://github.com/a/b/actions/runs/1' }] }));
+  fs.writeFileSync(path.join(d, 'informe-es.html'), RELATORIO); fs.writeFileSync(path.join(d, 'validacao.json'), JSON.stringify(VALIDACAO));
+  srv = await servidor.iniciar(site);
+  const chrome = chromeDisponivel(); browser = await chromium.launch({ headless: true, ...(chrome ? { executablePath: chrome } : {}) });
+});
+after(async () => { if (browser) await browser.close(); if (srv) await srv.cerrar(); await fechar(); fs.rmSync(tmp, { recursive: true, force: true }); });
+
+async function correrAxe(page) {
+  await page.evaluate(axe.source);
+  const r = await page.evaluate(() => window.axe.run(document, { iframes: false, resultTypes: ['violations'], runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'] }));
+  return r.violations.map((v) => `${v.id}: ${v.nodes.slice(0, 3).map((n) => `${n.target.join(' ')} (${(n.any[0] || n.all[0] || n.none[0] || {}).message || ''})`).join(' | ')}`);
+}
+// Contraste do texto (4,5:1) e do contorno de foco (3:1) pelo estilo calculado, forçando o estado em todos os botões e ligações
+async function contrastes(page, estados) {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('DOM.enable'); await cdp.send('CSS.enable');
+  const { root } = await cdp.send('DOM.getDocument', { depth: 0 });
+  const { nodeIds } = await cdp.send('DOM.querySelectorAll', { nodeId: root.nodeId, selector: 'a[href], button, summary' });
+  for (const nodeId of nodeIds) await cdp.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: estados });
+  const maus = await page.evaluate((foco) => {
+    const cor = (s) => { const n = (s.match(/[\d.]+/g) || []).map(Number); return { r: n[0], g: n[1], b: n[2], a: n.length > 3 ? n[3] : 1 }; };
+    const sobre = (c, f) => ({ r: c.r * c.a + f.r * (1 - c.a), g: c.g * c.a + f.g * (1 - c.a), b: c.b * c.a + f.b * (1 - c.a), a: 1 });
+    const fundo = (el) => { const l = []; for (let x = el; x; x = x.parentElement) l.push(cor(getComputedStyle(x).backgroundColor)); return l.reverse().reduce((f, c) => sobre(c, f), { r: 255, g: 255, b: 255, a: 1 }); };
+    const lum = (c) => { const [r, g, b] = [c.r, c.g, c.b].map((v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+    const razao = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+    const out = []; let n = 0;
+    for (const el of document.querySelectorAll('a[href], button, summary')) {
+      if (!el.getClientRects().length || el.getAttribute('aria-disabled') === 'true') continue; n++;
+      const s = getComputedStyle(el), f = fundo(el), t = razao(sobre(cor(s.color), f), f), nome = `${el.textContent.trim().slice(0, 40)} [${el.className}]`;
+      if (t < 4.5) out.push(`${nome}: texto ${t.toFixed(2)}`);
+      if (foco) { const c = razao(cor(s.outlineColor), fundo(el.parentElement)); if (s.outlineStyle === 'none' || parseFloat(s.outlineWidth) < 2 || c < 3) out.push(`${nome}: foco ${s.outlineStyle} ${s.outlineWidth} ${c.toFixed(2)}`); }
+    }
+    return { out, n };
+  }, estados.includes('focus-visible'));
+  for (const nodeId of nodeIds) await cdp.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: [] });
+  await cdp.detach(); assert.ok(maus.n > 3, 'poucos elementos medidos');
+  return maus.out.map((x) => `${estados.join('+') || 'repouso'} · ${x}`);
+}
+async function verificar(page, nome, falhas) {
+  for (const x of await correrAxe(page)) falhas.push(`${nome} · axe · ${x}`);
+  for (const e of [[], ['hover'], ['focus', 'focus-visible'], ['hover', 'focus', 'focus-visible']]) for (const x of await contrastes(page, e)) falhas.push(`${nome} · ${x}`);
+  const largo = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth); if (largo > 0) falhas.push(`${nome} · deslocamento horizontal de ${largo} px`);
+}
+async function aberta(largura, endereco, pronto) {
+  const ctx = await browser.newContext({ viewport: { width: largura, height: 800 } }); const page = await ctx.newPage();
+  const erros = []; page.on('pageerror', (e) => erros.push(e.message)); await page.goto(endereco); await page.waitForSelector(pronto); return { ctx, page, erros };
+}
+
+test('interface local: axe e contraste, com resultado, erros e diálogo', { timeout: 120000 }, async () => {
+  const falhas = [];
+  for (const l of LARGURAS) {
+    const { ctx, page, erros } = await aberta(l, url, '#historico table');
+    await verificar(page, `local ${l}`, falhas);
+    await page.click('[data-ver]'); await page.waitForSelector('#resultado .resumo');
+    assert.match(await page.textContent('#aviso-incompleta'), /QualWeb: Contacto <b>\.[\s\S]*navegador[^:]*: Início\.[\s\S]*aviso: 2/);
+    await page.click('#iniciar'); await page.waitForSelector('#erros:not([hidden])');
+    await page.evaluate(() => { document.querySelector('#sec-progresso').hidden = false; document.querySelector('#sec-progresso details').open = true; });
+    await verificar(page, `local ${l} resultado`, falhas);
+    await page.click('[data-remover="todas"]'); await page.waitForSelector('#confirmar[open]'); await verificar(page, `local ${l} diálogo`, falhas);
+    assert.deepStrictEqual(erros, []); await ctx.close();
+  }
+  assert.deepStrictEqual(falhas, []);
+});
+test('checklist: axe e contraste', { timeout: 180000 }, async () => {
+  const falhas = [];
+  for (const l of LARGURAS) for (const q of ['', `?auditoria=${HIST.id}`]) {
+    const { ctx, page, erros } = await aberta(l, `${url}validar.html${q}`, '[data-novo-erro]'); await page.click('[data-novo-erro]');
+    await verificar(page, `checklist ${l}${q && ' com auditoria'}`, falhas); assert.deepStrictEqual(erros, []); await ctx.close();
+  }
+  assert.deepStrictEqual(falhas, []);
+});
+test('página pública: axe e contraste', { timeout: 120000 }, async () => {
+  const falhas = [];
+  for (const l of LARGURAS) {
+    const { ctx, page, erros } = await aberta(l, `${srv.url}?auditoria=20270101-1000-a1b2c3`, '#resultado .resumo');
+    await page.click('#form button[type=submit]'); await page.waitForSelector('#erro-urls'); await page.evaluate(() => { document.querySelector('#sec-espera').hidden = false; });
+    await verificar(page, `pública ${l}`, falhas); assert.deepStrictEqual(erros, []); await ctx.close();
+  }
+  assert.deepStrictEqual(falhas, []);
+});
+
+const iniciarAuditoria = async (page, projeto) => { await page.fill('#urls', 'https://a.exemplo/'); await page.fill('#projeto', projeto); await page.click('#iniciar'); await page.waitForFunction(() => /página 1 de 2/.test(document.querySelector('#fase').textContent)); };
+const anuncio = (page, re) => page.waitForFunction((r) => { const a = document.querySelector('#anuncio'); return !a.closest('[hidden]') && a.getClientRects().length && new RegExp(r).test(a.textContent); }, re, { timeout: 15000 });
+test('fim da auditoria: é anunciado e não rouba o foco', { timeout: 60000 }, async () => {
+  const { ctx, page, erros } = await aberta(1366, url, '#historico table');
+  try {
+    await iniciarAuditoria(page, 'Primeira'); await page.focus('#projeto'); fs.writeFileSync(pode, '');
+    await anuncio(page, 'concluída, mas incompleta'); await page.waitForSelector('#aviso-incompleta');
+    assert.strictEqual(await page.evaluate(() => document.activeElement.id), 'projeto');
+    fs.rmSync(pode); await iniciarAuditoria(page, 'Segunda'); assert.strictEqual(await page.evaluate(() => document.activeElement.id), 't-progresso'); fs.writeFileSync(pode, '');
+    await page.waitForFunction(() => document.activeElement.id === 't-resultado', null, { timeout: 15000 }); // o foco estava no progresso, que desaparece
+    assert.match(await page.textContent('#resultado'), /Segunda/); assert.deepStrictEqual(erros, []);
+  } finally { fs.rmSync(pode, { force: true }); await ctx.close(); }
+});
+test('erros do servidor: só apontam para o campo a que dizem respeito', { timeout: 60000 }, async () => {
+  const { ctx, page } = await aberta(1366, url, '#historico table');
+  const enviar = async (status, corpo) => { await page.route('**/api/auditorias', (r) => (r.request().method() === 'POST' ? r.fulfill({ status, json: corpo }) : r.continue())); await page.fill('#urls', 'https://a.exemplo/'); await page.click('#iniciar'); await page.waitForSelector('#erros:not([hidden])'); await page.unroute('**/api/auditorias'); return page.evaluate(() => ({ invalidos: [...document.querySelectorAll('[aria-invalid]')].map((x) => x.id), ligacoes: document.querySelectorAll('#lista-erros a').length, texto: document.querySelector('#erros').innerText, foco: document.activeElement.id })); };
+  try {
+    const g = await enviar(500, { erro: 'Disco cheio.' }); assert.deepStrictEqual(g.invalidos, []); assert.strictEqual(g.ligacoes, 0); assert.match(g.texto, /Não foi possível iniciar a auditoria\s+Disco cheio/); assert.strictEqual(g.foco, 'erros');
+    const u = await enviar(400, { erro: 'URL inválido.', campo: 'urls' }); assert.deepStrictEqual(u.invalidos, ['urls']); assert.strictEqual(u.ligacoes, 1);
+  } finally { await ctx.close(); }
+});
+test('ligação perdida: ao religar repõe o estado de um trabalho que já acabou', { timeout: 60000 }, async () => {
+  const { ctx, page } = await aberta(1366, url, '#historico table');
+  try {
+    await iniciarAuditoria(page, 'Perdida'); await fechar(); await esperarPorta(); await abrirInterface();
+    await anuncio(page, 'interrompida'); assert.strictEqual(await page.isVisible('#sec-progresso'), false); assert.strictEqual(await page.getAttribute('#iniciar', 'aria-disabled'), null);
+    assert.match(await page.textContent('#resultado'), /Perdida[\s\S]*não chegou ao fim/);
+  } finally { fs.writeFileSync(pode, ''); await ctx.close(); } // deixa sair a auditoria falsa que ficou órfã
+});
+const esperarPorta = () => new Promise((r) => setTimeout(r, 300));

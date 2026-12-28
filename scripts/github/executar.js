@@ -47,7 +47,9 @@ async function executar({ pedido: p, trabalho, publicar, execucao, nvda }) {
       fs.writeFileSync(path.join(publicar, 'relatorio.zip'), await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' }));
       Object.assign(ficha, { estado: 'concluida', resumen: res.resumen,
         falhadas: res.paginas.filter((x) => x.falha).map((x) => ({ url: x.url, motivo: motivo(x.falha, 'pt') })),
-        ficheiros: { html: `informe-${p.idioma}.html`, pdf: `informe-${p.idioma}.pdf`, xlsx: `informe-${p.idioma}.xlsx`, zip: 'relatorio.zip' } });
+        // Um formato que falhou não entra na ficha como se existisse
+        ficheiros: Object.fromEntries([...['html', 'pdf', 'xlsx'].map((x) => [x, `informe-${p.idioma}.${x}`]).filter(([, n]) => nomes.includes(n)), ['zip', 'relatorio.zip']]) });
+      const emFalta = ['pdf', 'xlsx'].filter((x) => !ficha.ficheiros[x]); if (emFalta.length) ficha.emFalta = emFalta;
     }
   }
   fs.writeFileSync(path.join(publicar, 'ficha.json'), JSON.stringify(ficha, null, 1));

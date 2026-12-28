@@ -3,6 +3,9 @@
 // conteúdo em hover, multimédia, animações, gestos, ordem e identificação.
 // Nenhuma confirma um erro sozinha: assinalam o que o auditor tem de ver («a validar») ou registam que não há conteúdo aplicável.
 // Não envia formulários nem carrega em botões: só usa Tab, Esc e o ponteiro por cima, para não alterar nada no site.
+const teclado = require('./teclado');
+const { FONTE_COR } = require('./contraste');
+
 const def = (criterios, es, pt) => ({ criterios, nombre: { es, pt } });
 const PWX = {
   'solo-raton': def(['2.1.1'], 'Elemento con acción de ratón sin acceso por teclado', 'Elemento com ação de rato sem acesso por teclado'),
@@ -39,16 +42,17 @@ const PWX = {
 };
 
 // Funções partilhadas, disponíveis em todas as páginas analisadas
-const UTIL = `window.__u = {
+const UTIL = `${FONTE_COR}
+window.__u = {
   html: (e, n) => e.outerHTML.slice(0, n || 300),
   el: (e) => ({ xpath: window.__xp(e), html: e.outerHTML.slice(0, 300) }),
   visible: (e) => { const r = e.getBoundingClientRect(); if (r.width < 2 || r.height < 2) return false; const s = getComputedStyle(e); return s.visibility !== 'hidden' && s.display !== 'none' && Number(s.opacity) > 0.05; },
   foco: 'a[href],button,input:not([type=hidden]),select,textarea,summary,iframe,audio[controls],video[controls],[contenteditable=""],[contenteditable=true],[tabindex]',
-  nombre: (e) => { const t = (x) => (x || '').replace(/\\s+/g, ' ').trim(); const l = e.getAttribute('aria-labelledby'); return (l && t(l.split(/\\s+/).map((i) => (document.getElementById(i) || {}).textContent || '').join(' '))) || t(e.getAttribute('aria-label')) || (e.labels && t([...e.labels].map((x) => x.textContent).join(' '))) || (/^(INPUT)$/.test(e.tagName) && /^(submit|button|reset)$/.test(e.type) ? t(e.value) : '') || t(e.textContent) || t([...e.querySelectorAll('img[alt],svg title')].map((x) => x.getAttribute('alt') || x.textContent).join(' ')) || t(e.getAttribute('alt')) || t(e.getAttribute('title')) || t(e.getAttribute('placeholder')); },
+  nombre: (e) => { const t = (x) => (x || '').replace(/\\s+/g, ' ').trim(); const l = e.getAttribute('aria-labelledby'); return (l && t(l.split(/\\s+/).map((i) => (e.getRootNode().getElementById(i) || {}).textContent || '').join(' '))) || t(e.getAttribute('aria-label')) || (e.labels && t([...e.labels].map((x) => x.textContent).join(' '))) || (/^(INPUT)$/.test(e.tagName) && /^(submit|button|reset)$/.test(e.type) ? t(e.value) : '') || t(e.textContent) || t([...e.querySelectorAll('img[alt],svg title')].map((x) => x.getAttribute('alt') || x.textContent).join(' ')) || t(e.getAttribute('alt')) || t(e.getAttribute('title')) || t(e.getAttribute('placeholder')); },
   papel: (e) => e.getAttribute('role') || ({ A: 'link', BUTTON: 'button', SELECT: 'select', TEXTAREA: 'textarea', SUMMARY: 'summary', IFRAME: 'iframe' })[e.tagName] || (e.tagName === 'INPUT' ? 'input ' + e.type : e.tagName.toLowerCase()),
   // Textos cortados por um contentor sem deslocamento
-  cortados: () => { const out = {}; const w = document.createTreeWalker(document.body, 4); let n, c = 0;
-    while ((n = w.nextNode()) && c < 6000) { if (!n.textContent.trim()) continue; const e = n.parentElement; if (/^(SCRIPT|STYLE|NOSCRIPT|OPTION|TITLE|TEXTAREA)$/.test(e.tagName) || !window.__u.visible(e)) continue; c++;
+  cortados: () => { const out = {}; window.__u.corte = false; const w = document.createTreeWalker(document.body, 4); let n, c = 0;
+    while ((n = w.nextNode())) { if (c >= 6000) { window.__u.corte = true; break; } if (!n.textContent.trim()) continue; const e = n.parentElement; if (/^(SCRIPT|STYLE|NOSCRIPT|OPTION|TITLE|TEXTAREA)$/.test(e.tagName) || !window.__u.visible(e)) continue; c++;
       const g = document.createRange(); g.selectNodeContents(n); const r = g.getBoundingClientRect(); if (r.width < 2 || r.height < 2) continue;
       for (let a = e; a && a !== document.body && a !== document.documentElement; a = a.parentElement) { const s = getComputedStyle(a); const ox = /hidden|clip/.test(s.overflowX), oy = /hidden|clip/.test(s.overflowY); if (/auto|scroll/.test(s.overflowX + s.overflowY)) break; if (!ox && !oy) { if (s.position === 'fixed') break; continue; }
         const b = a.getBoundingClientRect(); if (b.width < 4 || b.height < 4) break;
@@ -57,6 +61,7 @@ const UTIL = `window.__u = {
     return out; }
 };`;
 
+const MAX_OYENTES = 1500, MAX_HOVER = 5000;
 async function oyentes(ctx, page) {
   const cdp = await ctx.newCDPSession(page);
   const de = async (expr, prof) => { const o = await cdp.send('Runtime.evaluate', { expression: expr }); return (await cdp.send('DOMDebugger.getEventListeners', { objectId: o.result.objectId, ...(prof ? { depth: -1, pierce: true } : {}) })).listeners; };
@@ -64,7 +69,7 @@ async function oyentes(ctx, page) {
   const nodos = new Map();
   for (const l of await de('document', true)) { if (!l.backendNodeId) { globales.add(l.type); continue; } if (!nodos.has(l.backendNodeId)) nodos.set(l.backendNodeId, new Set()); nodos.get(l.backendNodeId).add(l.type); }
   const out = [];
-  for (const [id, tipos] of [...nodos].slice(0, 1500)) {
+  for (const [id, tipos] of [...nodos].slice(0, MAX_OYENTES)) {
     try {
       const { object } = await cdp.send('DOM.resolveNode', { backendNodeId: id });
       const d = await cdp.send('Runtime.callFunctionOn', { objectId: object.objectId, returnByValue: true, functionDeclaration: `function () { if (this.nodeType === 9) return { global: true }; if (this.nodeType !== 1) return null; if (this === document.body || this === document.documentElement) return { global: true }; const u = window.__u; if (!u.visible(this)) return null; const r = this.getBoundingClientRect(); return { ...u.el(this), teclado: this.matches(u.foco) || !!this.querySelector(u.foco) || !!this.closest('a[href],button,summary,label,[tabindex]') || this.tagName === 'LABEL', grande: r.width * r.height > innerWidth * innerHeight * 0.6 }; }` });
@@ -73,43 +78,26 @@ async function oyentes(ctx, page) {
     } catch (e) { /* o nó já não existe */ }
   }
   await cdp.detach().catch(() => {});
-  return { globales, nodos: out };
+  return { globales, nodos: out, corte: nodos.size > MAX_OYENTES };
 }
 
-async function percurso(ctx, page, url) {
-  await page.evaluate(() => { window.scrollTo(0, 0); if (document.activeElement) document.activeElement.blur(); window.__foco = null; document.addEventListener('focus', (e) => { window.__foco = e.composedPath()[0]; }, true); });
-  const pasos = []; const vistos = new Set(); let cambio = null, ultimo = null;
-  const popup = () => { cambio = 'popup'; }; page.on('popup', popup);
-  for (let i = 0; i < 200; i++) {
-    await page.keyboard.press('Tab'); await page.waitForTimeout(70);
-    if (page.url().split('#')[0] !== url.split('#')[0]) cambio = 'url';
-    if (cambio) break;
-    const f = await page.evaluate(() => {
-      let e = document.activeElement; const recebeu = window.__foco; window.__foco = null;
-      // Recebeu o foco e já não o tem: a página retirou-o
-      const retirado = (!e || e === document.body) && recebeu && recebeu.isConnected; if (retirado) e = recebeu;
-      if (!e || e === document.body) return null;
-      const u = window.__u, r = e.getBoundingClientRect(), s = getComputedStyle(e);
-      let op = 1; for (let a = e; a; a = a.parentElement) op *= Number(getComputedStyle(a).opacity);
-      return { ...u.el(e), retirado: !!retirado, papel: u.papel(e), nombre: u.nombre(e).slice(0, 120), x: Math.round(r.left + scrollX), y: Math.round(r.top + scrollY), ancho: Math.round(r.width), alto: Math.round(r.height), tabindex: e.tabIndex, fijo: (() => { for (let a = e; a; a = a.parentElement) if (/fixed|sticky/.test(getComputedStyle(a).position)) return true; return false; })(),
-        oculto: r.width < 2 || r.height < 2 || s.visibility === 'hidden' || op < 0.05 || r.right + scrollX <= 0 || r.bottom + scrollY <= 0 };
-    }).catch(() => null);
-    if (!f) { if (pasos.length) break; continue; }
-    if (vistos.has(f.xpath)) { if (f.xpath === ultimo && f.papel === 'iframe') continue; break; }
-    vistos.add(f.xpath); ultimo = f.xpath; pasos.push(f);
-  }
-  page.off('popup', popup);
-  return { pasos, cambio };
-}
+// Corre na página em cada paragem do foco (ver teclado.js)
+const MEDIR = (e, T) => {
+  const u = window.__u, d = T.desl(e), r = e.getBoundingClientRect(), s = getComputedStyle(e), x = r.left + d.x + scrollX, y = r.top + d.y + scrollY;
+  let op = 1, fijo = false; for (let a = e; a; a = T.pai(a)) { const c = getComputedStyle(a); op *= Number(c.opacity); if (/fixed|sticky/.test(c.position)) fijo = true; }
+  return { papel: u.papel(e), nombre: u.nombre(e).slice(0, 120), x: Math.round(x), y: Math.round(y), ancho: Math.round(r.width), alto: Math.round(r.height), tabindex: e.tabIndex, fijo,
+    oculto: r.width < 2 || r.height < 2 || s.visibility === 'hidden' || op < 0.05 || x + r.width <= 0 || y + r.height <= 0 };
+};
 
-async function analizar({ abrir, pagina, viewport, r, ej, avisos }) {
+async function analizar({ abrir, pagina, viewport, r, ej, avisos, limites = avisos }) {
   const paso = async (nombre, fn) => { try { return await fn(); } catch (e) { avisos.push(`${nombre}: ${String(e.message).split('\n')[0].slice(0, 120)}`); return null; } };
   const out = { teclado: null, escala: null, navegacion: null, capturas: [] };
   const res = [];
   const anotar = (regla, items, mensaje, max = 25) => { for (const i of items.slice(0, max)) res.push(r(regla, { veredicto: 'revisar', mensaje: typeof mensaje === 'function' ? mensaje(i) : mensaje, elemento: { xpath: i.xpath, html: i.html } })); };
-  const decidir = (regla, items, mensaje, hayContenido = true, n = {}) => { anotar(regla, items, mensaje); ej(regla, items.length ? 'warning' : hayContenido ? 'passed' : 'inapplicable', { candidatos: items.length, ...n }); };
+  const decidir = (regla, items, mensaje, hayContenido = true, n = {}) => { anotar(regla, items, mensaje); if (items.length > 25) limites.push(`${regla}: só se listam os primeiros 25 de ${items.length} casos`); ej(regla, items.length || n.truncado ? 'warning' : hayContenido ? 'passed' : 'inapplicable', { candidatos: items.length, ...n }); };
 
   // ---------- 1. Página normal, com movimento permitido
+  await paso('página', async () => {
   const { ctx, page } = await abrir(pagina, viewport, false, { movimento: true });
   try {
     await page.evaluate(UTIL);
@@ -123,7 +111,7 @@ async function analizar({ abrir, pagina, viewport, r, ej, avisos }) {
         for (const e of vis('body *')) { const s = getComputedStyle(e); if (!/flex|grid/.test(s.display)) continue; const h = [...e.children].filter((x) => u.visible(x) && x.textContent.trim()); if (h.length < 2) continue; if (/reverse/.test(s.flexDirection) || h.some((x) => getComputedStyle(x).order !== '0')) orden.push(e); }
         // Fundo efetivo e limites dos campos
         const lum = (v) => { const f = (x) => { x /= 255; return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(v[0]) + 0.7152 * f(v[1]) + 0.0722 * f(v[2]); };
-        const rgb = (t) => { const m = (t.match(/[\d.]+/g) || []).map(Number); return m.length < 3 || !/^rgb/.test(t) ? null : [m[0], m[1], m[2], m[3] === undefined ? 1 : m[3]]; };
+        const rgb = (t) => { const v = window.__cor(t); return v && v.rgba; };
         const fondo = (e) => { for (let a = e; a; a = a.parentElement) { const s = getComputedStyle(a); if (s.backgroundImage !== 'none') return null; const v = rgb(s.backgroundColor); if (v && v[3] === 1) return v; if (v && v[3] > 0) return null; } return [255, 255, 255, 1]; };
         const raz = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
         const campos = vis('input:not([type=hidden]):not([type=submit]):not([type=button]):not([type=reset]):not([type=image]):not([type=range]):not([type=file]):not([type=color]),select,textarea').filter((e) => !e.disabled);
@@ -164,72 +152,78 @@ async function analizar({ abrir, pagina, viewport, r, ej, avisos }) {
     });
 
     await paso('eventos', async () => {
-      const o = await oyentes(ctx, page); const con = (n, ...t) => t.some((x) => n.tipos.includes(x));
+      const o = await oyentes(ctx, page), corte = { truncado: o.corte }; if (o.corte) limites.push(`eventos: só foram vistos os primeiros ${MAX_OYENTES} elementos com eventos`); const con = (n, ...t) => t.some((x) => n.tipos.includes(x));
       const raton = o.nodos.filter((n) => !n.teclado && !n.grande && con(n, 'click', 'mousedown', 'pointerdown', 'mouseup'));
       const puntero = await page.evaluate((ya) => { const u = window.__u; return [...document.querySelectorAll('body *')].filter((e) => { if (e.closest('svg') && e.tagName !== 'svg') return false; const s = getComputedStyle(e); return s.cursor === 'pointer' && (!e.parentElement || getComputedStyle(e.parentElement).cursor !== 'pointer') && u.visible(e) && !e.matches(u.foco) && !e.querySelector(u.foco) && !e.closest('a,button,label,summary,[tabindex],:disabled'); }).map(u.el).filter((x) => !ya.includes(x.xpath)); }, raton.map((x) => x.xpath));
-      decidir('solo-raton', [...raton.map((x) => ({ ...x, m: `Escucha ${x.tipos.filter((t) => /click|mouse|pointer/.test(t)).join(', ')} y no recibe el foco.` })), ...puntero.map((x) => ({ ...x, m: 'Tiene cursor de mano y no recibe el foco.' }))], (i) => i.m);
+      decidir('solo-raton', [...raton.map((x) => ({ ...x, m: `Escucha ${x.tipos.filter((t) => /click|mouse|pointer/.test(t)).join(', ')} y no recibe el foco.` })), ...puntero.map((x) => ({ ...x, m: 'Tiene cursor de mano y no recibe el foco.' }))], (i) => i.m, true, corte);
       const teclas = ['keydown', 'keypress', 'keyup'].filter((t) => o.globales.has(t));
       if (teclas.length) res.push(r('atajo-global', { veredicto: 'revisar', mensaje: `Eventos globales: ${teclas.join(', ')}. Comprobar si alguna letra, número o símbolo suelto activa una acción.`, elemento: { xpath: '/html[1]', html: '<html>' } }));
       ej('atajo-global', teclas.length ? 'warning' : 'inapplicable', { eventos: teclas.length });
-      decidir('gesto', o.nodos.filter((n) => con(n, 'touchmove', 'gesturestart', 'gesturechange') && !n.grande), 'Escucha gestos: comprobar si hay una alternativa de un solo toque.', false);
-      decidir('accion-al-pulsar', o.nodos.filter((n) => con(n, 'mousedown', 'pointerdown', 'touchstart') && !con(n, 'click', 'mouseup', 'pointerup', 'touchend') && !n.grande), 'Actúa al pulsar y no al soltar: comprobar si la acción se puede cancelar.', false);
+      decidir('gesto', o.nodos.filter((n) => con(n, 'touchmove', 'gesturestart', 'gesturechange') && !n.grande), 'Escucha gestos: comprobar si hay una alternativa de un solo toque.', false, corte);
+      decidir('accion-al-pulsar', o.nodos.filter((n) => con(n, 'mousedown', 'pointerdown', 'touchstart') && !con(n, 'click', 'mouseup', 'pointerup', 'touchend') && !n.grande), 'Actúa al pulsar y no al soltar: comprobar si la acción se puede cancelar.', false, corte);
       const mov = ['devicemotion', 'deviceorientation'].filter((t) => o.globales.has(t));
       if (mov.length) res.push(r('movimiento-dispositivo', { veredicto: 'revisar', mensaje: `Escucha ${mov.join(', ')}.`, elemento: { xpath: '/html[1]', html: '<html>' } }));
       ej('movimiento-dispositivo', mov.length ? 'warning' : 'inapplicable', {});
     });
 
     await paso('hover', async () => {
-      const alvos = await page.evaluate(() => { const u = window.__u; return [...document.querySelectorAll('a[href],button,[aria-describedby],[aria-haspopup],[tabindex="0"],[class*=tooltip i],abbr')].filter(u.visible).slice(0, 40).map(u.el); });
-      const ver = () => page.evaluate(() => { const u = window.__u; return [...document.querySelectorAll('body *')].slice(0, 5000).filter((e) => u.visible(e) && [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())).map(window.__xp); });
+      const alvos = await page.evaluate(() => { const u = window.__u; return [...document.querySelectorAll('a[href],button,[aria-describedby],[aria-haspopup],[tabindex="0"],[class*=tooltip i],abbr')].filter(u.visible).map(u.el); });
+      const total = alvos.length; alvos.length = Math.min(total, 40); if (total > 40) limites.push(`hover: só se experimentaram os primeiros 40 elementos de ${total}`);
+      const demais = await page.evaluate((m) => document.querySelectorAll('body *').length > m, MAX_HOVER); if (demais && total) limites.push(`hover: só se procurou conteúdo novo nos primeiros ${MAX_HOVER} elementos da página`);
+      const ver = () => page.evaluate((m) => { const u = window.__u; return [...document.querySelectorAll('body *')].slice(0, m).filter((e) => u.visible(e) && [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())).map(window.__xp); }, MAX_HOVER);
       const achados = []; let provados = 0;
       const url = page.url();
       for (const a of alvos) {
         await page.mouse.move(1, 1); await page.waitForTimeout(60);
-        const c = await page.evaluate((x) => { const e = document.evaluate(x, document, null, 9, null).singleNodeValue; if (!e) return null; e.scrollIntoView({ block: 'center' }); const b = e.getBoundingClientRect(); return b.width ? { x: b.left + b.width / 2, y: b.top + b.height / 2 } : null; }, a.xpath);
+        const c = await page.evaluate((x) => { const e = window.__loc(x); if (!e) return null; e.scrollIntoView({ block: 'center', behavior: 'instant' }); const b = e.getBoundingClientRect(); return b.width ? { x: b.left + b.width / 2, y: b.top + b.height / 2 } : null; }, a.xpath);
         if (!c) continue; provados++;
         const antes = new Set(await ver()); await page.mouse.move(c.x, c.y); await page.waitForTimeout(350);
         const novos = (await ver()).filter((x) => !antes.has(x)); if (!novos.length) continue;
         await page.keyboard.press('Escape'); await page.waitForTimeout(200);
         const cerra = !(await ver()).includes(novos[0]);
         let mantem = null;
-        if (!cerra) { const d = await page.evaluate((x) => { const e = document.evaluate(x, document, null, 9, null).singleNodeValue; if (!e) return null; const b = e.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; }, novos[0]); if (d) { await page.mouse.move(d.x, d.y, { steps: 8 }); await page.waitForTimeout(300); mantem = (await ver()).includes(novos[0]); } }
+        if (!cerra) { const d = await page.evaluate((x) => { const e = window.__loc(x); if (!e) return null; const b = e.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; }, novos[0]); if (d) { await page.mouse.move(d.x, d.y, { steps: 8 }); await page.waitForTimeout(300); mantem = (await ver()).includes(novos[0]); } }
         achados.push({ ...a, cerra, mantem });
         if (page.url() !== url) break;
       }
-      decidir('hover-foco', achados, (i) => `Aparece contenido al pasar el puntero. Con Esc ${i.cerra ? 'se cierra' : 'no se cierra'}.${i.mantem === null ? '' : i.mantem ? ' Se mantiene al llevar el puntero encima.' : ' Desaparece al llevar el puntero encima.'}`, false, { provados });
+      decidir('hover-foco', achados, (i) => `Aparece contenido al pasar el puntero. Con Esc ${i.cerra ? 'se cierra' : 'no se cierra'}.${i.mantem === null ? '' : i.mantem ? ' Se mantiene al llevar el puntero encima.' : ' Desaparece al llevar el puntero encima.'}`, false, { provados, truncado: total > 40 || (demais && total > 0) });
     });
   } finally { await ctx.close(); }
+  });
 
   // ---------- 2. Teclado, numa carga nova
   await paso('teclado', async () => {
-    const k = await abrir(pagina, viewport);
+    let k = await abrir(pagina, viewport);
     try {
       await k.page.evaluate(UTIL);
-      const p = await percurso(k.ctx, k.page, k.page.url());
+      const p = await teclado.percorrer(k.page, { medir: MEDIR }), n = { focos: p.pasos.length, truncado: !!p.truncado };
+      if (p.truncado) limites.push(`percurso de teclado: ${p.truncado}`);
       const saltos = [];
       p.pasos.forEach((f, i) => { const a = p.pasos[i - 1]; if (f.tabindex > 0) saltos.push({ ...f, i, m: `tabindex="${f.tabindex}": altera el orden natural.` }); else if (a && !a.fijo && !f.fijo && !a.oculto && !f.oculto && f.y + f.alto < a.y - 40 && f.x <= a.x + 5) saltos.push({ ...f, i, m: `El foco retrocede: pasa de y=${a.y} px a y=${f.y} px sin cambiar de columna.` }); });
-      decidir('orden-foco', saltos, (i) => i.m, p.pasos.length > 0, { focos: p.pasos.length });
-      decidir('foco-retirado', p.pasos.filter((f) => f.retirado), 'Recibe el foco con Tab y lo pierde de inmediato (por ejemplo, onfocus="blur()"): no se puede activar con teclado.', p.pasos.length > 0);
-      decidir('foco-invisible', p.pasos.filter((f) => f.oculto && f.papel !== 'iframe'), 'Recibe el foco y no se ve en pantalla.', p.pasos.length > 0);
+      decidir('orden-foco', saltos, (i) => i.m, p.pasos.length > 0, n);
+      decidir('foco-retirado', p.pasos.filter((f) => f.retirado), 'Recibe el foco con Tab y lo pierde de inmediato (por ejemplo, onfocus="blur()"): no se puede activar con teclado.', p.pasos.length > 0, n);
+      decidir('foco-invisible', p.pasos.filter((f) => f.oculto && f.papel !== 'iframe'), 'Recibe el foco y no se ve en pantalla.', p.pasos.length > 0, n);
       const u = p.pasos[p.pasos.length - 1];
       if (p.cambio) res.push(r('cambio-al-foco', { veredicto: 'revisar', mensaje: p.cambio === 'url' ? 'La página cambió de dirección al avanzar con Tab.' : 'Se abrió una ventana al avanzar con Tab.', elemento: u ? { xpath: u.xpath, html: u.html } : { xpath: '/html[1]', html: '<html>' } }));
-      ej('cambio-al-foco', p.cambio ? 'warning' : p.pasos.length ? 'passed' : 'inapplicable', {});
-      const s = await k.page.evaluate((xs) => xs.map((x) => document.evaluate(x, document, null, 9, null).singleNodeValue).filter((e) => e && e.matches('a[href^="#"]') && /salt|skip|pular|ir (al|para|a) /i.test(window.__u.nombre(e))).map((e) => ({ ...window.__u.el(e), destino: e.hash.slice(1), existe: !!(e.hash.length > 1 && (document.getElementById(decodeURIComponent(e.hash.slice(1))) || document.getElementsByName(e.hash.slice(1))[0])) })), p.pasos.slice(0, 5).map((f) => f.xpath));
+      ej('cambio-al-foco', p.cambio || p.truncado ? 'warning' : p.pasos.length ? 'passed' : 'inapplicable', {});
+      // O percurso pode ter mudado de página ou fechado um diálogo com Esc: os destinos veem-se numa carga nova
+      if (p.cambio || p.alterou) { const nova = await abrir(pagina, viewport); await k.ctx.close().catch(() => {}); k = nova; await k.page.evaluate(UTIL); }
+      const s = await k.page.evaluate((xs) => xs.map((x) => window.__loc(x)).filter((e) => e && e.matches('a[href^="#"]') && /salt|skip|pular|ir (al|para|a) /i.test(window.__u.nombre(e))).map((e) => ({ ...window.__u.el(e), destino: e.hash.slice(1), existe: !!(e.hash.length > 1 && (e.ownerDocument.getElementById(decodeURIComponent(e.hash.slice(1))) || e.ownerDocument.getElementsByName(e.hash.slice(1))[0])) })), p.pasos.slice(0, 5).map((f) => f.xpath));
       decidir('saltar-contenido', s.filter((x) => !x.existe), (i) => `El destino «#${i.destino}» no existe.`, s.length > 0);
       const probl = new Map(); saltos.forEach((x) => probl.set(x.i, 'ordem')); p.pasos.forEach((f, i) => { if (f.retirado) probl.set(i, 'retirado'); else if (f.oculto && f.papel !== 'iframe') probl.set(i, 'invisivel'); else if (!f.nombre && f.papel !== 'iframe') probl.set(i, 'sem-nome'); });
-      out.teclado = { cambio: p.cambio, cortado: p.pasos.length >= 200, pasos: p.pasos.map((f, i) => ({ papel: f.papel, nombre: f.nombre, xpath: f.xpath, aviso: probl.get(i) || null })) };
+      out.teclado = { cambio: p.cambio, cortado: !!p.truncado, pasos: p.pasos.map((f, i) => ({ papel: f.papel, nombre: f.nombre, xpath: f.xpath, aviso: probl.get(i) || null })) };
     } finally { await k.ctx.close(); }
   });
 
   // ---------- 3. Texto a 200 % (zoom e só texto) e espaçamento do texto
   await paso('ampliação', async () => {
-    const vistas = []; const foto = async (p, id) => { await p.evaluate(() => window.scrollTo(0, 0)); out.capturas.push({ id, buffer: await p.screenshot({ type: 'jpeg', quality: 70, animations: 'disabled' }) }); };
-    const medir = (p) => p.evaluate(() => ({ cortados: window.__u.cortados(), ancho: Math.max(document.documentElement.scrollWidth, document.body.scrollWidth), visible: document.documentElement.clientWidth }));
+    const vistas = []; const foto = async (p, id) => { await p.evaluate(() => window.scrollTo({ top: 0, left: 0, behavior: 'instant' })); out.capturas.push({ id, buffer: await p.screenshot({ type: 'jpeg', quality: 70, animations: 'disabled' }) }); };
+    const medir = (p) => p.evaluate(() => ({ cortados: window.__u.cortados(), corte: window.__u.corte, ancho: Math.max(document.documentElement.scrollWidth, document.body.scrollWidth), visible: document.documentElement.clientWidth }));
     const novos = (d, b) => Object.entries(d.cortados).filter(([x, v]) => !b.cortados[x] || v.x > b.cortados[x].x + 6 || v.y > b.cortados[x].y + 6).map(([xpath, v]) => ({ xpath, ...v }));
-    const emitir = (id, regla, d, base) => { const l = novos(d, base); decidir(regla, l, (i) => `El texto queda recortado (${i.x} px en horizontal, ${i.y} px en vertical).`); vistas.push({ id, cortados: l.length, desborda: d.ancho > d.visible + 2 && !(base.ancho > base.visible + 2) ? d.ancho - d.visible : 0 }); };
+    const emitir = (id, regla, d, base) => { const l = novos(d, base); decidir(regla, l, (i) => `El texto queda recortado (${i.x} px en horizontal, ${i.y} px en vertical).`, true, { truncado: d.corte || base.corte }); vistas.push({ id, cortados: l.length, desborda: d.ancho > d.visible + 2 && !(base.ancho > base.visible + 2) ? d.ancho - d.visible : 0 }); };
     const b = await abrir(pagina, { width: 1280, height: 800 });
     try {
-      await b.page.evaluate(UTIL); const base = await medir(b.page); await foto(b.page, 'base'); vistas.push({ id: 'base', cortados: Object.keys(base.cortados).length, desborda: 0 });
+      await b.page.evaluate(UTIL); const base = await medir(b.page); if (base.corte) limites.push('ampliação e espaçamento: só foram medidos os primeiros 6000 textos'); await foto(b.page, 'base'); vistas.push({ id: 'base', cortados: Object.keys(base.cortados).length, desborda: 0 });
       await b.page.evaluate(() => { const l = [...document.querySelectorAll('body *')].filter((e) => e.matches('input,select,textarea,button') || [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())).map((e) => [e, parseFloat(getComputedStyle(e).fontSize)]); for (const [e, f] of l) e.style.setProperty('font-size', `${f * 2}px`, 'important'); });
       await b.page.waitForTimeout(400); emitir('texto-200', 'texto-200', await medir(b.page), base); await foto(b.page, 'texto-200');
       await b.ctx.close();

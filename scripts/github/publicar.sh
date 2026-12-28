@@ -4,8 +4,9 @@
 set -euo pipefail
 acao="$1"; aqui="$(cd "$(dirname "$0")" && pwd)"
 if [ "$acao" = guardar ]; then alvo="$(cd "$2" && pwd)"; ids=("$(node -p 'require(process.argv[1]).id' "$alvo/ficha.json")")
-elif [ "$acao" = apagar ]; then mapfile -t ids < "$2"; fichas="$3"
+elif [ "$acao" = apagar ]; then ids=(); while IFS= read -r linha || [ -n "$linha" ]; do ids+=("$linha"); done < "$2"; fichas="$3"   # sem mapfile: o macOS traz o Bash 3.2
 else echo "Ação desconhecida"; exit 1; fi
+[ "${#ids[@]}" -gt 0 ] || { echo "Nenhum identificador"; exit 1; }
 for id in "${ids[@]}"; do [[ "$id" =~ ^[0-9]{8}-[0-9]{4}-[0-9a-f]{6}$ ]] || { echo "Identificador inválido"; exit 1; }; done
 remoto="${REMOTO:-https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git}"
 
@@ -18,8 +19,8 @@ for tentativa in 1 2 3 4 5 6; do
   if git -C "$dir" fetch -q --depth 1 "$remoto" refs/heads/relatorios 2>/dev/null; then
     anterior="$(git -C "$dir" rev-parse FETCH_HEAD)"
     git -C "$dir" checkout -q FETCH_HEAD -- . 2>/dev/null || true
-  elif [ -n "$(git ls-remote "$remoto" refs/heads/relatorios)" ]; then
-    sleep $((tentativa * 2)); continue   # o ramo existe mas não foi lido: nunca o substituir por um vazio
+  elif ! existe="$(git ls-remote "$remoto" refs/heads/relatorios)" || [ -n "$existe" ]; then
+    sleep $((tentativa * 2)); continue   # o ramo existe mas não foi lido, ou não se sabe se existe: nunca o substituir por um vazio
   fi
   if [ "$acao" = guardar ]; then rm -rf "${dir:?}/${ids[0]}"; cp -R "$alvo" "$dir/${ids[0]}"
   else

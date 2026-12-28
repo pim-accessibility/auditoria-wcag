@@ -7,6 +7,7 @@ const fs = require('fs');
 const path = require('path');
 const { chromium } = require('playwright');
 const carregar = require('./carregar');
+const localizador = require('./localizador');
 
 const MAX_POR_PATRON = 10; // igual a MAX_OCURRENCIAS do relatório HTML
 
@@ -37,12 +38,12 @@ function alvos(datos) {
   return [...m.values()];
 }
 
-// Desenha uma moldura à volta do elemento, fora dele, para não alterar as cores medidas nem tapar o foco
-const MARCAR = (el) => {
-  const r = el.getBoundingClientRect();
+// Desenha uma moldura à volta do elemento, fora dele, para não alterar as cores medidas nem tapar o foco.
+// Fica no documento principal, com as coordenadas da janela: serve também para elementos dentro de iframes
+const MARCAR = (r) => {
   const d = document.createElement('div');
   d.id = '__evidencia_marco';
-  Object.assign(d.style, { position: 'fixed', left: `${r.left - 6}px`, top: `${r.top - 6}px`, width: `${r.width + 12}px`, height: `${r.height + 12}px`,
+  Object.assign(d.style, { position: 'fixed', left: `${r.x - 6}px`, top: `${r.y - 6}px`, width: `${r.width + 12}px`, height: `${r.height + 12}px`,
     border: '3px dashed #d0006f', boxSizing: 'border-box', pointerEvents: 'none', zIndex: '2147483647' });
   document.documentElement.appendChild(d);
 };
@@ -66,10 +67,9 @@ async function capturar({ datos, paginas, chrome, saida, progreso = () => {} }) 
       const pg = paginas[grupo[0].pagina];
       const ctx = await b.newContext({ viewport: grupo[0].modo.vista, reducedMotion: 'reduce', serviceWorkers: 'block' });
       try {
-        if (pg.almacenamiento) await ctx.addInitScript((s) => { for (const k in s) localStorage.setItem(k, s[k]); }, pg.almacenamiento);
+        await carregar.injetarSessao(ctx, pg);
         const page = await ctx.newPage();
-        if (pg.html) await page.setContent(pg.html, { waitUntil: 'load' }); else await carregar.abrir(page, pg.url);
-        await page.waitForTimeout(pg.espera || 1500);
+        await carregar.carregar(page, pg);
         for (const a of grupo) {
           const nome = `p${String(a.pagina + 1).padStart(2, '0')}-${String(++n).padStart(4, '0')}.jpg`;
           const reg = { pagina: a.pagina, regla: a.grupo, xpath: a.xpath, vista: `${a.modo.vista.width}×${a.modo.vista.height}`, foco: !!a.modo.foco };
@@ -77,15 +77,14 @@ async function capturar({ datos, paginas, chrome, saida, progreso = () => {} }) 
             await page.evaluate(() => { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); });
             let caixa = null;
             if (a.xpath) {
-              const h = await page.evaluateHandle((x) => document.evaluate(x, document, null, XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue, a.xpath);
-              const el = h.asElement();
+              const el = await localizador.manipular(page, a.xpath);
               if (!el) throw new Error('elemento não encontrado');
-              await el.evaluate((e) => e.scrollIntoView({ block: 'center', inline: 'center' }));
+              await el.evaluate((e) => e.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' }));
               if (a.modo.foco) await el.focus();
               await page.waitForTimeout(120);
               caixa = await el.boundingBox();
               if (!caixa || caixa.width < 1 || caixa.height < 1) throw new Error('elemento não visível');
-              await el.evaluate(MARCAR);
+              await page.evaluate(MARCAR, caixa);
             }
             const vw = a.modo.vista.width, vh = a.modo.vista.height;
             let clip;

@@ -30,7 +30,9 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/pagina"
           cp -R site/. "$RUNNER_TEMP/pagina/"
-          if [ -n "$(git ls-remote "https://github.com/$GITHUB_REPOSITORY.git" refs/heads/relatorios)" ]; then
+          # Se a consulta falhar, para aqui (bash -e): uma falha de rede não é «ramo inexistente» e publicaria uma lista vazia
+          ramo="$(git ls-remote "https://github.com/$GITHUB_REPOSITORY.git" refs/heads/relatorios)"
+          if [ -n "$ramo" ]; then
             git clone -q --depth 1 -b relatorios "https://github.com/$GITHUB_REPOSITORY.git" "$RUNNER_TEMP/pagina/relatorios"
             rm -rf "$RUNNER_TEMP/pagina/relatorios/.git"
           else

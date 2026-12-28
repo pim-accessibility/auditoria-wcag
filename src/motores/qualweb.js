@@ -7,24 +7,38 @@ const { BestPractices } = require('@qualweb/best-practices');
 const { PlaywrightDriver } = require('@qualweb/playwright-driver');
 const { COMPUESTA_DE } = require('../mapeo');
 const versiones = require('../versiones');
+const carregar = require('../carregar');
 
 const VEREDICTO = { failed: 'fallo', warning: 'revisar', passed: 'correcto', inapplicable: 'no-aplicable' };
 
 async function crear({ chrome, viewport }) {
   const driver = new PlaywrightDriver({ browser: 'chromium', launchOptions: { headless: true, ...(chrome ? { executablePath: chrome } : {}) } });
   const qw = new QualWeb(undefined, driver);
-  const estado = { almacenamiento: null };
-  // Sesión: el almacenamiento local capturado se inyecta antes de cargar cada página (plugin oficial beforePageLoad)
+  let atual = {}, erroTarea = null, limite = null;
+  // O gestor de plugins do QualWeb não espera pelas funções assíncronas: aqui só se trocam, de forma síncrona, as funções de carga
+  // da página por outras que injetam a sessão, navegam e esperam pelo conteúdo dinâmico antes de as regras correrem.
   qw.use({
-    beforePageLoad: async (page) => {
-      if (estado.almacenamiento) await page.nativePage.addInitScript((s) => { for (const k in s) localStorage.setItem(k, s[k]); }, estado.almacenamiento);
+    beforePageLoad: (page) => {
+      const pagina = atual;
+      for (const nome of ['goto', 'setContent']) {
+        const original = page[nome].bind(page);
+        page[nome] = async (...a) => {
+          carregar.vigiar(page.nativePage);
+          await carregar.injetarSessao(page.nativePage, pagina);
+          const resp = await original(...a);
+          limite = await carregar.estabilizar(page.nativePage, pagina.espera);
+          return resp;
+        };
+      }
     }
   });
-  await qw.start();
+  // Com a espera pelo conteúdo dinâmico, os 60 s que o QualWeb dá por página ficariam curtos em sites lentos
+  const arrancar = async () => { await qw.start({ timeout: 120000 }); qw.pool.onTaskError((e) => { erroTarea = e; }); };
+  await arrancar();
   const errores = [];
 
   async function evaluar(pagina) {
-    estado.almacenamiento = pagina.almacenamiento || null;
+    atual = pagina;
     const opciones = {
       translate: 'en',
       log: { console: false },
@@ -32,10 +46,16 @@ async function crear({ chrome, viewport }) {
       viewport: { mobile: false, landscape: true, width: viewport.width, height: viewport.height }
     };
     if (pagina.html) opciones.html = pagina.html; else opciones.url = pagina.url;
-    let informes;
-    try { informes = await qw.evaluate(opciones); } catch (e) { errores.push({ pagina: pagina.indice, error: String(e) }); return { resultados: [], ejecucion: [], correctos: [] }; }
-    const inf = Object.values(informes)[0];
-    if (!inf) { errores.push({ pagina: pagina.indice, error: 'El QualWeb no devolvió informe' }); return { resultados: [], ejecucion: [], correctos: [] }; }
+    let inf = null, falha = null;
+    for (let intento = 0; intento < 2 && !inf; intento++) {
+      try {
+        if (intento) { await qw.stop().catch(() => {}); await arrancar(); } // o browser pode ter ficado em mau estado
+        erroTarea = null; limite = null;
+        inf = Object.values(await qw.evaluate(opciones))[0] || null;
+        if (!inf) falha = erroTarea ? carregar.curto(erroTarea) : 'El QualWeb no devolvió informe';
+      } catch (e) { falha = carregar.curto(e); }
+    }
+    if (!inf) { errores.push({ pagina: pagina.indice, error: falha }); return { resultados: [], ejecucion: [], correctos: [], falha }; }
     const resultados = [], ejecucion = [], correctos = [];
     for (const [modulo, m] of Object.entries(inf.modules)) {
       for (const [codigo, a] of Object.entries(m.assertions)) {
@@ -55,7 +75,7 @@ async function crear({ chrome, viewport }) {
         }
       }
     }
-    return { resultados, ejecucion, correctos };
+    return { resultados, ejecucion, correctos, ...(limite ? { limites: [limite] } : {}) };
   }
 
   return { evaluar, cerrar: async () => { await qw.stop(); }, errores };

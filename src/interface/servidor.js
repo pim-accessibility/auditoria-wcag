@@ -24,7 +24,8 @@ fs.mkdirSync(SUBIDAS, { recursive: true });
 
 // ---------- utilitários
 const json = (res, codigo, obj) => { res.writeHead(codigo, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
-const erro = (res, codigo, mensagem) => json(res, codigo, { erro: mensagem });
+const erro = (res, codigo, mensagem, campo) => json(res, codigo, { erro: mensagem, campo });
+const erroCampo = (campo, mensagem) => Object.assign(new Error(mensagem), { campo }); // campo do formulário a que o erro diz respeito
 const lerJson = (f, def = null) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { return def; } };
 const lerCorpo = (req, max = 2 * 1024 * 1024) => new Promise((ok, falha) => {
   const partes = []; let n = 0;
@@ -61,6 +62,7 @@ function auditoria(id) {
   return {
     ...meta, pasta: dir, relatorios: relatorios(dir), validacao: fs.existsSync(path.join(dir, 'validacao.json')),
     resumen: r ? r.resumen : meta.resumen || null,
+    nomesPaginas: r && r.resumen && r.resumen.incompleta ? (r.paginas || []).map((p) => p.nombre) : undefined, // para dizer quais ficaram incompletas
     evidencias: { guardadas: Object.values(ev).filter((v) => v.archivo).length, total: Object.keys(ev).length }
   };
 }
@@ -75,21 +77,35 @@ function gravarMeta(id, mudancas) {
   fs.writeFileSync(f, JSON.stringify(m, null, 1));
   return m;
 }
-// Auditorias que ficaram a meio (por exemplo, computador desligado)
-for (const a of historico()) if (a.estado === 'em-curso') gravarMeta(a.id, { estado: 'interrompida' });
+// Restos de uma utilização anterior: auditorias a meio (por exemplo, computador desligado) e carregamentos por usar.
+// Só depois de ter a porta: uma segunda instância não mexe no trabalho da primeira.
+function arrumar() {
+  for (const a of historico()) if (a.estado === 'em-curso') gravarMeta(a.id, { estado: 'interrompida' });
+  for (const d of fs.readdirSync(SUBIDAS)) apagarSubida(d);
+}
+function apagarSubida(id) { if (/^[a-f0-9]{18}$/.test(id || '')) try { fs.rmSync(path.join(SUBIDAS, id), { recursive: true, force: true }); } catch (e) { /* fica para o próximo arranque */ } }
 
 // ---------- trabalho em curso (um de cada vez) e eventos em direto
 let trabalho = null;
 const clientes = new Set();
 function emitir(tipo, dados) { const msg = `event: ${tipo}\ndata: ${JSON.stringify(dados)}\n\n`; for (const c of clientes) c.write(msg); }
-const resumoTrabalho = () => trabalho && { id: trabalho.id, tipo: trabalho.tipo, idioma: trabalho.idioma, estado: trabalho.estado, progresso: trabalho.progresso, inicio: trabalho.inicio, projeto: trabalho.projeto };
+const resumoTrabalho = (t = trabalho) => t && { id: t.id, tipo: t.tipo, idioma: t.idioma, estado: t.estado, progresso: t.progresso, inicio: t.inicio, projeto: t.projeto };
 
-function executar({ id, tipo, idioma, projeto, args }) {
+// Ocupa o lugar de imediato, sem esperas pelo meio: dois pedidos simultâneos nunca passam os dois
+function reservar(dados) {
+  if (trabalho) return null;
+  trabalho = { id: null, projeto: '', ...dados, filho: null, estado: 'em-curso', progresso: { fase: 'inicio' }, inicio: new Date().toISOString(), linhas: [] };
+  return trabalho;
+}
+function libertar(t) { if (trabalho === t) { trabalho = null; emitir('estado', null); } }
+
+function executar(t, { id, tipo, idioma, projeto, args }) {
   const dir = path.join(DADOS, id);
   const log = fs.createWriteStream(path.join(dir, 'auditoria.log'), { flags: 'a' });
+  log.on('error', () => {}); // a pasta pode ter sido apagada à mão
   log.write(`\n=== ${new Date().toISOString()} · ${tipo} · node bin/auditar.js ${args.join(' ')}\n`);
   const filho = spawn(process.execPath, [AUDITAR, ...args], { cwd: RAIZ, env: { ...process.env, AUDITAR_PROGRESO: '1' }, windowsHide: true });
-  trabalho = { id, tipo, idioma, projeto, filho, estado: 'em-curso', progresso: { fase: 'inicio' }, inicio: new Date().toISOString(), linhas: [] };
+  Object.assign(t, { id, tipo, idioma, projeto, filho });
   emitir('estado', resumoTrabalho());
   let resto = '';
   const tratar = (texto) => {
@@ -97,26 +113,29 @@ function executar({ id, tipo, idioma, projeto, args }) {
     const partes = resto.split(/\r?\n/); resto = partes.pop();
     for (const l of partes) {
       if (l.startsWith('@@PROGRESO ')) {
-        try { trabalho.progresso = JSON.parse(l.slice(11)); emitir('progresso', trabalho.progresso); } catch (e) { /* linha incompleta */ }
+        try { t.progresso = JSON.parse(l.slice(11)); emitir('progresso', t.progresso); } catch (e) { /* linha incompleta */ }
       } else if (l.trim()) {
-        log.write(l + '\n'); trabalho.linhas.push(l); if (trabalho.linhas.length > 400) trabalho.linhas.shift();
+        log.write(l + '\n'); t.linhas.push(l); if (t.linhas.length > 400) t.linhas.shift();
         emitir('linha', l);
       }
     }
   };
   filho.stdout.on('data', (d) => tratar(d.toString()));
   filho.stderr.on('data', (d) => tratar(d.toString()));
+  filho.on('error', (e) => tratar(`Erro: ${e.message}\n`));
   filho.on('close', (codigo) => {
     if (resto.trim()) tratar('\n');
-    const cancelado = trabalho.cancelado;
+    const cancelado = t.cancelado;
     const estado = cancelado ? 'cancelada' : codigo === 0 ? 'concluida' : 'erro';
-    const ultimo = trabalho.linhas.filter((l) => /Erro/.test(l)).pop() || trabalho.linhas[trabalho.linhas.length - 1] || '';
-    if (tipo === 'auditoria') gravarMeta(id, { estado, terminada: new Date().toISOString(), erro: estado === 'erro' ? ultimo : undefined });
-    else gravarMeta(id, { ultimaRegeneracao: { idioma, estado, data: new Date().toISOString(), erro: estado === 'erro' ? ultimo : undefined } });
+    const ultimo = t.linhas.filter((l) => /Erro/.test(l)).pop() || t.linhas[t.linhas.length - 1] || '';
+    try {
+      if (tipo === 'auditoria') gravarMeta(id, { estado, terminada: new Date().toISOString(), erro: estado === 'erro' ? ultimo : undefined });
+      else gravarMeta(id, { ultimaRegeneracao: { idioma, estado, data: new Date().toISOString(), erro: estado === 'erro' ? ultimo : undefined } });
+    } catch (e) { console.error(`Não foi possível gravar o estado de ${id}: ${e.message}`); }
     log.end(`=== fim: ${estado} (código ${codigo})\n`);
-    trabalho.estado = estado;
-    emitir('fim', { ...resumoTrabalho(), erro: estado === 'erro' ? ultimo : null, auditoria: auditoria(id) });
-    trabalho = null;
+    t.estado = estado;
+    if (trabalho === t) trabalho = null;
+    emitir('fim', { ...resumoTrabalho(t), erro: estado === 'erro' ? ultimo : null, auditoria: auditoria(id) });
   });
 }
 function parar(filho) {
@@ -135,21 +154,21 @@ function procurarRaiz(base, paginasDef) {
     for (const e of fs.readdirSync(d, { withFileTypes: true })) if (e.isDirectory() && !e.name.startsWith('.') && e.name !== '__MACOSX' && e.name !== 'node_modules') percorrer(path.join(d, e.name), prof + 1);
   };
   percorrer(base, 0);
+  const htmls = (d) => fs.readdirSync(d, { withFileTypes: true }).filter((e) => !e.isDirectory() && /\.html?$/i.test(e.name)).map((e) => e.name);
   pastas.sort((a, b) => a.prof - b.prof);
   if (paginasDef && paginasDef.paginas && paginasDef.paginas.length) {
     const primeira = String(paginasDef.paginas[0].caminho || paginasDef.paginas[0].ruta || '').split(/[#?]/)[0];
     const r = pastas.find(({ d }) => primeira && fs.existsSync(path.join(d, primeira)));
     if (r) return r.d;
-    throw new Error(`A lista de vistas indica «${primeira}», mas esse ficheiro não existe no que foi carregado.`);
+    throw erroCampo('paginas', `A lista de vistas indica «${primeira}», mas esse ficheiro não existe no que foi carregado.`);
   }
-  const comIndex = pastas.find(({ d }) => fs.existsSync(path.join(d, 'index.html')));
-  if (comIndex) return comIndex.d;
-  const comHtml = pastas.find(({ d }) => fs.readdirSync(d).some((f) => /\.html?$/i.test(f)));
-  if (comHtml) return comHtml.d;
-  throw new Error('Não encontrei nenhum ficheiro HTML no que foi carregado.');
+  // A pasta com HTML mais próxima da raiz; um index.html só desempata pastas ao mesmo nível
+  const comHtml = pastas.map((p) => ({ ...p, nomes: htmls(p.d) })).filter((p) => p.nomes.length);
+  if (comHtml.length) return (comHtml.find((p) => p.prof === comHtml[0].prof && p.nomes.includes('index.html')) || comHtml[0]).d;
+  throw erroCampo('ficheiro', 'Não encontrei nenhum ficheiro HTML no que foi carregado.');
 }
 async function extrairZip(ficheiro, destino) {
-  const zip = await JSZip.loadAsync(fs.readFileSync(ficheiro));
+  let zip; try { zip = await JSZip.loadAsync(fs.readFileSync(ficheiro)); } catch (e) { throw erroCampo('ficheiro', 'Não foi possível abrir o ficheiro ZIP: está danificado ou protegido.'); }
   let n = 0;
   for (const nome of Object.keys(zip.files)) {
     const e = zip.files[nome];
@@ -163,18 +182,18 @@ async function extrairZip(ficheiro, destino) {
   return n;
 }
 
-async function novaAuditoria(corpo) {
+async function novaAuditoria(corpo, t) {
   const urls = (Array.isArray(corpo.urls) ? corpo.urls : []).map((u) => String(u).trim()).filter(Boolean);
-  for (const u of urls) { let ok = false; try { ok = /^https?:$/.test(new URL(u).protocol); } catch (e) { /* inválido */ } if (!ok) throw new Error(`URL inválido: ${u}. Use endereços que comecem por http:// ou https://.`); }
+  for (const u of urls) { let ok = false; try { ok = /^https?:$/.test(new URL(u).protocol); } catch (e) { /* inválido */ } if (!ok) throw erroCampo('urls', `URL inválido: ${u}. Use endereços que comecem por http:// ou https://.`); }
   const subida = corpo.subida && idValido(corpo.subida) ? path.join(SUBIDAS, corpo.subida) : null;
-  if (subida && !fs.existsSync(subida)) throw new Error('Os ficheiros carregados já não estão disponíveis. Volte a carregá-los.');
-  if (!urls.length && !subida) throw new Error('Indique pelo menos um URL ou carregue uma pasta, um ficheiro ZIP ou um ficheiro HTML.');
+  if (subida && !fs.existsSync(subida)) throw erroCampo('ficheiro', 'Os ficheiros carregados já não estão disponíveis. Volte a carregá-los.');
+  if (!urls.length && !subida) throw erroCampo('urls', 'Indique pelo menos um URL ou carregue uma pasta, um ficheiro ZIP ou um ficheiro HTML.');
   const idioma = corpo.idioma === 'pt' ? 'pt' : 'es';
   let paginasDef = null;
   if (corpo.paginas) {
-    try { paginasDef = typeof corpo.paginas === 'string' ? JSON.parse(corpo.paginas) : corpo.paginas; } catch (e) { throw new Error('A lista de vistas não é um JSON válido.'); }
-    if (!paginasDef || !Array.isArray(paginasDef.paginas)) throw new Error('A lista de vistas tem de ter a propriedade «paginas» (ver exemplos/vistas.json).');
-    if (!subida) throw new Error('A lista de vistas só se usa com uma pasta, um ZIP ou um ficheiro HTML carregado.');
+    try { paginasDef = typeof corpo.paginas === 'string' ? JSON.parse(corpo.paginas) : corpo.paginas; } catch (e) { throw erroCampo('paginas', 'A lista de vistas não é um JSON válido.'); }
+    if (!paginasDef || !Array.isArray(paginasDef.paginas)) throw erroCampo('paginas', 'A lista de vistas tem de ter a propriedade «paginas» (ver exemplos/vistas.json).');
+    if (!subida) throw erroCampo('paginas', 'A lista de vistas só se usa com uma pasta, um ZIP ou um ficheiro HTML carregado.');
   }
   const projeto = String(corpo.projeto || (paginasDef && paginasDef.projeto) || corpo.nomeEntrada || (urls[0] && new URL(urls[0]).hostname) || 'Auditoria').slice(0, 120);
   const agora = new Date();
@@ -206,12 +225,13 @@ async function novaAuditoria(corpo) {
     args.push('--idioma', idioma, '--saida', dir, '--projeto', projeto);
     if (corpo.evidencias === false) args.push('--sem-evidencias');
     if (corpo.leitor === false) args.push('--sem-leitor');
+    if (t.cancelado) throw new Error('A auditoria foi cancelada.'); // cancelada enquanto se preparavam os ficheiros
+    gravarMeta(id, { id, projeto, criada: agora.toISOString(), estado: 'em-curso', idioma, entrada, evidencias: corpo.evidencias !== false, versao: VERSAO });
+    executar(t, { id, tipo: 'auditoria', idioma, projeto, args });
   } catch (e) {
     fs.rmSync(dir, { recursive: true, force: true });
     throw e;
   }
-  gravarMeta(id, { id, projeto, criada: agora.toISOString(), estado: 'em-curso', idioma, entrada, evidencias: corpo.evidencias !== false, versao: VERSAO });
-  executar({ id, tipo: 'auditoria', idioma, projeto, args });
   return id;
 }
 function contar(d) { let n = 0; for (const e of fs.readdirSync(d, { withFileTypes: true })) n += e.isDirectory() ? contar(path.join(d, e.name)) : 1; return n; }
@@ -224,7 +244,7 @@ function enviarFicheiro(res, f, { descarregar, cabecalhos = {} } = {}) {
     const h = { 'Content-Type': TIPOS[path.extname(f).toLowerCase()] || 'application/octet-stream', 'Content-Length': st.size, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', ...cabecalhos };
     if (descarregar) h['Content-Disposition'] = `attachment; filename="${path.basename(descarregar).replace(/[^\w.-]/g, '_')}"`;
     res.writeHead(200, h);
-    fs.createReadStream(f).pipe(res);
+    fs.createReadStream(f).on('error', () => res.destroy()).pipe(res);
   });
 }
 const CSP_VALIDAR = "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'";
@@ -273,20 +293,26 @@ async function tratar(req, res) {
     if (!alvo) return erro(res, 400, 'Nome de ficheiro inválido.');
     try {
       const corpo = await lerCorpo(req, LIMITE_FICHEIRO);
+      if (!fs.existsSync(base)) return erro(res, 404, 'Carregamento desconhecido.');
       fs.mkdirSync(path.dirname(alvo), { recursive: true });
       fs.writeFileSync(alvo, corpo);
       return json(res, 200, { ok: true });
-    } catch (e) { return erro(res, 413, e.message); }
+    } catch (e) { apagarSubida(m[1]); return erro(res, 413, e.message, 'ficheiro'); }
   }
+  m = /^\/api\/subidas\/([a-f0-9]{18})$/.exec(p);
+  if (m && req.method === 'DELETE') { apagarSubida(m[1]); return json(res, 200, { ok: true }); }
 
   if (p === '/api/auditorias' && req.method === 'GET') return json(res, 200, { auditorias: historico(), dados: DADOS });
   if (p === '/api/auditorias' && req.method === 'POST') {
-    if (trabalho) return erro(res, 409, 'Já há uma auditoria em curso. Espere que termine ou cancele-a.');
+    let corpo = null, t = null, falha = null, id;
     try {
-      const corpo = JSON.parse((await lerCorpo(req)).toString('utf8') || '{}');
-      const id = await novaAuditoria(corpo);
-      return json(res, 200, { id });
-    } catch (e) { return erro(res, 400, e.message); }
+      corpo = JSON.parse((await lerCorpo(req)).toString('utf8') || '{}');
+      t = reservar({ tipo: 'auditoria', idioma: corpo.idioma === 'pt' ? 'pt' : 'es', projeto: String(corpo.projeto || '').slice(0, 120) });
+      if (!t) throw Object.assign(new Error('Já há uma auditoria em curso. Espere que termine ou cancele-a.'), { codigo: 409 });
+      id = await novaAuditoria(corpo, t);
+    } catch (e) { falha = e; if (t) libertar(t); }
+    if (corpo) apagarSubida(corpo.subida); // já copiada para a auditoria, ou inútil: cada tentativa volta a carregar
+    return falha ? erro(res, falha.codigo || 400, falha.message, falha.campo) : json(res, 200, { id });
   }
   m = /^\/api\/auditorias\/([^/]+)$/.exec(p);
   if (m && req.method === 'GET') { const a = idValido(m[1]) && auditoria(m[1]); return a ? json(res, 200, a) : erro(res, 404, 'Auditoria não encontrada.'); }
@@ -298,7 +324,9 @@ async function tratar(req, res) {
     if (!fs.existsSync(path.join(a.pasta, 'brutos.json'))) return erro(res, 400, 'Esta auditoria não tem resultados brutos para regenerar.');
     const corpo = JSON.parse((await lerCorpo(req)).toString('utf8') || '{}');
     const idioma = corpo.idioma === 'pt' ? 'pt' : 'es';
-    executar({ id: a.id, tipo: 'regenerar', idioma, projeto: a.projeto, args: ['--regenerar', path.join(a.pasta, 'resultados.json'), '--idioma', idioma] });
+    const t = reservar({ id: a.id, tipo: 'regenerar', idioma, projeto: a.projeto });
+    if (!t) return erro(res, 409, 'Já há um trabalho em curso. Espere que termine.');
+    try { executar(t, { id: a.id, tipo: 'regenerar', idioma, projeto: a.projeto, args: ['--regenerar', path.join(a.pasta, 'resultados.json'), '--idioma', idioma] }); } catch (e) { libertar(t); throw e; }
     return json(res, 200, { id: a.id });
   }
   if (req.method === 'POST' && p === '/api/trabalho/cancelar') {
@@ -345,8 +373,8 @@ function encerrar() {
 function iniciar() {
   return new Promise((ok, falha) => {
     servidor.once('error', falha);
-    servidor.listen(PORTA, '127.0.0.1', () => ok({ url: `http://127.0.0.1:${PORTA}/`, dados: DADOS }));
+    servidor.listen(PORTA, '127.0.0.1', () => { try { arrumar(); } catch (e) { console.error('Não foi possível arrumar os dados anteriores:', e.message); } ok({ url: `http://127.0.0.1:${PORTA}/`, dados: DADOS }); });
   });
 }
 
-module.exports = { iniciar, PORTA, DADOS };
+module.exports = { iniciar, procurarRaiz, PORTA, DADOS };

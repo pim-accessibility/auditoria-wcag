@@ -19,12 +19,13 @@
 <main id="principal" class="contentor" tabindex="-1">
   <h1>Auditoria de acessibilidade WCAG 2.2 A/AA</h1>
   <p class="aviso">A ferramenta nunca declara um critério como conforme. Os resultados são para validar pelo auditor.</p>
+  <p id="anuncio" class="visualmente-oculto" role="status"></p>
   <div id="mensagem-fecho" role="alert" class="mensagem" hidden></div>
 
   <section aria-labelledby="t-nova" id="sec-nova">
     <h2 id="t-nova">Nova auditoria</h2>
     <form id="form" novalidate>
-      <div id="erros" class="caixa-erros" tabindex="-1" hidden>
+      <div id="erros" class="caixa-erros" role="group" aria-labelledby="t-erros" tabindex="-1" hidden>
         <h3 id="t-erros">Corrija o seguinte antes de iniciar</h3>
         <ul id="lista-erros"></ul>
       </div>
@@ -86,7 +87,6 @@
     <h2 id="t-progresso" tabindex="-1">Auditoria em curso</h2>
     <p id="fase" class="fase">A preparar…</p>
     <progress id="barra" aria-labelledby="t-progresso" aria-describedby="fase"></progress>
-    <p id="anuncio" class="visualmente-oculto" aria-live="polite"></p>
     <details>
       <summary>Registo da execução</summary>
       <pre id="registo" role="region" tabindex="0" aria-label="Registo da execução"></pre>

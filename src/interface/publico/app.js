@@ -11,7 +11,7 @@
   async function api(metodo, url, corpo, bruto) {
     const r = await fetch(url, { method: metodo, headers: { 'X-Auditoria': '1', ...(bruto ? { 'Content-Type': 'application/octet-stream' } : corpo ? { 'Content-Type': 'application/json' } : {}) }, body: bruto || (corpo ? JSON.stringify(corpo) : undefined) });
     const j = await r.json().catch(() => ({}));
-    if (!r.ok) { const e = new Error(j.erro || `Erro ${r.status}`); e.codigo = r.status; throw e; }
+    if (!r.ok) { const e = new Error(j.erro || `Erro ${r.status}`); e.codigo = r.status; e.campo = j.campo; throw e; }
     return j;
   }
 
@@ -26,7 +26,10 @@
       const r = await api('GET', '/api/auditorias');
       auditorias = r.auditorias;
       $('#pasta-dados').textContent = `As auditorias ficam guardadas em ${r.dados}.`;
+      // Redesenhar a tabela não pode tirar o foco a quem está nela
+      const f = document.activeElement, b = $('#historico').contains(f) ? f : null;
       desenharHistorico();
+      if (b) ([...$('#historico').querySelectorAll('button')].find((x) => x.dataset.ver === b.dataset.ver && x.dataset.remover === b.dataset.remover) || $('#t-historico')).focus();
     } catch (e) { $('#historico').innerHTML = `<p class="mensagem erro">Não foi possível ler o histórico: ${esc(e.message)}</p>`; }
   }
   function entradaTexto(a) {
@@ -36,6 +39,18 @@
     return p.join(' · ');
   }
   const resumoCurto = (a) => (a.resumen ? `confirmados: ${a.resumen.patrones.confirmado} · a validar: ${a.resumen.patrones.validar} · descartados: ${a.resumen.patrones.descartado}` : '—');
+  // Partes da análise que falharam (resumen.incompleta): os critérios afetados não podem ser lidos como «sem erros»
+  const incompleta = (a) => (a && a.resumen && a.resumen.incompleta) || null;
+  function avisoIncompleta(a) {
+    const i = incompleta(a); if (!i) return '';
+    const nomes = (l) => l.map((k) => (a.nomesPaginas || [])[k] || `página ${k + 1}`).map(esc).join('; ');
+    const linhas = [];
+    if ((i.paginas || []).length) linhas.push(`Páginas não analisadas: ${nomes(i.paginas)}.`);
+    if ((i.qualweb || []).length) linhas.push(`Sem resultados do QualWeb: ${nomes(i.qualweb)}.`);
+    if ((i.navegador || []).length) linhas.push(`Sem resultados do navegador (axe-core e Playwright): ${nomes(i.navegador)}.`);
+    if (i.avisos) linhas.push(`Verificações com aviso: ${esc(i.avisos)}.`);
+    return `<div class="mensagem erro" id="aviso-incompleta"><p><strong>Auditoria incompleta.</strong> Parte dos testes automáticos não correu ou não terminou, por isso podem faltar problemas. O detalhe está no relatório. Repita a auditoria ou teste essas páginas à mão.</p>${linhas.length ? `<ul>${linhas.map((l) => `<li>${l}</li>`).join('')}</ul>` : ''}</div>`;
+  }
   function desenharHistorico() {
     if (!auditorias.length) { $('#historico').innerHTML = '<p>Ainda não há auditorias.</p>'; return; }
     $('#historico').innerHTML = `<div class="tabela" role="region" aria-labelledby="cap-historico" tabindex="0"><table>
@@ -43,7 +58,7 @@
       <thead><tr><th scope="col">Data</th><th scope="col">Projeto</th><th scope="col">O que foi analisado</th><th scope="col">Estado</th><th scope="col">Problemas distintos</th><th scope="col">Ação</th></tr></thead>
       <tbody>${auditorias.map((a) => `<tr>
         <td>${esc(data(a.criada))}</td><th scope="row">${esc(a.projeto)}</th><td>${esc(entradaTexto(a))}</td>
-        <td class="estado estado-${esc(a.estado)}">${esc(ESTADOS[a.estado] || a.estado)}</td><td>${esc(resumoCurto(a))}</td>
+        <td class="estado estado-${esc(a.estado)}">${esc(ESTADOS[a.estado] || a.estado)}${incompleta(a) ? ' (incompleta)' : ''}</td><td>${esc(resumoCurto(a))}</td>
         <td><button type="button" class="botao secundario pequeno" data-ver="${esc(a.id)}">Ver resultado<span class="visualmente-oculto"> de ${esc(a.projeto)}, ${esc(data(a.criada))}</span></button>
           <button type="button" class="botao secundario pequeno" data-remover="${esc(a.id)}">Remover<span class="visualmente-oculto"> ${esc(a.projeto)}, ${esc(data(a.criada))}</span></button></td></tr>`).join('')}</tbody></table></div>
       <button type="button" class="botao secundario" data-remover="todas">Remover todas</button>`;
@@ -90,6 +105,7 @@
       <p class="sec">${esc(entradaTexto(a))}</p>
       ${a.estado === 'erro' ? `<p class="mensagem erro">A auditoria terminou com um erro: ${esc(a.erro || 'ver o registo')}. O registo completo está em auditoria.log, na pasta da auditoria.</p>` : ''}
       ${a.estado === 'cancelada' || a.estado === 'interrompida' ? '<p class="mensagem erro">A auditoria não chegou ao fim. Inicie-a de novo para obter resultados.</p>' : ''}
+      ${avisoIncompleta(a)}
       ${s ? `<h3>Problemas distintos</h3><dl class="resumo">
         <div><dt>Erros confirmados</dt><dd>${s.patrones.confirmado}</dd></div>
         <div><dt>A validar</dt><dd>${s.patrones.validar}</dd></div>
@@ -170,28 +186,55 @@
   }
   function juntarRegisto(l) { const r = $('#registo'); const fim = r.scrollTop + r.clientHeight >= r.scrollHeight - 10; r.textContent += l + '\n'; if (fim) r.scrollTop = r.scrollHeight; }
 
+  // Mostra o fim de um trabalho. O foco só muda se estava no progresso, no resultado substituído ou em lado nenhum
+  function terminar(f) {
+    const foco = document.activeElement;
+    const noResultado = $('#resultado').contains(foco);
+    const livre = !foco || foco === document.body || foco === $('#principal') || $('#sec-progresso').contains(foco);
+    if (!emCurso || !emCurso.local) esconderProgresso();
+    const nome = f.tipo === 'regenerar' ? `Geração dos relatórios em ${LINGUAS[f.idioma]}` : 'Auditoria';
+    const res = f.auditoria && f.auditoria.resumen ? ` ${resumoCurto(f.auditoria)}.` : '';
+    anunciar(f.estado === 'concluida' ? `${nome} concluída${incompleta(f.auditoria) ? ', mas incompleta: parte dos testes não correu' : ''}.${res}` : f.estado === 'cancelada' ? `${nome} cancelada.` : f.estado === 'interrompida' ? `${nome} interrompida.` : `${nome} terminou com um erro.`);
+    // Quem está a consultar outra auditoria fica onde está; a nova aparece na lista
+    if (f.auditoria && !(noResultado && atual && atual.id !== f.auditoria.id)) mostrarResultado(f.auditoria, livre || noResultado);
+    else if (livre) $('#t-historico').focus();
+    carregarHistorico();
+  }
+  // A ligação caiu e o trabalho acabou entretanto: vai buscar o fim que se perdeu
+  async function fimPerdido(t) {
+    try {
+      const a = await api('GET', `/api/auditorias/${encodeURIComponent(t.id)}`);
+      if (emCurso !== t) return;
+      const estado = t.tipo === 'regenerar' ? (a.ultimaRegeneracao || {}).estado || 'erro' : a.estado;
+      terminar({ tipo: t.tipo, idioma: t.idioma, estado, auditoria: a });
+    } catch (x) { if (emCurso === t) { esconderProgresso(); anunciar('O trabalho em curso já terminou.'); carregarHistorico(); } }
+  }
+
   function ligarEventos() {
     const es = new EventSource('/api/eventos');
-    es.addEventListener('estado', (e) => { const t = JSON.parse(e.data); if (t && (!emCurso || emCurso.id !== t.id || emCurso.tipo !== t.tipo)) mostrarProgresso(t, false); });
+    let ligacoes = 0;
+    es.addEventListener('open', () => { if (++ligacoes > 1) reporRegisto(); });
+    es.addEventListener('estado', (e) => {
+      const t = JSON.parse(e.data);
+      // «local»: ainda a enviar ficheiros, o servidor não conhece este trabalho
+      if (!t) { if (emCurso && !emCurso.local) fimPerdido(emCurso); return; }
+      if (!emCurso || emCurso.id !== t.id || emCurso.tipo !== t.tipo) mostrarProgresso(t, false);
+      else { emCurso.progresso = t.progresso; atualizarProgresso(t.progresso, emCurso); }
+    });
     es.addEventListener('progresso', (e) => { if (emCurso) { emCurso.progresso = JSON.parse(e.data); atualizarProgresso(emCurso.progresso, emCurso); } });
     es.addEventListener('linha', (e) => juntarRegisto(JSON.parse(e.data)));
-    es.addEventListener('fim', (e) => {
-      const f = JSON.parse(e.data);
-      esconderProgresso();
-      const nome = f.tipo === 'regenerar' ? `Relatórios em ${LINGUAS[f.idioma]}` : 'Auditoria';
-      const msg = f.estado === 'concluida' ? `${nome} concluída.${f.auditoria && f.auditoria.resumen ? ` ${resumoCurto(f.auditoria)}.` : ''}` : f.estado === 'cancelada' ? `${nome} cancelada.` : `${nome} terminou com um erro.`;
-      anunciar(msg);
-      if (f.auditoria) mostrarResultado(f.auditoria, true);
-      carregarHistorico();
-    });
+    es.addEventListener('fim', (e) => terminar(JSON.parse(e.data)));
     es.addEventListener('encerrar', () => { es.close(); fechada(); });
     return es;
+  }
+  async function reporRegisto() {
+    try { const r = await api('GET', '/api/estado'); if (r.trabalho) { $('#registo').textContent = ''; r.linhas.forEach(juntarRegisto); } } catch (e) { /* volta a tentar na próxima ligação */ }
   }
   async function recuperarEstado() {
     try {
       const r = await api('GET', '/api/estado');
       $('#versao').textContent = `· versão ${r.versao}`;
-      if (r.trabalho) { mostrarProgresso(r.trabalho, false); r.linhas.forEach(juntarRegisto); }
+      if (r.trabalho) { mostrarProgresso(r.trabalho, false); $('#registo').textContent = ''; r.linhas.forEach(juntarRegisto); }
     } catch (e) { /* servidor ainda a arrancar */ }
   }
 
@@ -204,7 +247,7 @@
   function mostrarErros(lista) {
     const ul = $('#lista-erros');
     for (const { campo, texto } of lista) {
-      const el = document.getElementById(campo);
+      const el = campo && document.getElementById(campo); // sem campo: erro do servidor, não de um campo
       const id = `erro-${campo}`;
       if (el && !document.getElementById(id)) {
         el.setAttribute('aria-invalid', 'true');
@@ -212,8 +255,9 @@
         const p = document.createElement('p'); p.className = 'erro-campo'; p.id = id; p.textContent = `Erro: ${texto}`;
         el.parentNode.insertBefore(p, el);
       }
-      ul.insertAdjacentHTML('beforeend', `<li><a href="#${esc(campo)}">${esc(texto)}</a></li>`);
+      ul.insertAdjacentHTML('beforeend', el ? `<li><a href="#${esc(campo)}">${esc(texto)}</a></li>` : `<li>${esc(texto)}</li>`);
     }
+    $('#t-erros').textContent = lista.some((x) => x.campo) ? 'Corrija o seguinte antes de iniciar' : 'Não foi possível iniciar a auditoria';
     $('#erros').hidden = false; $('#erros').focus();
   }
   $('#lista-erros').addEventListener('click', (e) => { const a = e.target.closest('a'); if (!a) return; e.preventDefault(); const el = document.getElementById(a.getAttribute('href').slice(1)); if (el) el.focus(); });
@@ -229,14 +273,15 @@
         feitos++; atualizarProgresso({ fase: 'envio', i: feitos, n: lista.length });
       }
     };
-    await Promise.all([1, 2, 3, 4].map(trabalhador));
+    try { await Promise.all([1, 2, 3, 4].map(trabalhador)); }
+    catch (x) { fila.length = 0; api('DELETE', `/api/subidas/${id}`).catch(() => {}); throw x; }
     return id;
   }
 
   $('#form').addEventListener('submit', async (e) => {
     e.preventDefault();
     limparErros();
-    if (emCurso) { mostrarErros([{ campo: 'iniciar', texto: 'Já há um trabalho em curso. Espere que termine ou cancele-o.' }]); return; }
+    if (emCurso) { mostrarErros([{ campo: null, texto: 'Já há um trabalho em curso. Espere que termine ou cancele-o.' }]); return; }
     const urls = $('#urls').value.split(/\s*\n\s*/).map((s) => s.trim()).filter(Boolean);
     const ficheiro = $('#ficheiro').files[0] || null;
     const pasta = [...$('#pasta').files];
@@ -256,7 +301,7 @@
 
     const projeto = $('#projeto').value.trim();
     const idioma = document.querySelector('input[name="idioma"]:checked').value;
-    mostrarProgresso({ tipo: 'auditoria', projeto: projeto || 'a preparar', progresso: null }, true);
+    mostrarProgresso({ local: true, tipo: 'auditoria', idioma, projeto: projeto || 'a preparar', progresso: null }, true);
     try {
       let subida = null, nomeEntrada = null;
       if (ficheiro) { subida = await enviarFicheiros([{ ficheiro, caminho: ficheiro.name }]); nomeEntrada = ficheiro.name.replace(/\.(zip|html?)$/i, ''); }
@@ -266,10 +311,13 @@
         nomeEntrada = (pasta[0].webkitRelativePath || '').split('/')[0] || null;
       }
       atualizarProgresso({ fase: 'inicio' });
-      await api('POST', '/api/auditorias', { urls, subida, nomeEntrada, paginas, idioma, projeto, evidencias: $('#evidencias').checked, leitor: $('#leitor').checked });
+      const { id } = await api('POST', '/api/auditorias', { urls, subida, nomeEntrada, paginas, idioma, projeto, evidencias: $('#evidencias').checked, leitor: $('#leitor').checked });
+      if (emCurso && emCurso.local) { emCurso.id = id; emCurso.local = false; } // o evento «estado» pode ter-se perdido
     } catch (x) {
-      esconderProgresso();
-      mostrarErros([{ campo: 'urls', texto: x.message }]);
+      if (emCurso && emCurso.local) esconderProgresso();
+      const campo = x.campo === 'ficheiro' && !ficheiro ? 'pasta' : x.campo || null;
+      mostrarErros([{ campo, texto: x instanceof TypeError ? 'Não foi possível falar com a ferramenta. Confirme que ainda está aberta e tente outra vez.' : x.message }]);
+      if (x.codigo === 409) recuperarEstado();
     }
   });
 

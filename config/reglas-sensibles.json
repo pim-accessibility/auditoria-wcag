@@ -29,6 +29,11 @@
       "reglas": ["qualweb:QW-ACT-R13", "qualweb:QW-ACT-R20", "qualweb:QW-ACT-R25", "qualweb:QW-ACT-R27", "qualweb:QW-ACT-R28", "qualweb:QW-ACT-R33", "qualweb:QW-ACT-R34", "qualweb:QW-ACT-R38", "qualweb:QW-ACT-R43", "qualweb:QW-ACT-R65", "qualweb:QW-ACT-R70", "qualweb:QW-ACT-R77",
                  "axe:aria-allowed-attr", "axe:aria-conditional-attr", "axe:aria-prohibited-attr", "axe:aria-required-attr", "axe:aria-required-children", "axe:aria-required-parent", "axe:aria-roles", "axe:aria-deprecated-role", "axe:aria-roledescription", "axe:aria-valid-attr", "axe:aria-valid-attr-value", "axe:aria-hidden-focus", "axe:nested-interactive", "axe:scrollable-region-focusable", "axe:presentation-role-conflict", "axe:aria-braille-equivalent",
                  "playwright:arrastre-candidato"]
+    },
+    {
+      "id": "excepciones-del-criterio",
+      "nombre": { "es": "Excepciones del criterio que la herramienta no comprueba", "pt": "Exceções do critério que a ferramenta não verifica" },
+      "reglas": ["axe:target-size", "qualweb:QW-ACT-R7", "qualweb:QW-WCAG-T26", "qualweb:QW-WCAG-T8"]
     }
   ]
 }

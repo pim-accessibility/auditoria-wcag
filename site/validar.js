@@ -9,11 +9,11 @@
   $('#voltar').href = manual ? './' : `./?auditoria=${id}`;
 
   // No GitHub os relatórios estão em relatorios/; no computador, em historico/
-  let base, dados, testes, e;
+  let base, dados, testes, e, lida = null;
   if (manual) { try { dados = { manual: true, proyecto: '', idioma: 'es', paginas: [], patrones: [], criterios: await (await fetch('criterios.json')).json() }; } catch (x) { return parar('Não foi possível ler os critérios. Recarregue a página.'); } } else for (const b of [`relatorios/${id}/`, `historico/${id}/`]) { try { const r = await fetch(`${b}validacao.json`, { cache: 'no-store' }); if (r.ok) { dados = await r.json(); base = b; break; } } catch (x) { /* tenta o outro */ } }
   if (!dados) return parar('Esta auditoria não existe ou foi feita com uma versão anterior do kit. Repita a auditoria para fazer os testes manuais.');
   try { testes = await (await fetch('testes.json')).json(); if (manual) testes = testes.filter((t) => !['T01', 'T02'].includes(t.id)); /* só confirmam a auditoria automática */ } catch (x) { return parar('Não foi possível ler a lista de testes. Recarregue a página.'); }
-  try { const g = await V.armazem.ler(id); e = g ? V.limpar(g, id) : V.vazio(id); } catch (x) { e = V.vazio(id); $('#alerta').textContent = 'Este navegador não deixa guardar as anotações. Guarde uma cópia de segurança antes de fechar.'; }
+  try { const g = await V.armazem.ler(id); e = g ? V.migrar(V.limpar(g, id), dados) : V.vazio(id); lida = V.versaoDe(g); /* se a leitura falhar, fica null e nada é escrito por cima */ } catch (x) { e = V.vazio(id); $('#alerta').textContent = 'Este navegador não deixa guardar as anotações. Guarde uma cópia de segurança antes de fechar.'; }
   let idioma = manual ? e.idioma : dados.idioma; const relatorio = `${base}informe-${idioma}.html`;
   if (manual) {
     $('#projeto').textContent = 'Checklist sem auditoria automática. Se depois fizer a auditoria do mesmo site, pode levar estas anotações para lá.';
@@ -21,25 +21,39 @@
   } else {
     $('#projeto').innerHTML = `<strong>${esc(dados.proyecto)}</strong> · <a href="${relatorio}">Ver o relatório automático</a>`;
     document.title = `Testes manuais · ${dados.proyecto}`;
+    if (dados.incompleta) { $('#incompleta').textContent = 'Auditoria automática incompleta: algumas análises falharam ou não terminaram. Veja o aviso no início do relatório antes de decidir.'; $('#incompleta').hidden = false; }
   }
 
   // ---------- guardar
-  let relogio = null, sujo = false;
+  let relogio = null, sujo = false, conflito = false, sair = false, fila = Promise.resolve();
   const reg = (tid) => (e.testes[tid] = e.testes[tid] || { r: '', erros: [], nota: '' });
-  async function gravar() {
-    clearTimeout(relogio); relogio = null; if (!sujo) return; sujo = false; e.atualizado = new Date().toISOString();
-    try { await V.armazem.gravar(e); $('#guardado').textContent = `Guardado neste navegador às ${new Date().toLocaleTimeString('pt-PT', { timeStyle: 'short' })}.`; $('#alerta').textContent = ''; } catch (x) { sujo = true; $('#alerta').textContent = 'Não foi possível guardar neste navegador. Guarde já uma cópia de segurança.'; }
+  // Uma gravação de cada vez; devolve false se as anotações não ficaram guardadas
+  const gravar = () => (fila = fila.then(gravarJa));
+  async function gravarJa() {
+    clearTimeout(relogio); relogio = null; if (conflito) return false; if (!sujo) return true; sujo = false; e.atualizado = new Date().toISOString();
+    try {
+      const r = await V.armazem.gravar(e, lida); if (r.conflito) { sujo = true; avisarConflito(); return false; }
+      lida = r.versao; $('#guardado').textContent = `Guardado neste navegador às ${new Date().toLocaleTimeString('pt-PT', { timeStyle: 'short' })}.`; $('#alerta').textContent = ''; return true;
+    } catch (x) { sujo = true; $('#alerta').textContent = 'Não foi possível guardar neste navegador. Guarde já uma cópia de segurança.'; return false; }
   }
+  // Outro separador gravou entretanto: não se escreve por cima
+  function avisarConflito() {
+    conflito = true; $('#guardado').textContent = 'As últimas alterações não estão guardadas.';
+    $('#alerta').textContent = 'Esta checklist foi alterada noutro separador. Para não apagar essas anotações, as deste separador deixaram de ser guardadas.';
+    $('#conflito').hidden = false;
+  }
+  $('#conflito-copia').addEventListener('click', () => guardarCopia());
+  $('#conflito-recarregar').addEventListener('click', () => confirmar('Recarregar a página?', 'Mostra as anotações do outro separador. As alterações deste separador que não foram guardadas perdem-se, a não ser que guarde primeiro uma cópia.', 'Recarregar', () => { sair = true; location.reload(); }));
   function mudou() { sujo = true; clearTimeout(relogio); relogio = setTimeout(gravar, 400); contas(); }
   addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') gravar(); });
-  addEventListener('beforeunload', (ev) => { if (sujo) { gravar(); ev.preventDefault(); } });
+  addEventListener('beforeunload', (ev) => { if (sujo && !sair) { gravar(); ev.preventDefault(); } });
 
   const fases = [...new Set(testes.map((t) => t.fase.pt))];
   function contas() {
     const n = V.contar(dados, testes, e);
     $('#progresso').textContent = `${n.feitos} de ${n.testes} testes feitos · ${n.falhas} com falhas · ${n.erros} ${n.erros === 1 ? 'erro apontado' : 'erros apontados'}${manual ? '' : ` · ${n.decididos} de ${n.decisoes} resultados decididos`}`;
     const f = n.testes - n.feitos, d = n.decisoes - n.decididos;
-    $('#final-estado').textContent = f || d ? `Ainda faltam ${f} testes${manual ? '' : ` e ${d} decisões`}. Pode gerar o relatório agora: esses critérios aparecem como pendentes.` : manual ? 'Todos os testes estão feitos.' : 'Todos os testes e decisões estão feitos.';
+    $('#final-estado').textContent = f || d ? `Ainda faltam ${f} testes${manual ? '' : ` e ${d} decisões`}. Pode gerar o relatório agora: esses critérios aparecem como pendentes.` : n.reconfirmar ? `Há ${n.reconfirmar} ${n.reconfirmar === 1 ? 'decisão' : 'decisões'} a reconfirmar: esses critérios aparecem como pendentes.` : manual ? 'Todos os testes estão feitos.' : 'Todos os testes e decisões estão feitos.';
     fases.forEach((x, i) => { const l = testes.filter((t) => t.fase.pt === x); $(`#conta-${i}`).textContent = `(${l.filter((t) => V.teste(e, t.id).r).length} de ${l.length})`; });
   }
 
@@ -50,9 +64,9 @@
   function htmlErro(t, x, i) {
     const p = `${t.id}-${x.id}`;
     return `<div class="erro-manual" role="group" aria-labelledby="${p}-h" data-erro="${x.id}"><h5 id="${p}-h">Erro ${i + 1}</h5>
-      <div class="campo"><label for="${p}-t">O que está mal</label><textarea id="${p}-t" data-c="titulo" rows="2">${esc(x.titulo)}</textarea></div>
-      <div class="campo"><label for="${p}-o">Onde (página e elemento)</label><input type="text" id="${p}-o" data-c="onde" value="${esc(x.onde)}"></div>
-      <div class="campo"><label for="${p}-p">Como repetir (opcional)</label><textarea id="${p}-p" data-c="passos" rows="2">${esc(x.passos)}</textarea></div>
+      <div class="campo"><label for="${p}-t">O que está mal</label><textarea id="${p}-t" data-c="titulo" rows="2" maxlength="${V.LIMITE_TEXTO}">${esc(x.titulo)}</textarea></div>
+      <div class="campo"><label for="${p}-o">Onde (página e elemento)</label><input type="text" id="${p}-o" data-c="onde" maxlength="${V.LIMITE_TEXTO}" value="${esc(x.onde)}"></div>
+      <div class="campo"><label for="${p}-p">Como repetir (opcional)</label><textarea id="${p}-p" data-c="passos" rows="2" maxlength="${V.LIMITE_TEXTO}">${esc(x.passos)}</textarea></div>
       ${t.criterios.length > 1 ? `<fieldset><legend>Critérios que falham</legend><div class="opcoes">${t.criterios.map((c) => `<div class="opcao"><input type="checkbox" id="${p}-${c}" data-crit="${c}"${x.criterios.includes(c) ? ' checked' : ''}><label for="${p}-${c}">${esc(nomeCrit(c))}</label></div>`).join('')}</div><p class="ajuda">Se não escolher nenhum, contam todos.</p></fieldset>` : ''}
       <div class="campo"><label for="${p}-g">Gravidade</label><select id="${p}-g" data-c="gravidade">${[['alta', 'Alta'], ['media', 'Média'], ['baixa', 'Baixa']].map(([k, r]) => `<option value="${k}"${k === x.gravidade ? ' selected' : ''}>${r}</option>`).join('')}</select></div>
       <div class="campo"><label for="${p}-i">Captura de ecrã (opcional)</label><p class="ajuda" id="${p}-ia">Escolha um ficheiro ou cole a imagem em «O que está mal».</p><input type="file" id="${p}-i" data-img accept="image/*" aria-describedby="${p}-ia"><div data-ver>${x.img ? htmlImg(x, i) : ''}</div></div>
@@ -67,7 +81,7 @@
       ${radios(`r-${t.id}`, R, r.r)}
       <div id="erros-${t.id}">${r.erros.map((x, j) => htmlErro(t, x, j)).join('')}</div>
       <button type="button" class="botao secundario pequeno" data-novo-erro>Apontar erro<span class="visualmente-oculto"> em ${esc(t.nome.pt)}</span></button>
-      <div class="campo"><label for="nota-${t.id}">Nota (opcional)</label><textarea class="nota" id="nota-${t.id}" data-nota rows="1">${esc(r.nota)}</textarea></div></fieldset>`; }).join('')}</div>`).join('');
+      <div class="campo"><label for="nota-${t.id}">Nota (opcional)</label><textarea class="nota" id="nota-${t.id}" data-nota rows="1" maxlength="${V.LIMITE_TEXTO}">${esc(r.nota)}</textarea></div></fieldset>`; }).join('')}</div>`).join('');
   }
   const doTeste = (el) => { const f = el.closest('[data-teste]'); return f && testes.find((t) => t.id === f.dataset.teste); };
   const doErro = (el) => { const b = el.closest('[data-erro]'); return b && V.teste(e, doTeste(el).id).erros.find((x) => x.id === b.dataset.erro); };
@@ -110,14 +124,25 @@
   });
 
   // ---------- decisões
+  const DEC = { erro: 'É erro', nao: 'Não é erro', na: 'Não se aplica', '': 'sem decisão' };
+  const antiga = (a) => `Decisão anterior: <strong>${DEC[a.d || '']}</strong>.${a.nota ? ` Nota anterior: <span style="white-space:pre-line">${esc(a.nota)}</span>` : ''}`;
+  // Decisões que deixaram de se aplicar: o padrão mudou (fica no próprio bloco) ou já não existe (só na lista)
+  function desenharReconfirmar() {
+    const mudadas = dados.patrones.filter((g) => V.decisaoDe(e, g).reconfirmar), soltas = V.orfas(dados, e), n = mudadas.length + soltas.length;
+    $('#reconfirmar').innerHTML = !n ? '' : `<div class="aviso"><h3 id="t-reconfirmar" tabindex="-1">Decisões a reconfirmar (${n})</h3><p>Os resultados automáticos mudaram depois destas decisões, por isso elas não contam. Os critérios ficam pendentes até decidir outra vez.</p>
+      <ul>${mudadas.map((g) => `<li><a href="#d-${g.id}">${g.id} · ${esc(g.nombre.pt)}</a>: os elementos afetados mudaram.</li>`).join('')}${soltas.map((o) => `<li>${esc(o.rotulo)}${o.nome ? ` · ${esc(o.nome.pt)}` : ''}${o.criterios.length ? ` (${o.criterios.map((c) => esc(nomeCrit(c))).join('; ')})` : ''}: já não corresponde a nenhum resultado. ${antiga(o)} <button type="button" class="botao secundario pequeno" data-retirar="${esc(o.chave)}">Retirar da lista<span class="visualmente-oculto">: ${esc(o.rotulo)}</span></button></li>`).join('')}</ul></div>`;
+  }
+  $('#reconfirmar').addEventListener('click', (ev) => { const b = ev.target.closest('[data-retirar]'); if (b) confirmar('Retirar esta decisão?', 'A decisão e a nota antigas são apagadas. O critério deixa de ficar pendente por causa delas.', 'Retirar', () => { delete e.decisoes[b.dataset.retirar]; desenharReconfirmar(); mudou(); ($('#t-reconfirmar') || $('#t-decisoes')).focus(); }); });
   function desenharDecisoes() {
-    const bloco = (titulo, l) => `<h3>${titulo} (${l.length})</h3>${l.length ? l.map((g) => { const d = e.decisoes[g.id] || {}; const conf = g.estado === 'confirmado'; return `<fieldset class="teste" data-decisao="${g.id}"><legend><h4>${g.id} · ${esc(g.nombre.pt)}</h4></legend>
+    desenharReconfirmar();
+    const bloco = (titulo, l) => `<h3>${titulo} (${l.length})</h3>${l.length ? l.map((g) => { const d = V.decisaoDe(e, g); const conf = g.estado === 'confirmado'; return `<fieldset class="teste" id="d-${g.id}" tabindex="-1" data-decisao="${g.id}"><legend><h4>${g.id} · ${esc(g.nombre.pt)}</h4></legend>
       <p class="ajuda">Critérios: ${g.criterios.map((c) => esc(nomeCrit(c))).join('; ')}. Elementos: ${g.veces}.</p><p><a href="${relatorio}#t-${g.id}">Ver ${g.id} no relatório</a></p>
-      ${radios(`d-${g.id}`, conf ? [['', 'É erro'], ['nao', 'Não é erro'], ['na', 'Não se aplica']] : [['', 'Por decidir'], ['erro', 'É erro'], ['nao', 'Não é erro'], ['na', 'Não se aplica']], conf && d.d === 'erro' ? '' : d.d || '')}
-      <div class="campo"><label for="dn-${g.id}">Nota (opcional)</label><textarea class="nota" id="dn-${g.id}" rows="1">${esc(d.nota)}</textarea></div></fieldset>`; }).join('') : '<p>Nenhum.</p>'}`;
+      ${d.anterior ? `<p class="aviso">${d.reconfirmar ? '<span data-reconf><strong>A reconfirmar:</strong> os elementos afetados mudaram depois da decisão. </span>' : ''}${antiga(d.anterior)}</p>` : ''}
+      ${radios(`d-${g.id}`, conf ? [['', 'É erro'], ['nao', 'Não é erro'], ['na', 'Não se aplica']] : [['', 'Por decidir'], ['erro', 'É erro'], ['nao', 'Não é erro'], ['na', 'Não se aplica']], d.reconfirmar && conf ? null : conf && d.d === 'erro' ? '' : d.d)}
+      <div class="campo"><label for="dn-${g.id}">Nota (opcional)</label><textarea class="nota" id="dn-${g.id}" rows="1" maxlength="${V.LIMITE_TEXTO}">${esc(d.nota)}</textarea></div></fieldset>`; }).join('') : '<p>Nenhum.</p>'}`;
     $('#decisoes').innerHTML = bloco('A validar', dados.patrones.filter((g) => g.estado === 'validar')) + bloco('Erros confirmados', dados.patrones.filter((g) => g.estado === 'confirmado'));
   }
-  $('#decisoes').addEventListener('input', (ev) => { const f = ev.target.closest('[data-decisao]'); if (!f) return; const d = (e.decisoes[f.dataset.decisao] = e.decisoes[f.dataset.decisao] || { d: '', nota: '' }); if (ev.target.type === 'radio') d.d = ev.target.value; else d.nota = ev.target.value; mudou(); });
+  $('#decisoes').addEventListener('input', (ev) => { const f = ev.target.closest('[data-decisao]'); if (!f) return; const g = dados.patrones.find((x) => x.id === f.dataset.decisao); V.decidir(e, g, ev.target.type === 'radio' ? 'd' : 'nota', ev.target.value); const r = $('[data-reconf]', f); if (r && !V.decisaoDe(e, g).reconfirmar) r.remove(); desenharReconfirmar(); mudou(); });
 
   // ---------- relatório final
   const nome = manual ? 'testes-manuais' : `auditoria-final-${id}`;
@@ -166,14 +191,15 @@
   function confirmar(titulo, texto, sim, fn) { $('#t-confirmar').textContent = titulo; $('#d-confirmar').textContent = texto; const b = $('#confirmar-sim'); b.textContent = sim; b.onclick = () => { $('#confirmar').close(); fn(); }; $('#confirmar').showModal(); $('#confirmar-nao').focus(); }
   $('#confirmar-nao').addEventListener('click', () => $('#confirmar').close());
   const temNotas = () => Object.values(e.testes).some((t) => t.r || t.nota || t.erros.length) || Object.values(e.decisoes).some((d) => d.d || d.nota) || !!e.projeto;
-  const trocar = (novo, msg) => { e = novo; tudo(); sujo = true; gravar(); $('#final-aviso').className = ''; $('#final-aviso').textContent = msg; };
-  $('#copia-guardar').addEventListener('click', async () => { await gravar(); descarregar(new Blob([JSON.stringify(e)], { type: 'application/json' }), `copia-testes-manuais-${id}.json`); $('#final-aviso').className = ''; $('#final-aviso').textContent = 'Cópia guardada.'; });
+  const trocar = async (novo, msg) => { e = novo; tudo(); sujo = true; const ok = await gravar(); $('#final-aviso').className = ok ? '' : 'mensagem erro'; $('#final-aviso').textContent = ok ? msg : 'A página mudou, mas a alteração não ficou guardada neste navegador. Veja o aviso no início.'; };
+  async function guardarCopia() { await gravar(); descarregar(new Blob([JSON.stringify(e)], { type: 'application/json' }), `copia-testes-manuais-${id}.json`); $('#final-aviso').className = ''; $('#final-aviso').textContent = 'Cópia guardada.'; }
+  $('#copia-guardar').addEventListener('click', guardarCopia);
   $('#copia-abrir').addEventListener('click', () => $('#copia-ficheiro').click());
   $('#copia-ficheiro').addEventListener('change', async (ev) => {
     const f = ev.target.files[0]; ev.target.value = ''; if (!f) return; let j, n;
     try { j = JSON.parse(await f.text()); n = V.limpar(j, id); } catch (x) { $('#final-aviso').className = 'mensagem erro'; $('#final-aviso').textContent = 'Este ficheiro não é uma cópia de segurança dos testes manuais.'; return; }
-    // Os números G… só valem na auditoria onde foram decididos
-    const outra = j.auditoria !== id; if (outra) n.decisoes = {};
+    // As decisões só valem na auditoria onde foram decididos
+    const outra = j.auditoria !== id; if (outra) n.decisoes = {}; else V.migrar(n, dados);
     const msg = outra ? 'Cópia aberta. Vem de outra auditoria, por isso as decisões sobre os resultados automáticos ficaram de fora.' : 'Cópia aberta.';
     if (temNotas()) confirmar('Substituir as anotações atuais?', 'O que está nesta página é trocado pelo conteúdo da cópia.', 'Substituir', () => trocar(n, msg)); else trocar(n, msg);
   });

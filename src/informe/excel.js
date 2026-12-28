@@ -3,7 +3,7 @@
 const ExcelJS = require('exceljs');
 const TEXTOS = require('./textos');
 const { POR_ID } = require('../mapeo');
-const { nombreRegla } = require('./html');
+const { nombreRegla, linhasIncompleta, faltanTexto } = require('./html');
 const { motivo: motivoFalha } = require('../carregar');
 const GUIA = require('../../config/guia.json');
 const { buscar: buscarEvidencia } = require('../evidencias');
@@ -28,6 +28,7 @@ async function generar({ datos, paginas, idioma, proyecto, fecha, versiones, rut
 
   // Resumen
   hoja(t.excel.resumen, [['', 'k', 44], ['', 'v', 60]], [
+    ...(resumen.incompleta ? [{ k: t.incompleta.t.toUpperCase(), v: `${t.incompleta.x}\n${linhasIncompleta(datos, paginas, t).map((l) => l.join(': ')).join('\n')}`.slice(0, 32000) }, { k: '', v: '' }] : []),
     { k: t.proyecto, v: proyecto }, { k: t.fecha, v: fecha }, { k: t.paginas, v: resumen.paginas }, { k: t.leitor.np, v: paginas.filter((p) => p.falha).map((p) => `${p.nombre}: ${motivoFalha(p.falha, idioma)}`).join('\n') || 0 },
     { k: t.secciones.confirmados, v: resumen.problemas.confirmado }, { k: t.secciones.validar, v: resumen.problemas.validar }, { k: t.secciones.descartados, v: resumen.problemas.descartado },
     ...Object.entries(resumen.criterios).map(([e, n]) => ({ k: t.estadosCriterio[e], v: n })),
@@ -35,8 +36,8 @@ async function generar({ datos, paginas, idioma, proyecto, fecha, versiones, rut
   ]);
 
   // Criterios
-  const hc = hoja(t.excel.criterios, [[t.col.criterio, 'c', 40], [t.col.nivel, 'n', 7], [t.col.cobertura, 'cob', 15], [t.col.estado, 'e', 32], [t.col.confirmados, 'conf', 11], [t.col.aValidar, 'val', 10], [t.col.descartados, 'des', 11], [t.col.reglas, 'r', 50], [t.col.validacion, 'va', 30], [t.extra.como, 'g', 60]],
-    criterios.map((c) => ({ c: `${c.id} ${c.nombre[idioma]}`, n: c.nivel, cob: t.cobertura[c.cobertura], e: t.estadosCriterio[c.estado], conf: c.confirmados, val: c.aValidar, des: c.descartados, r: c.reglasEjecutadas.join(', '), va: '', g: GUIA[c.id][idioma] })));
+  const hc = hoja(t.excel.criterios, [[t.col.criterio, 'c', 40], [t.col.nivel, 'n', 7], [t.col.cobertura, 'cob', 15], [t.col.estado, 'e', 32], [t.col.confirmados, 'conf', 11], [t.col.aValidar, 'val', 10], [t.col.descartados, 'des', 11], [t.col.reglas, 'r', 50], [t.col.validacion, 'va', 30], [t.extra.como, 'g', 60], ...(resumen.incompleta ? [[t.incompleta.col, 'f', 50]] : [])],
+    criterios.map((c) => ({ c: `${c.id} ${c.nombre[idioma]}`, n: c.nivel, cob: t.cobertura[c.cobertura], e: t.estadosCriterio[c.estado], conf: c.confirmados, val: c.aValidar, des: c.descartados, r: c.reglasEjecutadas.join(', '), va: '', g: GUIA[c.id][idioma], f: faltanTexto(c, paginas, t) })));
   lista(hc, 'I', idioma === 'es' ? ['Validado: cumple', 'Validado: no cumple', 'No aplica', 'Pendiente'] : ['Validado: cumpre', 'Validado: não cumpre', 'Não se aplica', 'Pendente']);
 
   // Problemas (campos del informe acordado)
@@ -45,7 +46,7 @@ async function generar({ datos, paginas, idioma, proyecto, fecha, versiones, rut
     return {
       id: p.id, pat: p.patron || '', crit: p.criterios.map((c) => `${c} ${POR_ID[c].nombre[idioma]}`).join('\n'), niv: p.nivel, pag: nomPag(p.pagina),
       comp: o.xpath || o.selector || t.sinElementos, prob: p.reglas.map((r) => nombreRegla(r, idioma)).join('\n'), evid: (o.html || '').slice(0, 1000) + (o.medida ? `\n${t.medidaTexto(o.medida)}` : ''),
-      imp: c0.impacto[idioma], rec: c0.recomendacion[idioma], sev: t.severidad[p.severidad], est: t.estadosProblema[p.estado], trab: p.estadoTrabajo,
+      imp: c0.impacto[idioma], rec: c0.recomendacion[idioma], sev: t.severidad[p.severidad], est: t.estadosProblema[p.estado], trab: t.estadosTrabajo[p.estadoTrabajo] || '—',
       herr: [...new Set(p.reglas.map((r) => r.herramienta))].join(', '), regla: p.reglas.map((r) => r.regla).join('\n'), ver: [...new Set(p.reglas.map((r) => r.version).filter(Boolean))].join('\n'),
       dec: p.motivos.map((m) => t.motivos[m] || m).join(' ') + p.sugerencias.map((s) => ' ' + t.sugerencias[s]).join(''), just: p.justificaciones.length ? p.justificaciones[0][idioma] : '', n: p.ocurrencias.length,
       cap: (() => { const f = buscarEvidencia(ev, p.pagina, p.grupo, o.xpath); return f ? { text: f, hyperlink: f } : ''; })()
@@ -53,7 +54,7 @@ async function generar({ datos, paginas, idioma, proyecto, fecha, versiones, rut
   };
   const colsProblema = [[t.col.id, 'id', 12], [idioma === 'es' ? 'Patrón' : 'Padrão', 'pat', 9], [t.col.criterio, 'crit', 30], [t.col.nivel, 'niv', 7], [t.col.pagina, 'pag', 24], [t.col.componente, 'comp', 40], [t.col.problema, 'prob', 36], [t.col.evidencia, 'evid', 50], [t.col.impacto, 'imp', 40], [t.col.recomendacion, 'rec', 40], [t.col.severidad, 'sev', 10], [t.col.estado, 'est', 16], [t.estadoTrabajo, 'trab', 14], [t.col.herramienta, 'herr', 14], [t.col.regla, 'regla', 26], [t.col.version, 'ver', 30], [t.col.decision, 'dec', 40], [t.col.justificacion, 'just', 40], [t.col.ocurrencias, 'n', 11], [t.colCaptura, 'cap', 30]];
   const hp = hoja(t.excel.problemas, colsProblema, problemas.filter((p) => p.estado !== 'descartado').map(filaProblema));
-  lista(hp, 'K', Object.values(t.severidad)); lista(hp, 'M', idioma === 'es' ? ['Por corregir', 'Corregido', 'Validar', 'Descartado por el auditor'] : ['Por corrigir', 'Corrigido', 'Validar', 'Descartado pelo auditor']);
+  lista(hp, 'K', Object.values(t.severidad)); lista(hp, 'M', t.listaTrabajo);
   hoja(t.excel.descartados, colsProblema, problemas.filter((p) => p.estado === 'descartado').map(filaProblema));
 
   // Ocurrencias

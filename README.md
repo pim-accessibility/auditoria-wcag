@@ -1,6 +1,6 @@
 # auditoria-wcag
 
-Ferramenta para acelerar auditorias WCAG 2.2 A/AA, no GitHub, no computador ou na linha de comandos. Usa o **QualWeb** como motor principal, o **axe-core** só nos critérios que o QualWeb não cobre e verificações **Playwright** para reflow, foco, autenticação e contraste medido em píxeis. Gera o relatório em **HTML** (formato principal), **PDF** e **Excel**, em espanhol por omissão ou em português.
+Ferramenta para acelerar auditorias WCAG 2.2 A/AA, no GitHub, no computador ou na linha de comandos. Usa o **QualWeb** como motor principal, o **axe-core** com todas as suas regras WCAG A/AA (também dentro dos iframes) e verificações **Playwright** para reflow, foco, autenticação e contraste medido em píxeis. Gera o relatório em **HTML** (formato principal), **PDF** e **Excel**, em espanhol por omissão ou em português.
 
 **A ferramenta nunca declara um critério como conforme.** Cada critério fica num de seis estados (com erros confirmados, por validar, revisão manual pendente, sem erros nos testes automáticos, sem conteúdo aplicável, não testado). A validação final é sempre do auditor.
 
@@ -31,7 +31,7 @@ Em **Auditorias anteriores**, use **Remover** ou **Remover todas** e confirme no
 | `.github/workflows/auditar.yml` | Lê o pedido, corre a auditoria e publica o resultado |
 | `.github/workflows/pagina.yml` | Publica a página e os relatórios no GitHub Pages |
 | `.github/workflows/apagar.yml` | Remove auditorias |
-| `.github/workflows/testes.yml` | Corre `npm test` a cada alteração |
+| `.github/workflows/testes.yml` | Corre `npm test` a cada alteração, em Linux e macOS |
 | Ramo `relatorios` | Relatórios guardados |
 
 A página não pede nem guarda palavras-passe ou tokens: o pedido é criado com a sua sessão do GitHub.
@@ -47,7 +47,7 @@ A página não pede nem guarda palavras-passe ou tokens: o pedido é criado com 
 | Leitor virtual | Simulador, em todas as auditorias | Secção «Leitor de ecrã virtual» |
 | 55 critérios A e AA | Estado de cada um e o que verificar manualmente | Secção «Guia de validação manual» e Excel |
 
-**Nenhuma ferramenta valida sozinha os 55 critérios.** As verificações próprias só assinalam casos «a validar». O kit não envia formulários nem carrega em botões, por isso erros de formulário, diálogos e mensagens de estado precisam de teste manual.
+**Nenhuma ferramenta valida sozinha os 55 critérios.** As verificações próprias só assinalam casos «a validar», como armadilhas de teclado (2.1.2) e colar bloqueado em campos de autenticação (3.3.8). A exceção é o reflow (1.4.10): se a página se desloca na horizontal a 320 px por causa de conteúdo sem exceção no critério, é um **erro confirmado**. Tabelas de dados, imagens, vídeos, mapas e outros conteúdos que podem ter exceção ficam «a validar». O tamanho dos alvos (regra `target-size` do axe, 2.5.8) também fica «a validar». O kit não envia formulários nem carrega em botões, por isso erros de formulário, diálogos e mensagens de estado precisam de teste manual.
 
 ## Testes manuais e relatório final
 
@@ -63,6 +63,10 @@ A página tem três partes (sem auditoria, não aparece a segunda):
 1. **Testes manuais:** 68 testes que cobrem os 55 critérios. Marque Passa, Falha ou Não se aplica e aponte os erros, com captura se quiser.
 2. **Resultados automáticos:** decida se cada resultado da auditoria é mesmo um erro.
 3. **Relatório final:** junta tudo em HTML, PDF ou Excel.
+
+As decisões ficam ligadas a um identificador estável de cada problema, e não à sua posição na lista: mantêm-se quando volta a gerar o relatório e os números mudam. Se os elementos afetados mudarem ou o problema deixar de existir, a decisão deixa de contar: o critério volta a pendente e a decisão antiga aparece em **Decisões a reconfirmar**.
+
+Se a mesma checklist estiver aberta em dois separadores, o segundo a gravar não apaga o primeiro: aparece um aviso para guardar uma cópia ou recarregar.
 
 As anotações ficam só no navegador onde foram feitas e nunca são publicadas. Para as passar para outro computador, use **Guardar cópia** e **Abrir cópia**. Um critério só aparece «Sem erros detetados» quando todos os seus testes e decisões estão feitos.
 
@@ -88,6 +92,8 @@ npm run instalar
 
 Instala as dependências com as versões fixadas, o Chromium do Playwright e cria o atalho **Auditoria WCAG** no ambiente de trabalho. É a única vez que precisa do terminal. Se atualizar ou mudar o Node.js de sítio, volte a correr `npm run atalho`.
 
+**macOS antigo (por exemplo, macOS 13):** o Playwright já não instala o Chromium nestas versões. Instale antes o [Google Chrome](https://www.google.com/chrome/): o `npm run instalar` avisa que o vai usar e continua até criar o atalho. Sem nenhum browser, para e diz o que falta. A ferramenta escolhe o browser por esta ordem: `--chrome`, a variável `CHROME_PATH`, o Chromium do Playwright e, por fim, o Chrome, o Chromium ou o Edge do sistema. Com o browser do sistema, os resultados podem variar ligeiramente quando ele se atualiza.
+
 O ficheiro `.npmrc` evita que o `@qualweb/core` descarregue um segundo Chromium (a ferramenta usa o driver Playwright do QualWeb). As versões estão fixadas em `package.json` (sem `^`) e no `package-lock.json`, para que duas execuções com o mesmo código deem os mesmos resultados.
 
 Guia rápido de uso: [INSTRUCOES.md](INSTRUCOES.md).
@@ -112,8 +118,16 @@ Cada auditoria fica numa pasta própria em `~/Auditorias-WCAG` (`C:\Users\<utili
 | `resultados.json`, `brutos.json` | Resultados consolidados e brutos |
 | `evidencias/` | Capturas de ecrã e `indice.json` (ver abaixo) |
 | `informe-es.html/.pdf/.xlsx`, `informe-pt.*` | Relatórios em cada língua |
+| `informe-es.anterior.*`, `informe-pt.anterior.*` | Relatório da geração anterior. Só existe se a última tentativa de gerar esse formato falhou: está desatualizado |
 
-**Segurança:** o servidor só escuta em `127.0.0.1` (não é acessível a partir da rede), recusa pedidos com outro nome de anfitrião e só aceita alterações vindas da própria página. Não usa serviços externos. A porta e a pasta de dados mudam-se com as variáveis `AUDITORIA_PORTA` e `AUDITORIA_DADOS`.
+**Auditoria incompleta:** se uma página não puder ser analisada, ou se o QualWeb ou os testes no navegador falharem numa página, a auditoria continua com o resto e aparece como **incompleta**, com as páginas afetadas. Nesses casos podem faltar problemas: repita a auditoria.
+
+O relatório distingue duas situações:
+
+- **Aviso:** uma verificação falhou, por exemplo num iframe que não respondeu. A auditoria fica incompleta e nenhum critério aparece como «sem erros nos testes automáticos» nem «sem conteúdo aplicável»: passa a revisão manual pendente.
+- **Limite:** a ferramenta parou de propósito, por exemplo depois de um número máximo de elementos. A auditoria não fica incompleta. Só passa a revisão manual pendente o critério cuja verificação ficou a meio. O limite aparece na tabela de páginas do relatório.
+
+**Segurança:** o servidor só escuta em `127.0.0.1` (não é acessível a partir da rede), recusa pedidos com outro nome de anfitrião e só aceita alterações vindas da própria página. Não usa serviços externos. Durante a análise, os ficheiros carregados são servidos por um segundo servidor temporário, também só em `127.0.0.1`, que nunca lê fora da pasta analisada, nem através de ligações simbólicas. A porta e a pasta de dados mudam-se com as variáveis `AUDITORIA_PORTA` e `AUDITORIA_DADOS`.
 
 **Problemas ao abrir:** se o atalho não abrir nada, veja `~/Auditorias-WCAG/interface.log`. Se a porta 4787 estiver ocupada por outro programa, aparece um aviso.
 
@@ -135,6 +149,8 @@ node bin/auditar.js --url https://exemplo.pt/ --idioma pt
 # Voltar a gerar os relatórios noutra língua, sem repetir a análise
 node bin/auditar.js --regenerar relatorio-exemplo/resultados.json --idioma pt --saida relatorio-exemplo-pt
 ```
+
+Se um formato falhar, os outros são gerados na mesma e a falha aparece no terminal. O código de saída é 1 se falhar o HTML ou todos os formatos pedidos. Se já havia um relatório desse formato, fica guardado como `informe-xx.anterior.ext`.
 
 `--html-texto` avalia o código tal como está, sem CSS nem JS externos. Serve para fragmentos, mas o contraste e o foco deixam de ser fiáveis.
 
@@ -176,16 +192,17 @@ Cada resultado bruto fica no **Registo completo** com a ferramenta, a versão, a
 1. **Critério:** o da regra; se a regra não tem critério, o da regra axe com o mesmo ID ACT; se continua sem critério, vai para «Boas práticas». Regras só AAA e só 4.1.1 (obsoleto) ficam fora do âmbito A/AA. As regras atómicas do QualWeb são substituídas pela regra composta.
 2. **Regra sensível** (`config/reglas-sensibles.json`): fica sempre **A validar**, com a evidência e, no contraste sobre imagem, a medição em píxeis como sugestão.
 3. **Descarte configurado** (`config/descartes.json`): fica **Descartado**, com a justificação.
-4. **Aviso ou resultado incompleto** da ferramenta: **A validar**.
+4. **Aviso ou resultado incompleto** da ferramenta, técnica WCAG suficiente não aplicada ou boa prática do QualWeb: **A validar**.
 5. **Desacordo:** uma ferramenta falha e a outra dá o mesmo elemento como correto na mesma regra ACT: **A validar**.
-6. **Restantes falhas:** **Erro confirmado**.
+6. **Contraste:** se a medição em píxeis contradiz a falha ou é inconclusiva: **A validar**.
+7. **Restantes falhas:** **Erro confirmado**.
 
 Os resultados iguais (mesma página, mesmo elemento, mesmo critério, mesma regra ACT ou regra, mesmo estado) fundem-se num problema com várias fontes.
 
 ## Configuração
 
 - `config/criterios.json`: os 55 critérios com nome, impacto e recomendação em es e pt, cobertura e severidade proposta. Os nomes devem ser revistos com as traduções autorizadas antes de um relatório formal.
-- `config/reglas-sensibles.json`: categorias de regras que exigem sempre validação manual (contraste sobre imagem, foco, finalidade das ligações, nomes acessíveis, componentes interativos).
+- `config/reglas-sensibles.json`: categorias de regras que exigem sempre validação manual (contraste sobre imagem, foco, finalidade das ligações, nomes acessíveis, componentes interativos e exceções do critério que a ferramenta não verifica).
 - `config/descartes.json`: descartes automáticos com justificação.
 
 ## Limitações
@@ -196,4 +213,6 @@ Os resultados iguais (mesma página, mesmo elemento, mesmo critério, mesma regr
 - Alguns sites bloqueiam servidores na cloud. Essas páginas aparecem como «não analisadas», com o motivo, e nunca como resultados.
 - Os banners de cookies não são fechados: a página é avaliada como aparece a um visitante novo.
 - `npm audit` assinala o `extract-zip`, sem correção disponível. Vem do Puppeteer, incluído no QualWeb, e só serve para descarregar um Chromium que esta ferramenta não descarrega.
-- O atalho foi testado em Linux; em macOS (aplicação criada com `osacompile`) e Windows (atalho `.lnk` com `wscript`) é criado pelos mecanismos nativos do sistema, mas deve ser confirmado na primeira utilização.
+- O atalho foi testado em Linux e macOS 13 (aplicação criada com `osacompile`). Em Windows (atalho `.lnk` com `wscript`) deve ser confirmado na primeira utilização.
+- Num ZIP ou pasta com várias subpastas, é analisada a pasta com HTML mais próxima da raiz e o que está dentro dela. Pastas ao lado dessa ficam de fora: use a lista de vistas ou carregue-as à parte.
+- Num iframe que não carregue ou não responda, o axe-core não analisa o conteúdo: fica um aviso no relatório.

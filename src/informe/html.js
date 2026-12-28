@@ -19,6 +19,13 @@ function enlaceCriterio(id, idioma) {
   return `<a href="https://www.w3.org/WAI/WCAG22/Understanding/${c.slug}" hreflang="en">${esc(id)} ${esc(c.nombre[idioma])}</a>`;
 }
 
+// Texto do que faltou em cada página e em cada critério (HTML e Excel)
+const avisosDe = (a, t) => (a ? [a.qualweb ? `${t.incompleta.qw}: ${a.qualweb}` : '', a.navegador ? `${t.incompleta.nav}: ${a.navegador}` : '', ...a.avisos.map((x) => `${t.incompleta.av}: ${x}`), ...(a.limites || []).map((x) => `${t.incompleta.lim}: ${x}`)].filter(Boolean) : []);
+const faltanTexto = (c, paginas, t) => { const l = (is) => is.map((i) => paginas[i].nombre).join(', '); return c.faltan && !['con-errores', 'por-validar'].includes(c.estado) ? t.incompleta.faltan(l(c.faltan.qualweb), l(c.faltan.navegador), l(c.faltan.parcial || []), l(c.faltan.paginas || [])) : ''; };
+
+// Linhas do aviso de auditoria incompleta: [rótulo, texto]
+const linhasIncompleta = (datos, paginas, t) => { const np = datos.resumen.incompleta.paginas || []; return [...(np.length ? [[t.incompleta.np, np.map((i) => paginas[i].nombre).join(', ')]] : []), ...(datos.avisosPagina || []).map((a) => [paginas[a.pagina].nombre, avisosDe(a, t).join('; ')])]; };
+
 function generar({ datos, paginas, idioma, proyecto, fecha, versiones, config, evidencias: ev = {} }) {
   const t = TEXTOS[idioma];
   const { problemas, criterios, registro, resumen } = datos;
@@ -75,13 +82,15 @@ function generar({ datos, paginas, idioma, proyecto, fecha, versiones, config, e
 
   const filasCriterios = criterios.map((c) => `<tr class="crit-${c.estado}">
       <th scope="row">${enlaceCriterio(c.id, idioma)}</th><td>${c.nivel}</td><td>${esc(t.cobertura[c.cobertura])}</td>
-      <td><span class="sello sello-c-${c.estado}">${esc(t.estadosCriterio[c.estado])}</span></td>
+      <td><span class="sello sello-c-${c.estado}">${esc(t.estadosCriterio[c.estado])}</span>${faltanTexto(c, paginas, t) ? `<p class="sec falta">${esc(faltanTexto(c, paginas, t))}</p>` : ''}</td>
       <td>${c.confirmados}</td><td>${c.aValidar}</td><td>${c.descartados}</td><td>${c.reglasEjecutadas.length}</td></tr>`).join('');
 
   // Páginas que não foi possível analisar e avisos por página
   const falhadas = paginas.filter((p) => p.falha);
-  const bloqueFalhadas = falhadas.length ? `<section class="aviso" aria-labelledby="nao-analisadas"><h2 id="nao-analisadas" style="border:0;margin:0">${esc(t.leitor.np)} (${falhadas.length})</h2><p>${esc(t.leitor.npx)}</p><ul>${falhadas.map((p) => `<li><strong>${esc(p.nombre)}</strong>: ${esc(motivoFalha(p.falha, idioma))}</li>`).join('')}</ul></section>` : '';
-  const notaPagina = (p) => (p.falha ? `${t.leitor.np}: ${motivoFalha(p.falha, idioma)}` : [p.redirecionada ? `${t.leitor.red} ${p.redirecionada}` : '', p.semQualweb ? `${t.leitor.sq}: ${p.semQualweb}` : ''].filter(Boolean).join('. ') || '—');
+  const bloqueFalhadas = falhadas.length ? `<section class="aviso" aria-labelledby="nao-analisadas"><h2 id="nao-analisadas" style="border:0;margin:0;break-before:auto">${esc(t.leitor.np)} (${falhadas.length})</h2><p>${esc(t.leitor.npx)}</p><ul>${falhadas.map((p) => `<li><strong>${esc(p.nombre)}</strong>: ${esc(motivoFalha(p.falha, idioma))}</li>`).join('')}</ul></section>` : '';
+  const avisosPagina = datos.avisosPagina || [], inc = resumen.incompleta;
+  const bloqueIncompleta = inc ? `<section class="aviso" id="incompleta" aria-labelledby="t-incompleta"><h2 id="t-incompleta" style="border:0;margin:0;break-before:auto">${esc(t.incompleta.t)}</h2><p>${esc(t.incompleta.x)}</p><ul>${linhasIncompleta(datos, paginas, t).map(([k, v]) => `<li><strong>${esc(k)}</strong>: ${esc(v)}</li>`).join('')}</ul></section>` : '';
+  const notaPagina = (p, i) => (p.falha ? `${t.leitor.np}: ${motivoFalha(p.falha, idioma)}` : [p.redirecionada ? `${t.leitor.red} ${p.redirecionada}` : '', ...avisosDe(avisosPagina.find((a) => a.pagina === i), t)].filter(Boolean).join('. ') || '—');
 
   // Leitor de ecrã virtual
   const lecturas = datos.lecturas || [];
@@ -131,6 +140,7 @@ function generar({ datos, paginas, idioma, proyecto, fecha, versiones, config, e
   .ficha { display: grid; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); gap: .5rem 1.25rem; margin: 0 0 .75rem; }
   .ficha .ancho { grid-column: 1 / -1; } .ficha dt { font-weight: 600; font-size: .9rem; color: var(--sec); } .ficha dd { margin: 0; }
   .reglas, .fuentes { margin: 0; padding-left: 1.1rem; } .h { font-weight: 600; }
+  .falta { margin: .35rem 0 0; font-size: .9rem; }
   .medida { margin: .35rem 0 0; font-size: .9rem; }
   .cifras { display: flex; flex-wrap: wrap; gap: 1rem; padding: 0; list-style: none; }
   .cifras li { border: 1px solid var(--borde); padding: .6rem 1rem; min-width: 11rem; } .cifras strong { display: block; font-size: 1.6rem; }
@@ -151,7 +161,7 @@ function generar({ datos, paginas, idioma, proyecto, fecha, versiones, config, e
 <a class="salto" href="#contenido">${idioma === 'es' ? 'Saltar al contenido' : 'Saltar para o conteúdo'}</a>
 <header><p class="sec">${esc(proyecto)}</p><h1>${esc(t.titulo)}</h1>
 <p>${esc(t.fecha)}: ${esc(fecha)} · ${esc(t.paginas)}: ${paginas.length - falhadas.length}${falhadas.length ? ` / ${paginas.length}` : ''}</p>
-<p class="aviso" role="note">${esc(t.aviso)}</p>${bloqueFalhadas}</header>
+<p class="aviso" role="note">${esc(t.aviso)}</p>${bloqueIncompleta}${bloqueFalhadas}</header>
 <nav aria-label="${esc(t.secciones.indice)}"><div style="max-width:72rem;margin:0 auto;padding:0 1.5rem"><h2 style="border:0;margin-top:1rem">${esc(t.secciones.indice)}</h2><ol>
 <li><a href="#resumen">${esc(t.resumen)}</a></li><li><a href="#criterios">${esc(t.secciones.criterios)}</a></li>
 <li><a href="#confirmados">${esc(t.secciones.confirmados)}</a></li><li><a href="#validar">${esc(t.secciones.validar)}</a></li>
@@ -186,7 +196,7 @@ ${[...bpGrupo.values()].map((g) => `<tr><td>${esc(g.herramienta)}</td><th scope=
 </tbody></table></section>
 <section aria-labelledby="paginas"><h2 id="paginas">${esc(t.secciones.paginasLista)}</h2>
 <table><caption>${esc(t.secciones.paginasLista)}</caption><thead><tr><th scope="col">#</th><th scope="col">${t.col.pagina}</th><th scope="col">URL</th><th scope="col">${esc(t.leitor.av)}</th></tr></thead><tbody>
-${paginas.map((p, i) => `<tr><td>${i + 1}</td><th scope="row">${esc(p.nombre)}</th><td><code>${esc(p.mostrar || p.url || 'HTML')}</code></td><td>${esc(notaPagina(p))}</td></tr>`).join('')}
+${paginas.map((p, i) => `<tr><td>${i + 1}</td><th scope="row">${esc(p.nombre)}</th><td><code>${esc(p.mostrar || p.url || 'HTML')}</code></td><td>${esc(notaPagina(p, i))}</td></tr>`).join('')}
 </tbody></table></section>
 ${seccionGuia}
 <section aria-labelledby="metodo"><h2 id="metodo">${esc(t.secciones.metodo)}</h2>
@@ -210,4 +220,4 @@ function envolverTablas(palabra, h) {
   return h.replace(/<table([^>]*)>(<caption>([\s\S]*?)<\/caption>)?/g, (m, a, cap, txt) => `<div class="tabla" role="region" tabindex="0" aria-label="${palabra}: ${(txt || '').replace(/<[^>]+>/g, '').replace(/"/g, '')}"><table${a}>${cap || ''}`).replace(/<\/table>/g, '</table></div>');
 }
 
-module.exports = { generar, nombreRegla };
+module.exports = { generar, nombreRegla, linhasIncompleta, faltanTexto };
