@@ -169,7 +169,7 @@ jobs:
             !${{ runner.temp }}/pdfs/partes
           retention-days: 7
 
-  # Cada lote analisa parte das páginas noutra máquina. Os pedidos pequenos sem NVDA não têm lotes: a fase «relatorio» faz tudo
+  # Cada lote analisa parte das páginas noutra máquina. Os pedidos pequenos sem NVDA nem PDF não têm lotes: a fase «relatorio» faz tudo
   analisar:
     needs: pedido
     if: needs.pedido.outputs.lotes != '[]'

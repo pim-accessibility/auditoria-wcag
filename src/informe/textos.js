@@ -13,6 +13,7 @@ module.exports = {
     cobertura: { A: 'Automática', S: 'Semiautomática', M: 'Manual' },
     severidad: { alta: 'Alta', media: 'Media', baja: 'Baja' },
     motivos: {
+      'comprobado-aparte': 'La herramienta lo comprueba en la página con una prueba propia, más directa, que es la que decide.',
       'tecnica-no-usada': 'La página no usa una técnica opcional, y eso por sí solo no incumple el criterio: no es un problema. El criterio queda en revisión manual.',
       'solo-recordatorio': 'La herramienta solo pide una comprobación manual y no indica ningún defecto: no es un problema. El criterio queda en revisión manual.',
       'medicion-prueba': 'La medición en píxeles prueba el fallo: la mediana del contraste, debajo de las letras, queda por debajo del mínimo.',
@@ -92,6 +93,7 @@ module.exports = {
     cobertura: { A: 'Automática', S: 'Semiautomática', M: 'Manual' },
     severidad: { alta: 'Alta', media: 'Média', baja: 'Baixa' },
     motivos: {
+      'comprobado-aparte': 'A ferramenta verifica isto na página com um teste próprio, mais direto, e é esse que decide.',
       'tecnica-no-usada': 'A página não usa uma técnica opcional, e isso só por si não é uma falha do critério: não é um problema. O critério fica em revisão manual.',
       'solo-recordatorio': 'A ferramenta só pede uma verificação manual e não indica nenhum defeito: não é um problema. O critério fica em revisão manual.',
       'medicion-prueba': 'A medição em píxeis prova a falha: a mediana do contraste, debaixo das letras, fica abaixo do mínimo.',

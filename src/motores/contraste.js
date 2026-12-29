@@ -52,7 +52,9 @@ const INFO = (e) => {
   if (s.textShadow !== 'none' || parseFloat(s.webkitTextStrokeWidth) > 0) motivo = motivo || 'sombra o contorno de texto';
   // La 1.4.3 exime a los controles desactivados y a los logotipos
   if (e.closest(':disabled,[aria-disabled=true]') || (e.closest('label') && e.closest('label').control && e.closest('label').control.disabled)) motivo = motivo || 'control desactivado';
-  if (e.closest('[class*=logo i],[id*=logo i]')) motivo = motivo || 'posible logotipo';
+  // Palabra completa y bloque pequeño: ni «catálogo», ni «diálogo», ni la clase wp-custom-logo del body
+  const marca = (x) => !/^(BODY|HTML|MAIN|HEADER|NAV)$/.test(x.tagName) && /(^|[\s_-])logo(tipo|type)?s?([\s_-]|$)/i.test(`${x.getAttribute('class') || ''} ${x.id}`) && x.textContent.trim().length <= 60;
+  if (camino.slice(0, 4).some(marca)) motivo = motivo || 'posible logotipo';
   const css = s.webkitTextFillColor || s.color, cor = window.__cor(css);
   // Líneas de texto del propio elemento (o de los descendientes del mismo color): solo cuenta el fondo que hay debajo de las letras
   const nodos = (x, hijos) => { const w = document.createTreeWalker(x, 4), l = []; for (let n = w.nextNode(); n; n = w.nextNode()) if (n.textContent.trim() && (hijos ? (getComputedStyle(n.parentElement).webkitTextFillColor || getComputedStyle(n.parentElement).color) === css : n.parentNode === x)) l.push(n); return l; };

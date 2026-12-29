@@ -20,20 +20,24 @@ addEventListener('submit', (ev) => { ev.preventDefault(); ev.stopImmediatePropag
 for (const m of ['submit', 'requestSubmit']) HTMLFormElement.prototype[m] = function () { window.__i.sinais.envio++; };`;
 
 // Canais que não passam pela interceção de pedidos: ficam sem efeito na página, nas molduras e nos workers já abertos
-const CALAR = `(() => { const g = globalThis; if (g.WebSocket) { g.WebSocket.prototype.send = () => {}; g.WebSocket = class { constructor() { throw new DOMException('bloqueado', 'SecurityError'); } }; } for (const k of ['WebTransport', 'RTCPeerConnection', 'webkitRTCPeerConnection']) if (g[k]) try { g[k] = undefined; } catch (e) { /* só de leitura */ } })()`;
+const CALAR = `(() => { const g = globalThis; if (g.WebSocket) { g.WebSocket.prototype.send = () => {}; g.WebSocket = class { constructor() { throw new DOMException('bloqueado', 'SecurityError'); } }; } for (const k of ['Worker', 'SharedWorker']) if (g[k]) g[k] = class { constructor() { throw new DOMException('bloqueado', 'SecurityError'); } }; for (const k of ['WebTransport', 'RTCPeerConnection', 'webkitRTCPeerConnection']) if (g[k]) try { g[k] = undefined; } catch (e) { /* só de leitura */ } })()`;
 const sitio = (u) => { try { return new URL(u).hostname.split('.').slice(-2).join('.'); } catch (e) { return ''; } };
+// Medição de audiências: bloqueia-se como o resto, mas não traz conteúdo que falte ver
+const AUDIENCIAS = /(^|\.)(google-analytics|googletagmanager|doubleclick|googlesyndication|facebook|clarity|hotjar|matomo|newrelic|nr-data|sentry)\.[a-z.]+$/i;
+const audiencia = (u) => { try { return AUDIENCIAS.test(new URL(u).hostname); } catch (e) { return false; } };
 
 // Abre uma carga própria e protegida. «retidos» são os pedidos que a página tentou fazer e não saíram
 async function protegida(abrir, pagina, viewport, util) {
-  const k = await abrir(pagina, viewport), estado = { retidos: [], navegou: 0, envios: 0, leituras: 0 }, casa = sitio(k.page.url());
+  const k = await abrir(pagina, viewport), estado = { retidos: [], navegou: 0, envios: 0, pedidos: 0 }, casa = sitio(k.page.url());
   try {
     // No contexto, e não na página: só assim apanha também o primeiro pedido de uma janela nova
     await k.ctx.route(/^/, async (rota) => {
       const p = rota.request(), tipo = p.resourceType(), meu = sitio(p.url()) === casa;
-      if (p.isNavigationRequest()) { estado.navegou++; return rota.abort('aborted').catch(() => {}); }
+      if (p.isNavigationRequest()) { let moldura = false; try { moldura = p.frame().parentFrame() !== null; } catch (e) { /* janela nova */ } if (moldura) estado.pedidos++; else estado.navegou++; return rota.abort('aborted').catch(() => {}); }
       // Sem resposta até ao fim: o que acontecer entretanto é obra da página, não de um erro nosso
       estado.retidos.push(rota);
-      if (meu && !/^(GET|HEAD|OPTIONS)$/.test(p.method()) && tipo !== 'ping') estado.envios++; else if (meu && /^(fetch|xhr|script|eventsource)$/.test(tipo)) estado.leituras++;
+      if (meu && !/^(GET|HEAD|OPTIONS)$/.test(p.method()) && tipo !== 'ping') estado.envios++;
+      if (/^(fetch|xhr|script|eventsource)$/.test(tipo) && !audiencia(p.url())) estado.pedidos++; // conteúdo que ficou por ver, seja de que domínio for
       return undefined;
     });
     k.ctx.on('page', (p) => { if (p !== k.page) { estado.navegou++; p.close().catch(() => {}); } });
@@ -43,7 +47,8 @@ async function protegida(abrir, pagina, viewport, util) {
     await Promise.all([...k.page.frames().slice(1), ...k.page.workers()].map((f) => Promise.race([f.evaluate(CALAR).catch(() => {}), new Promise((ok) => { setTimeout(ok, 2000); })])));
     await k.page.evaluate(util); await k.page.evaluate(PREPARAR);
   } catch (e) { await k.ctx.close().catch(() => {}); throw e; }
-  const fechar = async () => { for (const x of estado.retidos) await x.abort('aborted').catch(() => {}); await k.ctx.close().catch(() => {}); };
+  // Fechar o contexto larga os pedidos retidos. Abortá-los um a um faria a página repeti-los sem fim
+  const fechar = () => k.ctx.close().catch(() => {});
   return { ...k, estado, fechar };
 }
 
@@ -75,6 +80,24 @@ async function estrutura(page, { r, res, decidir, ej }) {
   decidir('campo-sin-etiqueta', x.semEtiqueta.map((i) => ({ ...i, probable: !i.dica })), (i) => `No hay ninguna etiqueta visible junto al campo.${i.dica ? ` Solo se ve «${i.dica.slice(0, 60)}» dentro del campo, que desaparece o cambia al rellenarlo.` : ''}`, x.campos > 0, { campos: x.campos });
 }
 
+// Prepara um controlo, observa a página sem lhe tocar durante «espera» e só depois clica
+async function clicar(page, xpath, espera, antesDeClicar = () => {}) {
+  const p = await page.evaluate((x) => { const e = window.__loc(x); if (!e) return null; if (document.activeElement) document.activeElement.blur(); e.scrollIntoView({ block: 'center', behavior: 'instant' }); window.__i.antes = new Set(window.__i.textos()); const b = e.getBoundingClientRect(), c = { x: b.left + b.width / 2, y: b.top + b.height / 2 }, t = document.elementFromPoint(c.x, c.y); return { ...c, livre: !!t && (t === e || e.contains(t)) }; }, xpath);
+  if (!p) return null;
+  await page.waitForTimeout(espera);
+  const sozinha = await page.evaluate(() => { const n = window.__i.textos().some((e) => !window.__i.antes.has(e)); window.__i.antes = new Set(window.__i.textos()); return n; });
+  antesDeClicar();
+  if (p.livre) await page.mouse.click(p.x, p.y); else await page.evaluate((x) => window.__loc(x).click(), xpath);
+  await assentar(page, 700);
+  // O que passou a ver-se e o bloco comum que o contém
+  const aberto = await page.evaluate(() => {
+    const n = window.__i.textos().filter((e) => !window.__i.antes.has(e)); if (!n.length) return null;
+    let c = n[0]; while (c && !n.every((e) => c.contains(e))) c = c.parentElement; window.__i.painel = c && c !== document.body && c !== document.documentElement ? c : null;
+    return { n: n.length, textos: n.slice(0, 3).map((e) => e.textContent.replace(/\s+/g, ' ').trim().slice(0, 40)), painel: !!window.__i.painel };
+  });
+  return { sozinha, aberto };
+}
+
 // ---------- Menus: o que abre com um clique tem de abrir com o teclado, e o foco não pode ficar por trás
 async function menus({ abrir, pagina, viewport, util, oyentes, renovar }, { r, res, ej, limites }) {
   let k = await protegida(abrir, pagina, viewport, util);
@@ -83,32 +106,24 @@ async function menus({ abrir, pagina, viewport, util, oyentes, renovar }, { r, r
     const o = await oyentes(k.ctx, k.page), rato = o.nodos.filter((n) => !n.teclado && !n.grande && n.tipos.includes('click')).map((n) => n.xpath);
     const { alvos, evitados } = await k.page.evaluate(({ rato, PERIGOSO }) => {
       const u = window.__u, perigo = new RegExp(PERIGOSO, 'i'), l = [...rato.map((x) => [window.__loc(x), false]), ...[...document.querySelectorAll('[aria-haspopup]:not([aria-haspopup=false]),[aria-expanded],[data-toggle=dropdown],[data-toggle=collapse],[data-bs-toggle=dropdown],[data-bs-toggle=collapse]')].map((e) => [e, true])];
-      const seguro = ([e]) => !perigo.test(`${u.nombre(e)} ${e.id} ${e.getAttribute('name') || ''}`), serve = l.filter(([e]) => e && window.__i.vista(e) && !e.disabled && !(e.matches('a[href]') && !/^(#|javascript:)/i.test(e.getAttribute('href'))) && !(e.tagName === 'BUTTON' ? e.form && e.type !== 'button' : /^(submit|image|reset)$/.test(e.type || ''))), bons = serve.filter(seguro);
+      const seguro = ([e]) => !perigo.test(`${u.nombre(e)} ${e.id} ${e.getAttribute('name') || ''}`) && !(e.tagName === 'BUTTON' ? e.form && e.type !== 'button' : /^(submit|image|reset)$/.test(e.type || '')), serve = l.filter(([e]) => e && window.__i.vista(e) && !e.disabled && !(e.matches('a[href]') && !/^(#|javascript:)/i.test(e.getAttribute('href')))), bons = serve.filter(seguro);
       return { evitados: new Set(serve.filter((x) => !seguro(x)).map(([e]) => e)).size, alvos: bons.filter(([e], i) => !bons.some(([a], j) => (a === e && j < i) || (a !== e && a.contains(e)))).map(([e, teclado]) => ({ ...u.el(e), nombre: u.nombre(e).slice(0, 60), teclado })) };
     }, { rato, PERIGOSO });
     if (alvos.length > MAX_MENUS) limites.push(`menus: só se abriram os primeiros ${MAX_MENUS} de ${alvos.length} controlos`);
-    if (evitados) limites.push(`menus: ${evitados} ${evitados === 1 ? 'controlo não foi aberto' : 'controlos não foram abertos'} por precaução, pelo nome`);
+    if (evitados) limites.push(`menus: ${evitados} ${evitados === 1 ? 'controlo não foi aberto' : 'controlos não foram abertos'} por precaução`);
     let sujo = false, semResposta = 0;
     for (const a of alvos.slice(0, MAX_MENUS)) {
       renovar();
       if (sujo) { await k.fechar(); k = await protegida(abrir, pagina, viewport, util); sujo = false; }
       const { page } = k;
-      const p = await page.evaluate((x) => { const e = window.__loc(x); if (!e) return null; if (document.activeElement) document.activeElement.blur(); e.scrollIntoView({ block: 'center', behavior: 'instant' }); window.__i.antes = new Set(window.__i.textos()); const b = e.getBoundingClientRect(), c = { x: b.left + b.width / 2, y: b.top + b.height / 2 }, t = document.elementFromPoint(c.x, c.y); return { ...c, livre: !!t && (t === e || e.contains(t)) }; }, a.xpath);
-      if (!p) continue;
+      let pedidos = 0; const v = await clicar(page, a.xpath, 800, () => { pedidos = k.estado.pedidos + k.estado.envios; });
+      if (!v) continue;
       sujo = true; provados.clique++;
-      // Medição de controlo: se aparecem textos sem clicar, a página mexe-se sozinha e o clique não prova nada
-      await page.waitForTimeout(800); const sozinha = await page.evaluate(() => { const n = window.__i.textos().some((e) => !window.__i.antes.has(e)); window.__i.antes = new Set(window.__i.textos()); return n; }), leituras = k.estado.leituras;
-      if (p.livre) await page.mouse.click(p.x, p.y); else await page.evaluate((x) => window.__loc(x).click(), a.xpath);
-      await assentar(page, 700);
-      // O que passou a ver-se e o bloco comum que o contém
-      const aberto = await page.evaluate(() => {
-        const n = window.__i.textos().filter((e) => !window.__i.antes.has(e)); if (!n.length) return null;
-        let c = n[0]; while (c && !n.every((e) => c.contains(e))) c = c.parentElement; window.__i.painel = c && c !== document.body && c !== document.documentElement ? c : null;
-        return { n: n.length, textos: n.slice(0, 3).map((e) => e.textContent.replace(/\s+/g, ' ').trim().slice(0, 40)), painel: !!window.__i.painel };
-      });
-      if (!aberto) { if (k.estado.leituras > leituras) semResposta++; continue; }
+      // Pedidos bloqueados depois do clique: abra ou não alguma coisa, pode faltar conteúdo
+      if (k.estado.pedidos + k.estado.envios > pedidos) semResposta++;
+      const { sozinha, aberto } = v; if (!aberto) continue;
       provados.abertos++;
-if (!a.teclado) {
+      if (!a.teclado) {
         // Outro acesso por teclado ao mesmo conteúdo: um controlo focável com o mesmo nome ou ali ao lado, ou as mesmas ligações noutro sítio
         const outro = await page.evaluate(({ x, nombre }) => {
           const e = window.__loc(x), q = window.__i.painel, u = window.__u, fora = (c) => !(q && q.contains(c)) && !e.contains(c) && window.__i.vista(c) && c.tabIndex >= 0 && !c.disabled;
@@ -119,9 +134,11 @@ if (!a.teclado) {
           const l = q ? [...q.querySelectorAll('a[href]')].filter(window.__i.vista).map((c) => c.href) : [], la = new Set([...document.querySelectorAll('a[href]')].filter(fora).map((c) => c.href));
           return l.length > 0 && l.every((h) => la.has(h));
         }, { x: a.xpath, nombre: a.nombre });
-        const provado = !sozinha && !outro; if (provado) provados.soRato++; else provados.porVer++;
+        // Segunda carga, com outro tempo de espera: um carrossel lento pode ter mudado por acaso logo a seguir ao primeiro clique
+        const repete = async () => { const z = await protegida(abrir, pagina, viewport, util); try { const w = await clicar(z.page, a.xpath, 2600); return !!w && !w.sozinha && !!w.aberto && w.aberto.textos.join('|') === aberto.textos.join('|'); } finally { await z.fechar(); } };
+        const provado = !sozinha && !outro && (await repete()); if (provado) provados.soRato++; else provados.porVer++;
         const vi = `Un clic muestra ${aberto.n} textos nuevos («${aberto.textos.join('», «')}»), pero el control no recibe el foco`;
-        res.push(r('menu-raton', { veredicto: provado ? 'fallo' : 'revisar', probable: !sozinha, mensaje: provado ? `${vi} y no se encontró otro control que muestre lo mismo con el teclado.` : sozinha ? `${vi}. La página cambia sola, así que hay que comprobar si lo abre el clic.` : `${vi}. Comprobar si otro control permite lo mismo con el teclado.`, elemento: { xpath: a.xpath, html: a.html } }));
+        res.push(r('menu-raton', { veredicto: provado ? 'fallo' : 'revisar', probable: !sozinha, mensaje: provado ? `${vi} y no se encontró otro control que muestre lo mismo con el teclado.` : sozinha || !outro ? `${vi}. La página cambia sola o no siempre responde igual, así que hay que comprobar si lo abre el clic.` : `${vi}. Comprobar si otro control permite lo mismo con el teclado.`, elemento: { xpath: a.xpath, html: a.html } }));
       }
       if (!aberto.painel) continue;
       let tapados = 0, paragens = 0, dentro = 0, ultimo = null;
@@ -155,7 +172,7 @@ async function escrever({ abrir, pagina, viewport, util, renovar }, { r, res, ej
       renovar(); if (i) { await k.fechar(); k = await protegida(abrir, pagina, viewport, util); }
       const { page, estado } = k;
       const pronto = await page.evaluate((x) => { const e = window.__loc(x); if (!e) return false; e.focus(); return document.activeElement === e; }, c.xpath); if (!pronto) continue;
-      provados++; const antes = { p: estado.envios, l: estado.leituras, n: estado.navegou };
+      provados++; const antes = { p: estado.envios, l: estado.pedidos, n: estado.navegou };
       await page.keyboard.type('a');
       let s = null;
       for (const t0 = Date.now(); Date.now() - t0 < ESPERA_ESCRITA;) {
@@ -166,7 +183,7 @@ async function escrever({ abrir, pagina, viewport, util, renovar }, { r, res, ej
       const pediu = s.envio > 0 || estado.envios > antes.p, navega = estado.navegou > antes.n;
       if (s.perdeu || navega) { porVer++; res.push(r('escribir-cambia', { veredicto: 'revisar', probable: true, mensaje: `Al escribir una sola letra, sin pulsar Intro, ${navega ? 'la página intenta cambiar de dirección' : `el campo pierde el foco${s.onde ? `, que pasa a «${s.onde}»` : ''}`}${pediu ? ' y se inicia un envío automático' : ''}. (Se bloqueó.) Solo se admite si la página lo avisa antes.`, elemento: c })); }
       else if (pediu) { porVer++; res.push(r('escribir-cambia', { veredicto: 'revisar', mensaje: 'Al escribir una letra, la página inicia un envío automático. Se bloqueó: comprobar si al recibir la respuesta se pierde el foco o cambia el contenido sin aviso.', elemento: c })); }
-      else if (estado.leituras > antes.l) leu++;
+      if (estado.pedidos > antes.l) leu++;
     }
     if (leu) limites.push('escrita: ao escrever, a página pediu dados ao servidor; o pedido foi bloqueado e não se viu o que faria com a resposta');
     const truncado = campos.length > MAX_CAMPOS || leu > 0 || (campos.length > 0 && !provados); ej('escribir-cambia', porVer || truncado ? 'warning' : provados ? 'passed' : 'inapplicable', { provados, truncado });
@@ -174,7 +191,7 @@ async function escrever({ abrir, pagina, viewport, util, renovar }, { r, res, ej
 }
 
 // ---------- Atalhos de uma só tecla (2.1.4): só fica por validar se carregar nas teclas fizer mesmo alguma coisa
-async function atalhos({ abrir, pagina, viewport, util, oyentes }, { r, res, ej }) {
+async function atalhos({ abrir, pagina, viewport, util, oyentes }, { r, res, ej, limites }) {
   const k = await protegida(abrir, pagina, viewport, util), { page, estado } = k;
   try {
     const teclas = ['keydown', 'keypress', 'keyup'], g = (await oyentes(k.ctx, page)).globales, escuta = teclas.filter((t) => g.has(t));
@@ -183,11 +200,12 @@ async function atalhos({ abrir, pagina, viewport, util, oyentes }, { r, res, ej 
     await page.evaluate(() => { if (document.activeElement) document.activeElement.blur(); new MutationObserver((l) => { window.__i.mut = (window.__i.mut || 0) + l.length; }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style', 'hidden', 'aria-expanded', 'open'] }); });
     // Espera que as animações de entrada (faixas de cookies, carrosséis que param) acabem
     let calma = null; for (let i = 0; i < 6; i++) { await page.waitForTimeout(700); calma = await contar(); if (!calma.mut) break; }
-    const nav0 = estado.navegou;
+    const nav0 = estado.navegou, ped0 = estado.pedidos + estado.envios;
     for (const t of 'abcdefghijklmnopqrstuvwxyz0123456789/?.') await page.keyboard.press(t);
     await page.waitForTimeout(700); const d = await contar(), mudou = d.foco !== calma.foco || d.envio > calma.envio || d.y !== calma.y || estado.navegou > nav0 || (!calma.mut && d.mut > 0);
     if (mudou || calma.mut) res.push(r('atajo-global', { veredicto: 'revisar', probable: mudou, mensaje: mudou ? 'Al pulsar letras, números y símbolos sueltos, sin ningún campo activo, la página cambia. Comprobar qué tecla actúa y si se puede desactivar.' : `Eventos globales: ${escuta.join(', ')}. La página se mueve sola y no se pudo comprobar si alguna tecla suelta activa una acción.`, elemento: { xpath: '/html[1]', html: '<html>' } }));
-    ej('atajo-global', mudou || calma.mut ? 'warning' : 'passed', { eventos: escuta.length, teclas: 39 });
+    const pediu = estado.pedidos + estado.envios > ped0; if (pediu) limites.push('atalhos: ao carregar nas teclas, a página pediu dados ao servidor; o pedido foi bloqueado e não se viu o que faria');
+    ej('atajo-global', mudou || calma.mut || pediu ? 'warning' : 'passed', { eventos: escuta.length, teclas: 39, truncado: pediu });
   } finally { await k.fechar(); }
 }
 

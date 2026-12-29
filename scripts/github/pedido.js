@@ -47,12 +47,12 @@ function novoId(agora = new Date()) { return `${agora.toISOString().slice(0, 16)
 function doEvento(ev) { return ev.issue ? { ...daIssue(ev.issue.body), issue: ev.issue.number } : validar(ev.inputs || {}); }
 
 // Em quantas máquinas repartir a análise. Preparar cada uma demora cerca de um minuto, por isso só compensa a partir de 4 páginas.
-// 0: a fase final faz tudo sozinha (pedido inválido, ou pequeno e sem NVDA). Com NVDA há sempre um lote, para analisar enquanto o Windows lê.
+// 0: a fase final faz tudo sozinha (pedido inválido, ou pequeno, sem NVDA e sem PDF). Com NVDA ou PDF há sempre um lote, para analisar enquanto essas tarefas correm.
 const PAGINAS_POR_LOTE = 3, MAX_LOTES = 4;
 function numeroDeLotes(p) {
   if (p.erro || !p.urls.length) return 0;
   const n = Math.min(MAX_LOTES, Math.ceil(p.urls.length / PAGINAS_POR_LOTE));
-  return n > 1 || p.nvda ? n : 0;
+  return n > 1 || p.nvda || p.pdfs ? n : 0;
 }
 
 if (require.main === module) {

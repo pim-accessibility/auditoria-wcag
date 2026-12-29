@@ -234,10 +234,11 @@ async function crear({ chrome, viewport, leitor = true, limite: correr = limitad
         for (const xp of candidatos) {
           const m = await medir(xp); if (!m || !m.sobreImagen) continue;
           medidas[xp] = m;
-          if (!m.inconclusa && m.p90 >= m.minimo) continue;
-          if (m.inconclusa) inconclusos++; else bajoMinimo++;
+          if (!m.inconclusa && (m.zona === 'texto' ? m.minima : m.p90) >= m.minimo) continue;
+          const mixto = !m.inconclusa && m.p90 >= m.minimo; // solo una parte pequeña del fondo no llega: lo decide una persona
+          if (m.inconclusa || mixto) inconclusos++; else bajoMinimo++;
           const el = await localizador.manipular(page, xp), h = el ? await el.evaluate((e) => e.outerHTML.slice(0, 300)) : '';
-          resultados.push(r('contraste-pixeles', { veredicto: m.inconclusa ? 'revisar' : 'fallo', mensaje: m.inconclusa ? `Texto sobre imagen sin resultado de las reglas y sin medición fiable (${m.motivo}).` : `Texto sobre imagen sin resultado de las reglas: ${m.p90}:1 en el percentil 90 del fondo (mínimo ${m.minimo}:1).`, elemento: { xpath: xp, html: h } }));
+          resultados.push(r('contraste-pixeles', { veredicto: m.inconclusa || mixto ? 'revisar' : 'fallo', mensaje: mixto ? `Texto sobre imagen: casi todo el fondo llega al mínimo (${m.minimo}:1), pero debajo de las letras hay puntos con ${m.minima}:1.` : m.inconclusa ? `Texto sobre imagen sin resultado de las reglas y sin medición fiable (${m.motivo}).` : `Texto sobre imagen sin resultado de las reglas: ${m.p90}:1 en el percentil 90 del fondo (mínimo ${m.minimo}:1).`, elemento: { xpath: xp, html: h } }));
         }
         if (erros) avisos.push(`contraste: ${erros} elementos não puderam ser medidos`);
         ej('contraste-pixeles', !aMedir.size && !candidatos.length ? 'inapplicable' : bajoMinimo ? 'failed' : inconclusos || truncado || erros || [...aMedir.keys()].some((x) => !medidas[x] || medidas[x].inconclusa) ? 'warning' : 'passed', { medidos: aMedir.size + candidatos.length, bajoMinimo, inconclusos, truncado: truncado || !!erros });
@@ -278,7 +279,9 @@ async function crear({ chrome, viewport, leitor = true, limite: correr = limitad
         const ancho = `Ancho del documento ${rf.ancho} px en un viewport de ${rf.visible} px`;
         for (const e of rf.fallos) resultados.push(r('reflow-320', { veredicto: 'fallo', mensaje: `${ancho}${e.derecha ? `; el elemento acaba en ${e.derecha} px` : ''}.`, elemento: { xpath: e.xpath, html: e.html } }));
         for (const e of rf.excepciones) resultados.push(r('reflow-320', { veredicto: 'revisar', mensaje: `${ancho}; el elemento (${e.tag}) acaba en ${e.derecha} px. Las tablas de datos, mapas, diagramas, imágenes, vídeos y otros contenidos que necesitan dos dimensiones pueden tener excepción: comprobar si es el caso y si basta con que se desplace el propio elemento.`, elemento: { xpath: e.xpath, html: e.html } }));
-        for (const e of rf.cortados) resultados.push(r('reflow-320', { veredicto: 'revisar', mensaje: `La página no se desplaza en horizontal y este contenido queda ${e.fuera ? 'totalmente fuera de la pantalla' : 'cortado'} a ${rf.visible} px: va de ${e.izquierda} a ${e.derecha} px. Comprobar si se pierde información o si hay otra forma de llegar a ella.`, elemento: { xpath: e.xpath, html: e.html } }));
+        // Escondido de verdad (recortado a 1 px o fuera de la pantalla a propósito), no solo por el nombre de la clase
+        const escondido = (xp) => page.evaluate((x) => { const n = window.__loc(x); if (!n) return false; for (let a = n, i = 0; a && i < 3; a = a.parentElement, i++) { const s = getComputedStyle(a), b = a.getBoundingClientRect(); if (/hidden|clip/.test(s.overflow) && (b.width <= 2 || b.height <= 2)) return true; if (/^rect\((0|1)(px)?,? (0|1)(px)?,? (0|1)(px)?,? (0|1)(px)?\)$/.test(s.clip) || /^inset\((50|100)%/.test(s.clipPath)) return true; } return false; }, xp).catch(() => false);
+        for (const e of rf.cortados) resultados.push(r('reflow-320', { veredicto: 'revisar', escondido: await escondido(e.xpath), mensaje: `La página no se desplaza en horizontal y este contenido queda ${e.fuera ? 'totalmente fuera de la pantalla' : 'cortado'} a ${rf.visible} px: va de ${e.izquierda} a ${e.derecha} px. Comprobar si se pierde información o si hay otra forma de llegar a ella.`, elemento: { xpath: e.xpath, html: e.html } }));
         const truncado = rf.totalCortados > rf.cortados.length; if (truncado) limites.push(`reflow: só se listam os primeiros ${rf.cortados.length} de ${rf.totalCortados} conteúdos cortados`);
         ej('reflow-320', rf.fallos.length ? 'failed' : rf.excepciones.length || rf.cortados.length ? 'warning' : 'passed', { ancho: rf.ancho, desplaza: rf.desplaza, truncado });
       });

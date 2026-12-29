@@ -32,7 +32,7 @@ const descartar = (motivo, justificacion) => ({ estado: 'descartado', motivo, ju
 /** «completas»: conjunto de «página|regla» das verificações próprias que correram até ao fim. «desacuerdo»: outra ferramenta aprova o mesmo elemento */
 function decidir(r, { completas, desacuerdo, contraste }) {
   const rec = RECORDATORIOS.get(r.regla);
-  if (rec && (!rec.veredicto || rec.veredicto === r.veredicto) && !(rec.salvoCodigos && rec.salvoCodigos.includes(r.codigoResultado)) && !(rec.salvo && SALVO[rec.salvo](r)) && (!rec.sustituta || completas.has(`${r.pagina}|${rec.sustituta}`))) return { estado: 'recordatorio', motivo: r.veredicto === 'fallo' ? 'tecnica-no-usada' : 'solo-recordatorio' };
+  if (rec && (!rec.veredicto || rec.veredicto === r.veredicto) && !(rec.salvoCodigos && rec.salvoCodigos.includes(r.codigoResultado)) && !(rec.salvo && SALVO[rec.salvo](r)) && (!rec.sustituta || completas.has(`${r.pagina}|${rec.sustituta}`))) return { estado: 'recordatorio', motivo: rec.motivo || (r.veredicto === 'fallo' ? 'tecnica-no-usada' : 'solo-recordatorio') };
 
   const m = r.medida;
   // Só decide a medição feita debaixo das letras; a das versões antigas via a caixa toda e continua a ser só uma sugestão
@@ -49,7 +49,7 @@ function decidir(r, { completas, desacuerdo, contraste }) {
     return desacuerdo ? null : { estado: 'confirmado', motivo: 'nombre-ausente' };
   }
   if (r.regla === 'playwright:foco-sin-indicador' && r.veredicto === 'fallo') return { estado: 'confirmado', motivo: 'prueba-directa' };
-  if (r.regla === 'playwright:reflow-320' && r.veredicto === 'revisar' && SO_LEITOR.test(r.elemento.html || '')) return descartar('solo-lector', TXT.soLector);
+  if (r.regla === 'playwright:reflow-320' && r.veredicto === 'revisar' && r.escondido !== false && SO_LEITOR.test(r.elemento.html || '')) return descartar('solo-lector', TXT.soLector);
   return null;
 }
 

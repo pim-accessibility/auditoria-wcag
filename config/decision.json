@@ -18,6 +18,6 @@
     { "regla": "qualweb:QW-ACT-R62", "veredicto": "revisar" },
     { "regla": "qualweb:QW-ACT-R75", "veredicto": "revisar", "sustituta": "playwright:saltar-bloques" },
     { "regla": "qualweb:QW-WCAG-T23", "salvoCodigos": ["F1", "F2"], "sustituta": "playwright:saltar-bloques" },
-    { "regla": "qualweb:QW-WCAG-T24", "sustituta": "playwright:foco-retirado" }
+    { "regla": "qualweb:QW-WCAG-T24", "motivo": "comprobado-aparte", "sustituta": "playwright:foco-retirado" }
   ]
 }

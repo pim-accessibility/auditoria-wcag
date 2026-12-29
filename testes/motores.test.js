@@ -179,6 +179,10 @@ test('contraste: sombra, texto tapado, controlo desativado e logótipo não se d
   const p = await com('<p style="text-shadow:0 0 3px #000">a</p><button disabled>b</button><p class="site-logo">c</p><div style="position:relative"><p>d</p><div style="position:absolute;inset:0;background:#eee"></div></div>');
   for (const x of ['p[1]', 'button[1]', 'p[2]', 'div[1]/p[1]']) assert.strictEqual((await medirContraste(p, X(x))).inconclusa, true, x);
 });
+test('contraste: «logo» só conta como palavra inteira num bloco pequeno', async () => {
+  const p = await com(`<div class="catalogo dialogo"><p style="color:#aaa">a</p></div><div class="site-logo"><p>${'texto comprido '.repeat(8)}</p></div>`); await p.evaluate(() => { document.body.className = 'wp-custom-logo'; });
+  for (const x of ['div[1]/p[1]', 'div[2]/p[1]']) assert.strictEqual((await medirContraste(p, X(x))).inconclusa, undefined, x);
+});
 test('contraste: o que não se calcula com rigor sai inconcluso', async () => {
   const p = await com(`<div style="opacity:.5;background:#ff0"><p>a</p></div><p style="mix-blend-mode:multiply">b</p><p style="filter:blur(1px)">c</p><p style="background:linear-gradient(red,blue);-webkit-background-clip:text;color:transparent">d</p><p>e</p>`);
   for (const x of ['div[1]/p[1]', 'p[1]', 'p[2]', 'p[3]']) { const m = await medirContraste(p, X(x)); assert.strictEqual(m.inconclusa, true, x); assert.ok(m.motivo && m.p90 === null); }

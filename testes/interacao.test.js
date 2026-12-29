@@ -19,6 +19,7 @@ const PAGINAS = {
     d.addEventListener('click',()=>{fetch('/sai-lista?id=7')});e.addEventListener('click',()=>{fetch('/sai-carrinho')});q.addEventListener('input',()=>{fetch('/sai-sugestao?q='+q.value)})</script>`),
   '/alternativa': doc(`<div><div id="m">Seguinte</div><button type="button" id="n">Avançar</button></div><div id="p" hidden><p>Diapositivo dois</p></div><script>const v=()=>{p.hidden=false};m.addEventListener('click',v);n.addEventListener('click',v)</script>`),
   '/carrossel': doc(`<div id="m">Zona</div><ul id="l"></ul><script>m.addEventListener('click',()=>{});let i=0;setInterval(()=>{l.innerHTML='<li>Diapositivo '+(++i)+'</li>'},300)</script>`, '#l li{height:20px}'),
+  '/insiste': doc(`<div id="m">Zona</div><img id="g"><script>m.addEventListener('click',()=>{g.onerror=()=>{g.src='/falta.png?'+Math.random()};g.src='/falta.png';fetch('https://busca.exemplo.invalid/q')})</script>`),
   '/semtipo': doc(`<button id="m" aria-expanded="false">Menu</button><div id="p" hidden><a href="/x">Entrada</a></div><script>m.addEventListener('click',()=>{p.hidden=false})</script>`),
   '/salto': doc(`<a class="s" href="#c">Saltar</a><a class="f" href="/z">Escondida</a><a href="/y">Normal</a><main id="c">x</main>`, '.s,.f{position:absolute;left:-999px}.s{transition:left .3s}.s:focus{left:0}'),
   '/foco': doc(`<style>.n:focus{outline:none}</style><button class="n" id="a">Sem indicador</button><button id="b">Com indicador</button><input class="n" id="c"><div style="margin-top:80px"><button class="n" id="d">Longe</button></div><i id="s" style="position:fixed;right:0;bottom:0"></i><script>d.onfocus=()=>{s.textContent='foco em d'}</script>`)
@@ -73,4 +74,12 @@ test('foco fora do ecrã: uma ligação de salto com transição não é falha; 
   const teclado = require('../src/motores/teclado'), ctx = await b.newContext({ viewport: { width: 900, height: 600 } }), page = await ctx.newPage(); await ctx.addInitScript(`${localizador.FONTE}\n${carregar.FONTE_CALMA}`); await page.goto(`${base}/salto`);
   await page.evaluate(complementares.UTIL); const p = await teclado.percorrer(page, { medir: complementares.MEDIR }); await ctx.close();
   assert.deepStrictEqual(p.pasos.map((f) => [f.nombre, f.fuera]), [['Saltar', false], ['Escondida', true], ['Normal', false]]);
+});
+test('menu só com o rato: um carrossel lento que muda logo a seguir ao primeiro clique não é prova', { timeout: 60000 }, async () => {
+  // Muda uma só vez, 1200 ms depois de o rato entrar em cena: na primeira carga coincide com o clique; na segunda, com 2600 ms de espera, vê-se que muda sozinho
+  PAGINAS['/lento'] = doc(`<div id="m">Zona</div><ul id="l"></ul><script>m.addEventListener('click',()=>{});let t0=0;const v=()=>{if(window.__i&&!t0)t0=Date.now();if(t0&&Date.now()-t0>1200&&!l.children.length)l.innerHTML='<li>Promoção</li>';else setTimeout(v,20)};v()</script>`);
+  const { de } = await correr('/lento'); assert.ok(de('menu-raton').every((x) => x.veredicto === 'revisar'), JSON.stringify(de('menu-raton')));
+});
+test('pedidos que se repetem ao falhar não prendem o fecho, e o conteúdo de outro domínio é declarado', { timeout: 40000 }, async () => {
+  const t0 = Date.now(), { limites } = await correr('/insiste'); assert.ok(Date.now() - t0 < 20000); assert.ok(limites.some((l) => /menus: 1 controlo pediu/.test(l)), limites.join());
 });
