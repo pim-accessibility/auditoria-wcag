@@ -297,7 +297,7 @@ test('lembretes: não são problemas, ficam no registo e o critério continua a 
   const r = res(0, 'qualweb', 'QW-ACT-R62', ['2.4.7'], {}, { veredicto: 'revisar' }), b = pp(0, { qw: [r] }); b.nav.ejecucion.push(ex(0, 'playwright', 'foco-sin-indicador', ['2.4.7']));
   const d = cons([b], { sensibles: SENS }); assert.strictEqual(d.problemas.length, 0); assert.strictEqual(d.resumen.recordatorios, 1); assert.strictEqual(d.registro[0].decision.estado, 'recordatorio'); assert.strictEqual(crit(d, '2.4.7').estado, 'revision-pendiente');
   // com substituta: só se afasta se a verificação própria correu até ao fim
-  const t = res(0, 'qualweb', 'QW-WCAG-T23', ['2.4.1']), p = (n) => { const c = pp(0, { qw: [t] }); if (n) c.nav.ejecucion.push({ ...ex(0, 'playwright', 'saltar-bloques', ['2.4.1']), n }); return cons([c]).registro[0].decision.estado; };
+  const t = res(0, 'qualweb', 'QW-WCAG-T23', ['2.4.1'], {}, { modulo: 'wcag-techniques', tecnica: 'G1' }), p = (n) => { const c = pp(0, { qw: [t] }); if (n) c.nav.ejecucion.push({ ...ex(0, 'playwright', 'saltar-bloques', ['2.4.1']), n }); return cons([c]).registro[0].decision.estado; };
   assert.deepStrictEqual([p(null), p({ truncado: true }), p({})], ['validar', 'validar', 'recordatorio']);
 });
 test('texto alternativo: só fica por validar o que parece nome de ficheiro ou enchimento', () => {

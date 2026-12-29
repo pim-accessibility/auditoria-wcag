@@ -1,0 +1,52 @@
+'use strict';
+// Interação: cada verificação tem um caso em que tem de assinalar e outro em que não pode. O servidor conta o que recebe: nunca pode chegar um envio.
+const { test, before, after } = require('node:test'); const assert = require('node:assert'); const http = require('http');
+const { chromeDisponivel } = require('../src/chrome'); const { chromium } = require('playwright');
+const { interagir } = require('../src/motores/interacao'); const { limitador } = require('../src/paralelo'); const complementares = require('../src/motores/complementares');
+const localizador = require('../src/localizador'); const carregar = require('../src/carregar'); const { indicadorFoco } = require('../src/motores/navegador');
+
+const doc = (corpo, css = '') => `<!doctype html><html lang="pt"><head><meta charset="utf-8"><title>T</title><style>body{font:16px sans-serif}[hidden]{display:none}#p{position:fixed;inset:0;background:#fff}${css}</style></head><body>${corpo}</body></html>`;
+const LIGACOES = Array.from({ length: 10 }, (_, i) => `<a href="/l${i}">Ligação ${i}</a> `).join('');
+const PAGINAS = {
+  '/rato': doc(`<div id="m">Menu</div>${LIGACOES}<div id="p" hidden><p>Entrada um</p><p>Entrada dois</p></div><script>m.addEventListener('click',()=>{p.hidden=!p.hidden})</script>`),
+  '/bom': doc(`<a href="#c">Saltar para o conteúdo</a><button type="button" id="m" aria-expanded="false">Menu</button><div id="p" hidden><a href="/x">Entrada um</a><a href="/y">Entrada dois</a></div><main id="c"><h1>Título</h1>${LIGACOES}<label for="q">Pesquisar</label><input id="q"></main>
+    <script>m.addEventListener('click',()=>{p.hidden=false;p.firstChild.focus()});addEventListener('keydown',(e)=>{if(e.key==='Escape')p.hidden=true;if(e.key==='Tab'&&!p.hidden){e.preventDefault();(document.activeElement===p.firstChild?p.lastChild:p.firstChild).focus()}})</script>`),
+  '/envia': doc(`<form method="post" action="/recebe"><input id="q" placeholder="Pesquisar"></form><p class="t">Últimas notícias</p>${LIGACOES}<p>${'texto normal '.repeat(30)}</p><div id="ap">Apagar tudo</div>
+    <script>q.addEventListener('input',()=>{q.disabled=true;fetch('/recebe',{method:'POST',body:'x'});q.form.submit();q.form.requestSubmit()});ap.addEventListener('click',()=>{fetch('/apagar',{method:'POST'});navigator.sendBeacon('/recebe','x');location='/fora'});addEventListener('keydown',(e)=>{if(e.key==='s'&&e.target===document.body)document.body.append('aberto'),q.focus()})</script>`, '.t{font-size:28px}'),
+  '/age': doc(`<div id="m">Opções</div><script>m.addEventListener('click',()=>{fetch('/recebe',{method:'POST'});navigator.sendBeacon('/recebe','x');location='/fora'})</script>`),
+  '/foco': doc(`<style>.n:focus{outline:none}</style><button class="n" id="a">Sem indicador</button><button id="b">Com indicador</button><input class="n" id="c"><div style="margin-top:80px"><button class="n" id="d">Longe</button></div><i id="s" style="position:fixed;right:0;bottom:0"></i><script>d.onfocus=()=>{s.textContent='foco em d'}</script>`)
+};
+let srv, base, b; const pedidos = [];
+before(async () => {
+  srv = http.createServer((q, r) => { pedidos.push(`${q.method} ${q.url}`); r.setHeader('content-type', 'text/html'); r.end(PAGINAS[q.url] || doc('outra')); });
+  base = await new Promise((ok) => srv.listen(0, '127.0.0.1', () => ok(`http://127.0.0.1:${srv.address().port}`)));
+  const c = chromeDisponivel(process.env.CHROME_PATH); b = await chromium.launch({ headless: true, ...(typeof c === 'string' ? { executablePath: c } : {}) });
+});
+after(async () => { if (b) await b.close(); if (srv) { srv.closeAllConnections(); srv.close(); } });
+
+const abrir = async (p, viewport) => { const ctx = await b.newContext({ viewport }), page = await ctx.newPage(); await ctx.addInitScript(`${localizador.FONTE}\n${carregar.FONTE_CALMA}`); await page.goto(base + p.url); return { ctx, page, url: page.url(), renovar() {} }; };
+async function correr(url) {
+  const res = [], ejs = {}, avisos = [], limites = [], r = (regla, x) => ({ regla, ...x }), ej = (k, v, n) => { ejs[k] = v; };
+  const decidir = (regla, l, m, ha = true) => { l.forEach((i) => res.push(r(regla, { veredicto: 'revisar', probable: !!i.probable, mensaje: m(i), elemento: i }))); ej(regla, l.length ? 'warning' : ha ? 'passed' : 'inapplicable'); };
+  const { oyentes, UTIL } = complementares; await interagir({ abrir, pagina: { url }, viewport: { width: 1000, height: 700 }, util: UTIL, oyentes, correr: limitador(4) }, { res, r, ej, decidir, avisos, limites });
+  assert.deepStrictEqual(avisos, []); return { ejs, de: (k) => res.filter((x) => x.regla === k) };
+}
+test('menu só com o rato: falha provada, e o foco passa por trás do painel', { timeout: 60000 }, async () => {
+  const { de, ejs } = await correr('/rato'); assert.deepStrictEqual(de('menu-raton').map((x) => x.veredicto), ['fallo']); assert.match(de('menu-raton')[0].mensaje, /Entrada um/);
+  assert.strictEqual(de('menu-foco-detras').length, 1); assert.strictEqual(ejs['saltar-bloques'], 'warning');
+});
+test('página bem feita: menu com botão, salto, títulos e etiqueta não dão nenhum resultado', { timeout: 60000 }, async () => {
+  const { ejs } = await correr('/bom'); assert.deepStrictEqual(ejs, { 'saltar-bloques': 'passed', 'titulo-visual': 'passed', 'campo-sin-etiqueta': 'passed', 'menu-raton': 'passed', 'menu-foco-detras': 'passed', 'escribir-cambia': 'passed', 'atajo-global': 'passed' });
+});
+test('escrita, atalho, título visual e campo sem etiqueta: assinalados; o servidor não recebe nenhum envio', { timeout: 60000 }, async () => {
+  pedidos.length = 0; const { de } = await correr('/envia');
+  assert.deepStrictEqual(de('escribir-cambia').map((x) => x.veredicto), ['fallo']); assert.match(de('escribir-cambia')[0].mensaje, /pierde el foco.*envío automático/);
+  assert.strictEqual(de('atajo-global').length, 1); assert.match(de('titulo-visual')[0].mensaje, /28 px/); assert.strictEqual(de('titulo-visual').length, 1); assert.match(de('campo-sin-etiqueta')[0].mensaje, /Pesquisar/);
+  await correr('/age'); // um clique que envia e navega
+  assert.deepStrictEqual(pedidos.filter((p) => !/^GET \/(envia|age|favicon\.ico)$/.test(p)), []);
+});
+test('indicador de foco: prova só se nada muda no ecrã; o cursor de um campo conta como indicador', { timeout: 60000 }, async () => {
+  const { ctx, page } = await abrir({ url: '/foco' }, { width: 800, height: 600 }); await page.evaluate(localizador.FONTE); await page.keyboard.press('Shift');
+  const v = {}; for (const id of 'abcd') v[id] = await indicadorFoco(page, await page.evaluate((i) => window.__xp(document.getElementById(i)), id)); await ctx.close();
+  assert.deepStrictEqual([v.a.visible, v.a.probado, v.b.visible, v.c.visible, v.d.visible, v.d.probado], [false, true, true, true, false, false]);
+});

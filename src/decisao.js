@@ -47,6 +47,7 @@ function decidir(r, { completas, desacuerdo, contraste }) {
     if (/that is hidden/i.test(r.mensaje || '')) return null;
     return desacuerdo ? null : { estado: 'confirmado', motivo: 'nombre-ausente' };
   }
+  if (r.regla === 'playwright:foco-sin-indicador' && r.veredicto === 'fallo') return { estado: 'confirmado', motivo: 'prueba-directa' };
   if (r.regla === 'playwright:reflow-320' && r.veredicto === 'revisar' && SO_LEITOR.test(r.elemento.html || '')) return descartar('solo-lector', TXT.soLector);
   return null;
 }

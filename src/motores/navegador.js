@@ -257,18 +257,18 @@ async function crear({ chrome, viewport, leitor = true, limite: correr = limitad
       // Los destinos de los enlaces para saltar se miran antes de que el indicador mueva el foco
       if (recorrido) { try { if (!original) throw new Error('a página original não pôde ser recarregada'); percurso = { p: recorrido, saltos: await complementares.verSaltos(page, recorrido.pasos) }; } catch (erro) { percurso = { p: recorrido, erro }; } }
       if (original && recorrido) await paso('indicador de foco', async ({ resultados, limites, ej }) => {
-        const MAX_FOCOS = 80; let sinIndicador = 0, comprobados = 0, sinJuzgar = 0;
+        const MAX_FOCOS = 150; let sinIndicador = 0, comprobados = 0, sinJuzgar = 0;
         await page.keyboard.press('Shift'); // tras una recarga, el navegador vuelve a saber que se usa el teclado (:focus-visible)
         if (recorrido.focos.length > MAX_FOCOS) limites.push(`indicador de foco: só foram verificados os primeiros ${MAX_FOCOS} elementos de ${recorrido.focos.length}`);
         for (const f of recorrido.focos.slice(0, MAX_FOCOS)) {
           viva.renovar();
           const v = await indicadorFoco(page, f.xpath, f.retirado);
           if (v === null || v.inconcluso) { if (!f.retirado) sinJuzgar++; continue; } comprobados++;
-          if (!v.visible) { sinIndicador++; resultados.push(r('foco-sin-indicador', { veredicto: 'revisar', mensaje: 'No cambia ningún píxel alrededor del elemento al recibir el foco.', elemento: { xpath: f.xpath, html: f.html } })); }
+          if (!v.visible) { sinIndicador++; resultados.push(r('foco-sin-indicador', { veredicto: v.probado ? 'fallo' : 'revisar', mensaje: v.probado ? 'Al recibir el foco con el teclado no cambia ningún píxel de la pantalla.' : 'No cambia ningún píxel alrededor del elemento al recibir el foco.', elemento: { xpath: f.xpath, html: f.html } })); }
         }
         if (sinJuzgar) limites.push(`indicador de foco: ${sinJuzgar} elementos não puderam ser avaliados (escondidos ou sem receber o foco)`);
         const truncado = !!recorrido.truncado || recorrido.focos.length > MAX_FOCOS || sinJuzgar > 0;
-        ej('foco-sin-indicador', sinIndicador || truncado ? 'warning' : comprobados ? 'passed' : 'inapplicable', { comprobados, truncado });
+        ej('foco-sin-indicador', resultados.some((x) => x.veredicto === 'fallo') ? 'failed' : sinIndicador || truncado ? 'warning' : comprobados ? 'passed' : 'inapplicable', { comprobados, truncado });
       });
 
       // ---- 8. Reflow a 320 px y espacio libre a 320×256
@@ -287,7 +287,7 @@ async function crear({ chrome, viewport, leitor = true, limite: correr = limitad
       await page.evaluate(() => window.scrollTo({ top: Math.min(900, (document.scrollingElement || document.documentElement).scrollHeight / 2), behavior: 'instant' })); await carregar.assentar(page, 400);
       const libre = await page.evaluate(() => {
         const H = innerHeight, cub = new Array(H).fill(0), fijos = [];
-        for (const e of document.querySelectorAll('body *')) { const s = getComputedStyle(e); if (s.position !== 'fixed' && s.position !== 'sticky') continue; const r = e.getBoundingClientRect(); if (r.height < 1 || r.bottom <= 0 || r.top >= H || r.width < innerWidth * 0.5) continue; fijos.push({ xpath: window.__xp(e), html: e.outerHTML.slice(0, 160), alto: Math.round(Math.min(H, r.bottom) - Math.max(0, r.top)) }); for (let y = Math.max(0, Math.floor(r.top)); y < Math.min(H, Math.ceil(r.bottom)); y++) cub[y] = 1; }
+        for (const e of document.querySelectorAll('body *')) { const s = getComputedStyle(e); if (s.position !== 'fixed' && s.position !== 'sticky') continue; const r = e.getBoundingClientRect(); if (r.height < 1 || r.bottom <= 0 || r.top >= H || r.right <= 1 || r.left >= innerWidth - 1 || !e.checkVisibility({ visibilityProperty: true, opacityProperty: true }) || r.width < innerWidth * 0.5) continue; fijos.push({ xpath: window.__xp(e), html: e.outerHTML.slice(0, 160), alto: Math.round(Math.min(H, r.bottom) - Math.max(0, r.top)) }); for (let y = Math.max(0, Math.floor(r.top)); y < Math.min(H, Math.ceil(r.bottom)); y++) cub[y] = 1; }
         return { libres: cub.filter((v) => !v).length, alto: H, fijos };
       });
       if (libre.libres < libre.alto / 2 && libre.fijos.length) resultados.push(r('barras-fijas-320x256', { veredicto: 'revisar', mensaje: `A 320×256 quedan ${libre.libres} px de ${libre.alto} para el contenido; el resto lo ocupan elementos fijos o sticky.`, elemento: libre.fijos.sort((a, b) => b.alto - a.alto)[0] }));
@@ -371,14 +371,20 @@ async function indicadorFoco(page, xpath, retirado = false) {
     const x = Math.max(0, b.x - 8), y = Math.max(0, b.y - 8), caja = { x, y, width: Math.min(vp.width - x, b.width + 16), height: Math.min(vp.height - y, b.height + 16) };
     if (caja.width < 2 || caja.height < 2) return null;
     await page.evaluate(() => document.activeElement && document.activeElement.blur());
-    const sin = await page.screenshot({ clip: caja, animations: 'disabled' });
+    const sin = await page.screenshot({ clip: caja, animations: 'disabled' }), todoSin = await page.screenshot({ animations: 'disabled' });
     const fv = await el.evaluate((e) => { e.focus({ preventScroll: true }); return e.matches(':focus-visible'); });
     if (retirado) await carregar.assentar(page, 60); // la página lo retira con algo de retraso: la foto no puede depender de quién llega antes
     const con = await page.screenshot({ clip: caja, animations: 'disabled' });
     if (!fv) return { visible: true, focusVisible: false, inconcluso: true }; // sin :focus-visible, o si no puede recibir el foco, no se puede juzgar
     const a = PNG.sync.read(sin), c = PNG.sync.read(con);
     let dif = 0; for (let i = 0; i < Math.min(a.data.length, c.data.length); i += 4) if (Math.abs(a.data[i] - c.data[i]) + Math.abs(a.data[i + 1] - c.data[i + 1]) + Math.abs(a.data[i + 2] - c.data[i + 2]) > 30) dif++;
-    return { visible: dif > 4, focusVisible: fv, pixeles: dif };
+    if (dif > 4) return { visible: true, focusVisible: fv, pixeles: dif };
+    // Num campo de texto o cursor intermitente já indica o foco, e as capturas não o mostram. Tapado por outro elemento, não se pode julgar
+    const caso = await el.evaluate((e, f) => ({ cursor: e.matches('input:not([type]),input[type=text],input[type=search],input[type=email],input[type=url],input[type=tel],input[type=password],input[type=number],textarea,[contenteditable=""],[contenteditable=true]') && getComputedStyle(e).caretColor !== 'rgba(0, 0, 0, 0)', tapado: !!(0, eval)(`(${f})`)(e) }), teclado.tapado.toString());
+    if (caso.cursor) return { visible: true, focusVisible: fv, cursor: true };
+    if (caso.tapado) return { visible: true, focusVisible: fv, inconcluso: true };
+    // Prova: nem um píxel muda em todo o ecrã. Se algo mudar noutro sítio, o indicador pode estar aí
+    return { visible: false, focusVisible: fv, pixeles: dif, probado: dif === 0 && todoSin.equals(await page.screenshot({ animations: 'disabled' })) };
   } finally { await el.dispose().catch(() => {}); }
 }
 

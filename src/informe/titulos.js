@@ -106,6 +106,12 @@ const CORRECOES = [
   ['scrollable-region-focusable QW-ACT-R43', 'Hacer que la zona reciba el foco (tabindex="0") y tenga nombre, o que contenga controles que lo reciban.', 'Fazer com que a zona receba o foco (tabindex="0") e tenha nome, ou que contenha controlos que o recebam.'],
   ['QW-WCAG-T24 playwright:foco-retirado', 'Quitar el código que retira el foco (blur) al recibirlo.', 'Retirar o código que tira o foco (blur) quando o elemento o recebe.'],
   ['playwright:saltar-contenido', 'Corregir el destino del enlace para que lleve el foco al contenido principal.', 'Corrigir o destino da ligação para que leve o foco ao conteúdo principal.'],
+  ['playwright:menu-raton playwright:solo-raton', 'Usar un botón (button) para abrir y cerrar, con aria-expanded, y comprobar que funciona con Tab, Intro y Espacio.', 'Usar um botão (button) para abrir e fechar, com aria-expanded, e confirmar que funciona com Tab, Enter e Espaço.'],
+  ['playwright:menu-foco-detras', 'Al abrir el menú, llevar el foco dentro, mantenerlo ahí y cerrarlo con Esc devolviendo el foco al botón.', 'Ao abrir o menu, levar o foco para dentro, mantê-lo aí e fechá-lo com Esc, devolvendo o foco ao botão.'],
+  ['playwright:escribir-cambia', 'No enviar mientras se escribe: esperar a que la persona pulse Buscar o Intro, y conservar el foco en el campo.', 'Não enviar enquanto se escreve: esperar que a pessoa carregue em Pesquisar ou Enter, e manter o foco no campo.'],
+  ['playwright:campo-sin-etiqueta', 'Mostrar junto al campo una etiqueta (label) asociada, siempre visible.', 'Mostrar junto ao campo uma etiqueta (label) associada, sempre visível.'],
+  ['playwright:saltar-bloques', 'Añadir un enlace para saltar al contenido, una región main y encabezados.', 'Acrescentar uma ligação para saltar para o conteúdo, uma região main e cabeçalhos.'],
+  ['playwright:titulo-visual', 'Marcar los títulos con h1 a h6, según su nivel.', 'Marcar os títulos com h1 a h6, segundo o seu nível.'],
   ['playwright:foco-invisible', 'Quitar del recorrido del teclado lo que está oculto, o mostrarlo al recibir el foco.', 'Retirar do percurso do teclado o que está oculto, ou mostrá-lo quando recebe o foco.'],
   ['playwright:video-grabado', 'Añadir subtítulos sincronizados y audiodescripción.', 'Acrescentar legendas sincronizadas e audiodescrição.']
 ];

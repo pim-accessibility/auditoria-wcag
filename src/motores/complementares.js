@@ -2,15 +2,22 @@
 // Verificações complementares para os critérios que o QualWeb e o axe não avaliam: teclado, texto a 200 %, espaçamento,
 // conteúdo em hover, multimédia, animações, gestos, ordem e identificação.
 // Nenhuma confirma um erro sozinha: assinalam o que o auditor tem de ver («a validar») ou registam que não há conteúdo aplicável.
-// Não envia formulários nem carrega em botões: só usa Tab, Esc e o ponteiro por cima, para não alterar nada no site.
+// Estas etapas só usam Tab, Esc e o ponteiro por cima. Os cliques e a escrita estão em interacao.js, que bloqueia qualquer envio.
 const teclado = require('./teclado');
 const { FONTE_COR } = require('./contraste');
 const { assentar, curto } = require('../carregar');
 const { limitador } = require('../paralelo');
+const { interagir } = require('./interacao');
 
 const def = (criterios, es, pt) => ({ criterios, nombre: { es, pt } });
 const PWX = {
   'solo-raton': def(['2.1.1'], 'Elemento con acción de ratón sin acceso por teclado', 'Elemento com ação de rato sem acesso por teclado'),
+  'menu-raton': def(['2.1.1'], 'Contenido que solo se abre con el ratón', 'Conteúdo que só abre com o rato'),
+  'menu-foco-detras': def(['2.4.3', '2.4.11'], 'El foco pasa por detrás del menú abierto', 'O foco passa por trás do menu aberto'),
+  'escribir-cambia': def(['3.2.2'], 'Escribir en el campo cambia el foco o envía sin aviso', 'Escrever no campo muda o foco ou envia sem aviso'),
+  'campo-sin-etiqueta': def(['3.3.2'], 'Campo sin etiqueta visible', 'Campo sem etiqueta visível'),
+  'saltar-bloques': def(['2.4.1'], 'No hay forma de saltar los bloques repetidos', 'Não há forma de saltar os blocos repetidos'),
+  'titulo-visual': def(['1.3.1'], 'Título que solo lo es a la vista', 'Título que só o é à vista'),
   'atajo-global': def(['2.1.4'], 'La página escucha el teclado de forma global', 'A página escuta o teclado de forma global'),
   'orden-foco': def(['2.4.3'], 'Orden del foco que retrocede o tabindex positivo', 'Ordem do foco que recua ou tabindex positivo'),
   'foco-invisible': def(['2.4.7'], 'El foco llega a un elemento que no se ve', 'O foco chega a um elemento que não se vê'),
@@ -88,7 +95,8 @@ const MEDIR = (e, T) => {
   const u = window.__u, d = T.desl(e), r = e.getBoundingClientRect(), s = getComputedStyle(e), x = r.left + d.x + scrollX, y = r.top + d.y + scrollY;
   let op = 1, fijo = false; for (let a = e; a; a = T.pai(a)) { const c = getComputedStyle(a); op *= Number(c.opacity); if (/fixed|sticky/.test(c.position)) fijo = true; }
   return { papel: u.papel(e), nombre: u.nombre(e).slice(0, 120), x: Math.round(x), y: Math.round(y), ancho: Math.round(r.width), alto: Math.round(r.height), tabindex: e.tabIndex, fijo,
-    oculto: r.width < 2 || r.height < 2 || s.visibility === 'hidden' || op < 0.05 || x + r.width <= 0 || y + r.height <= 0 };
+    fuera: r.width >= 2 && r.height >= 2 && (r.left + d.x >= innerWidth || r.left + d.x + r.width <= 0),
+    oculto: r.left + d.x >= innerWidth || r.width < 2 || r.height < 2 || s.visibility === 'hidden' || op < 0.05 || x + r.width <= 0 || y + r.height <= 0 };
 };
 
 // Ligações de «saltar para o conteúdo» entre as primeiras paragens, e se o destino existe
@@ -116,10 +124,12 @@ async function analizar({ abrir, pagina, viewport, r, ej: ejFora, avisos: avisos
   const out = { teclado: null, escala: null, navegacion: null, capturas: [] };
   // Uma etapa que não chega ao fim deixa um aviso e não perde as outras
   const salvar = (nombre, x) => x.catch((e) => { const c = caderno(r); c.avisos.push(`${nombre}: ${curto(e)}`); return c; });
+  const interacao = caderno(r);
   const partes = await Promise.all([
     salvar('página', correr(() => etapaPagina({ abrir, pagina, viewport, r, out }))),
     salvar('teclado', Promise.resolve(recorrido).then((x) => etapaTeclado({ dados: x ? async () => x : () => correr(() => percorrerTeclado(abrir, pagina, viewport)), r, out }))),
-    salvar('ampliação', Promise.resolve(depois).then(() => etapaAmpliacao({ abrir, pagina, r, out, correr })))
+    salvar('ampliação', Promise.resolve(depois).then(() => etapaAmpliacao({ abrir, pagina, r, out, correr }))),
+    Promise.resolve(depois).then(() => interagir({ abrir, pagina, viewport, util: UTIL, oyentes, correr }, { ...interacao, r })).then(() => interacao)
   ]);
   for (const c of partes) { c.ejs.forEach((x) => ejFora(...x)); avisosFora.push(...c.avisos); limitesFora.push(...c.limites); }
   return { resultados: partes.flatMap((c) => c.res), ...out };
@@ -129,8 +139,8 @@ async function analizar({ abrir, pagina, viewport, r, ej: ejFora, avisos: avisos
 function caderno(r) {
   const res = [], ejs = [], avisos = [], limites = [], ej = (...x) => { ejs.push(x); };
   const paso = async (nombre, fn) => { try { return await fn(); } catch (e) { const a = `${nombre}: ${String(e.message).split('\n')[0].slice(0, 120)}`; if (!avisos.includes(a)) avisos.push(a); return null; } };
-  const anotar = (regla, items, mensaje, max = 25) => { for (const i of items.slice(0, max)) res.push(r(regla, { veredicto: 'revisar', mensaje: typeof mensaje === 'function' ? mensaje(i) : mensaje, elemento: { xpath: i.xpath, html: i.html } })); };
-  const decidir = (regla, items, mensaje, hayContenido = true, n = {}) => { anotar(regla, items, mensaje); if (items.length > 25) limites.push(`${regla}: só se listam os primeiros 25 de ${items.length} casos`); ej(regla, items.length || n.truncado ? 'warning' : hayContenido ? 'passed' : 'inapplicable', { candidatos: items.length, ...n }); };
+  const anotar = (regla, items, mensaje, max = 25) => { for (const i of items.slice(0, max)) res.push(r(regla, { veredicto: i.veredicto || 'revisar', ...(i.probable ? { probable: true } : {}), mensaje: typeof mensaje === 'function' ? mensaje(i) : mensaje, elemento: { xpath: i.xpath, html: i.html } })); };
+  const decidir = (regla, items, mensaje, hayContenido = true, n = {}) => { anotar(regla, items, mensaje); if (items.length > 25) limites.push(`${regla}: só se listam os primeiros 25 de ${items.length} casos`); ej(regla, items.some((i) => i.veredicto === 'fallo') ? 'failed' : items.length || n.truncado ? 'warning' : hayContenido ? 'passed' : 'inapplicable', { candidatos: items.length, ...n }); };
 
   return { res, ejs, avisos, limites, ej, paso, anotar, decidir };
 }
@@ -199,9 +209,6 @@ async function etapaPagina({ abrir, pagina, viewport, r, out }) {
       const raton = o.nodos.filter((n) => !n.teclado && !n.grande && con(n, 'click', 'mousedown', 'pointerdown', 'mouseup'));
       const puntero = await page.evaluate((ya) => { const u = window.__u; return [...document.querySelectorAll('body *')].filter((e) => { if (e.closest('svg') && e.tagName !== 'svg') return false; const s = getComputedStyle(e); return s.cursor === 'pointer' && (!e.parentElement || getComputedStyle(e.parentElement).cursor !== 'pointer') && u.visible(e) && !e.matches(u.foco) && !e.querySelector(u.foco) && !e.closest('a,button,label,summary,[tabindex],:disabled'); }).map(u.el).filter((x) => !ya.includes(x.xpath)); }, raton.map((x) => x.xpath));
       decidir('solo-raton', [...raton.map((x) => ({ ...x, m: `Escucha ${x.tipos.filter((t) => /click|mouse|pointer/.test(t)).join(', ')} y no recibe el foco.` })), ...puntero.map((x) => ({ ...x, m: 'Tiene cursor de mano y no recibe el foco.' }))], (i) => i.m, true, corte);
-      const teclas = ['keydown', 'keypress', 'keyup'].filter((t) => o.globales.has(t));
-      if (teclas.length) res.push(r('atajo-global', { veredicto: 'revisar', mensaje: `Eventos globales: ${teclas.join(', ')}. Comprobar si alguna letra, número o símbolo suelto activa una acción.`, elemento: { xpath: '/html[1]', html: '<html>' } }));
-      ej('atajo-global', teclas.length ? 'warning' : 'inapplicable', { eventos: teclas.length });
       decidir('gesto', o.nodos.filter((n) => con(n, 'touchmove', 'gesturestart', 'gesturechange') && !n.grande), 'Escucha gestos: comprobar si hay una alternativa de un solo toque.', false, corte);
       decidir('accion-al-pulsar', o.nodos.filter((n) => con(n, 'mousedown', 'pointerdown', 'touchstart') && !con(n, 'click', 'mouseup', 'pointerup', 'touchend') && !n.grande), 'Actúa al pulsar y no al soltar: comprobar si la acción se puede cancelar.', false, corte);
       const mov = ['devicemotion', 'deviceorientation'].filter((t) => o.globales.has(t));
@@ -249,7 +256,7 @@ async function etapaTeclado({ dados, r, out }) {
     p.pasos.forEach((f, i) => { const a = p.pasos[i - 1]; if (f.tabindex > 0) saltos.push({ ...f, i, m: `tabindex="${f.tabindex}": altera el orden natural.` }); else if (a && !a.fijo && !f.fijo && !a.oculto && !f.oculto && f.y + f.alto < a.y - 40 && f.x <= a.x + 5) saltos.push({ ...f, i, m: `El foco retrocede: pasa de y=${a.y} px a y=${f.y} px sin cambiar de columna.` }); });
     decidir('orden-foco', saltos, (i) => i.m, p.pasos.length > 0, n);
     decidir('foco-retirado', p.pasos.filter((f) => f.retirado), 'Recibe el foco con Tab y lo pierde de inmediato (por ejemplo, onfocus="blur()"): no se puede activar con teclado.', p.pasos.length > 0, n);
-    decidir('foco-invisible', p.pasos.filter((f) => f.oculto && f.papel !== 'iframe'), 'Recibe el foco y no se ve en pantalla.', p.pasos.length > 0, n);
+    decidir('foco-invisible', p.pasos.filter((f) => f.oculto && f.papel !== 'iframe').map((f) => (f.fuera && !f.retirado ? { ...f, veredicto: 'fallo' } : f)), (f) => (f.veredicto ? 'Recibe el foco con Tab estando fuera de la pantalla, y la página no lo trae a la vista.' : 'Recibe el foco y no se ve en pantalla.'), p.pasos.length > 0, n);
     const u = p.pasos[p.pasos.length - 1];
     if (p.cambio) res.push(r('cambio-al-foco', { veredicto: 'revisar', mensaje: p.cambio === 'url' ? 'La página cambió de dirección al avanzar con Tab.' : 'Se abrió una ventana al avanzar con Tab.', elemento: p.causa ? p.causa : u ? { xpath: u.xpath, html: u.html } : { xpath: '/html[1]', html: '<html>' } }));
     ej('cambio-al-foco', p.cambio || p.truncado ? 'warning' : p.pasos.length ? 'passed' : 'inapplicable', {});
@@ -299,4 +306,4 @@ async function etapaAmpliacao({ abrir, pagina, r, out, correr }) {
   return c0;
 }
 
-module.exports = { PWX, UTIL, MEDIR, verSaltos, analizar };
+module.exports = { PWX, UTIL, MEDIR, oyentes, verSaltos, analizar };

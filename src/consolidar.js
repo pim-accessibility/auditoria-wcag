@@ -111,7 +111,7 @@ function consolidar({ paginas, porPagina, sensibles, descartes, base, nvda }) {
     }
     const d = descartes.descartes.find((x) => x.regla === r.regla && CONDICIONES[x.condicion] && CONDICIONES[x.condicion](r));
     if (d) { r.decision = { estado: 'descartado', motivo: 'descarte-configurado', justificacion: d.justificacion, condicion: d.condicion }; continue; }
-    if (r.veredicto === 'revisar' || SOLO_INDICIO.has(r.regla) || conExcepcion(r)) { r.decision = { estado: 'validar', motivo: 'herramienta-no-decide' }; continue; }
+    if (r.veredicto === 'revisar' || SOLO_INDICIO.has(r.regla) || conExcepcion(r)) { r.decision = { estado: 'validar', motivo: 'herramienta-no-decide', ...(r.probable ? { sugerencia: 'probable-fallo' } : {}) }; continue; }
     // Técnicas WCAG: solo una técnica de fallo (F…) demuestra un incumplimiento. No usar una técnica suficiente (G, H, C, SCR, ARIA) no lo demuestra
     if (r.modulo === 'wcag-techniques' && r.tecnica && !/^F\d/.test(r.tecnica)) { r.decision = { estado: 'validar', motivo: 'tecnica-suficiente', tecnica: r.tecnica }; continue; }
     // Las buenas prácticas del QualWeb con criterio asociado indican un indicio, no un incumplimiento

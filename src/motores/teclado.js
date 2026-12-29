@@ -166,7 +166,8 @@ function tapado(e) {
       const w = a.ownerDocument.defaultView, raiz = a.getRootNode();
       if (x < 0 || y < 0 || x >= w.innerWidth || y >= w.innerHeight) break; // fora do ecrã: não é «tapado»
       const t = raiz.elementFromPoint(x, y);
-      if (t && !(t === a || a.contains(t) || t.contains(a) || (raiz.host && (t === raiz.host || t.contains(raiz.host))) || (a.labels && [...a.labels].some((l) => l.contains(t))))) { n++; const c = t.closest('header,footer,dialog,[role=dialog]') || t; por = por || `${c.tagName.toLowerCase()}.${String(c.className).split(' ')[0]}`; break; }
+      if (t && !(t === a || a.contains(t) || t.contains(a) || (raiz.host && (t === raiz.host || t.contains(raiz.host))) || (a.labels && [...a.labels].some((l) => l.contains(t))))) { n++; let c = t.closest('header,footer,dialog,[role=dialog]') || t; for (let z = t; z && z.nodeType === 1; z = z.parentElement) if (/fixed|sticky/.test(w.getComputedStyle(z).position)) c = z; // o bloco fixo inteiro, não a parte que calhou
+        por = por || `<${c.tagName.toLowerCase()}${c.id ? ` id="${c.id}"` : c.classList[0] ? ` class="${c.classList[0]}"` : ''}>`; break; }
       if (raiz.host) { a = raiz.host; continue; }
       const f = w.frameElement; if (!f) break;
       const b = f.getBoundingClientRect(); x += b.left + f.clientLeft; y += b.top + f.clientTop; a = f;
