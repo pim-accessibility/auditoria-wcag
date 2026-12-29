@@ -13,18 +13,23 @@ const ENTIDADES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' 
 const limpar = (s) => String(s || '').replace(/&(?:#(\d{1,6})|#x([\da-f]{1,5})|(\w+));/gi, (m, d, h, n) => (n ? ENTIDADES[n.toLowerCase()] || m : String.fromCodePoint(Math.min(0x10ffff, parseInt(d || h, d ? 10 : 16))))).replace(/\s+/g, ' ').trim();
 const cortar = (s, n = 60) => { const l = [...s]; return l.length > n ? `${l.slice(0, n - 1).join('').trim()}…` : s; };
 
+// Programas de desenho deixam uma nota no ícone («… Created with Sketch.») que não é o nome do elemento
+const semNotas = (s) => { const x = String(s || '').replace(/^.*?Created with [A-Z]\w+\.?\s*/, ''); return x || s; };
+
 // Lê a primeira etiqueta e os atributos. O HTML pode vir cortado a meio
 function ler(html) {
   const m = /^\s*<([a-z][\w:-]*)/i.exec(html); if (!m) return null;
   const at = {}, re = /\s*(?:([^\s=>/"']+)(?:\s*=\s*(?:"([^"]*)"?|'([^']*)'?|([^\s>]+)))?|[/"'=])/y; re.lastIndex = m[0].length;
   let fim = m[0].length; for (let a; (a = re.exec(html)); fim = re.lastIndex) if (a[1]) { const k = a[1].toLowerCase(); if (!(k in at)) at[k] = limpar(a[2] ?? a[3] ?? a[4] ?? ''); }
   const resto = html.slice(fim);
-  const texto = limpar(resto.replace(/^\s*>/, '').replace(/<(script|style)\b[\s\S]*?(<\/\1>|$)/gi, ' ').replace(/<!--[\s\S]*?(-->|$)/g, ' ').replace(/<[^>]*(>|$)/g, ' '));
+  const texto = limpar(resto.replace(/^\s*>/, '').replace(/<(script|style|title|desc)\b[\s\S]*?(<\/\1>|$)/gi, ' ').replace(/<!--[\s\S]*?(-->|$)/g, ' ').replace(/<[^>]*(>|$)/g, ' '));
   const alt = /<img\b[^>]*?\salt="([^"]+)"/i.exec(resto);
-  return { tag: m[1].toLowerCase(), at, texto, alt: alt ? limpar(alt[1]) : '' };
+  const src = /<img\b[^>]*?\ssrc="([^"]+)"/i.exec(resto), imagem = src && !src[1].startsWith('data:') ? limpar(src[1]).split(/[?#]/)[0].split('/').pop() : '';
+  return { tag: m[1].toLowerCase(), at, imagem, texto: semNotas(texto), alt: alt ? limpar(alt[1]) : '' };
 }
 
-function descrever(html, idioma) {
+// «semNome»: só se diz que falta o nome quando é esse o problema; noutros casos, o HTML guardado pode estar cortado
+function descrever(html, idioma, semNome = true) {
   if (!html) return null;
   const e = ler(html), i = idioma === 'es' ? 0 : 1; if (!e) return cortar(limpar(html), 80);
   const { tag, at } = e; if (tag === 'html' || tag === 'body') return TIPOS.pagina[i];
@@ -33,8 +38,17 @@ function descrever(html, idioma) {
   const nome = [at['aria-label'], at.alt, e.texto, e.alt, botao ? at.value : '', at.title, at.placeholder].find((x) => x);
   if (nome) return `${TIPOS[tipo][i]} «${cortar(nome)}»`;
   // Sem nome: o que ajuda a encontrá-lo
-  const ficheiro = (at.src || '').startsWith('data:') ? '' : (at.src || '').split(/[?#]/)[0].split('/').pop(), pista = [ficheiro, at.id && `id ${at.id}`, at.name && `name ${at.name}`, at.href && !/^javascript:/i.test(at.href) && at.href, at['http-equiv'], at.class && `class ${at.class.split(' ')[0]}`].find((x) => x);
-  return `${TIPOS[tipo][i]}${tipo === 'outro' ? ` ${tag}` : ''}${COM_NOME.has(tipo) ? (i ? ' sem nome' : ' sin nombre') : ''}${pista ? ` (${cortar(pista)})` : ''}`;
+  const ficheiro = (at.src || '').startsWith('data:') ? '' : (at.src || '').split(/[?#]/)[0].split('/').pop(), pista = [ficheiro, at.id && `id ${at.id}`, at.name && `name ${at.name}`, at.href && !/^javascript:/i.test(at.href) && `${at.href}${e.imagem ? `, ${i ? 'imagem' : 'imagen'} ${e.imagem}` : ''}`, at['http-equiv'], at.class && `class ${at.class.split(' ')[0]}`].find((x) => x);
+  return `${TIPOS[tipo][i]}${tipo === 'outro' ? ` ${tag}` : ''}${semNome && COM_NOME.has(tipo) ? (i ? ' sem nome' : ' sin nombre') : ''}${pista ? ` (${cortar(pista, 110)})` : ''}`;
 }
 
-module.exports = { descrever };
+// Zona da página, a partir da localização e do próprio elemento
+function zona(o, idioma) {
+  const x = o.xpath || '', h = (o.html || '').slice(0, 400), i = idioma === 'es' ? 0 : 1; if (!x || /^\/html\[1\](\/body\[1\])?$/.test(x)) return ['toda la página', 'toda a página'][i];
+  for (const [t, n] of [['header', ['cabecera', 'cabeçalho']], ['footer', ['pie de página', 'rodapé']], ['nav', ['menú', 'menu']], ['aside', ['columna lateral', 'coluna lateral']]]) if (new RegExp(`/${t}\\[`).test(x)) return n[i];
+  // Uma ligação para a política de cookies não é o aviso
+  if (/cookie/i.test(h) && !/^\s*<a\b[^>]*\shref\s*=\s*["']?(?!#|javascript:)[^"'\s>]/i.test(h)) return ['aviso de cookies', 'aviso de cookies'][i];
+  return ['contenido', 'conteúdo'][i];
+}
+
+module.exports = { descrever, zona, semNotas };

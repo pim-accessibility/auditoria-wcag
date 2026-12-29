@@ -53,7 +53,7 @@
     const n = V.contar(dados, testes, e);
     $('#progresso').textContent = `${n.feitos} de ${n.testes} testes feitos · ${n.falhas} com falhas · ${n.erros} ${n.erros === 1 ? 'erro apontado' : 'erros apontados'}${manual ? '' : ` · ${n.decididos} de ${n.decisoes} resultados decididos`}`;
     const f = n.testes - n.feitos, d = n.decisoes - n.decididos;
-    $('#final-estado').textContent = f || d ? `Ainda faltam ${f} testes${manual ? '' : ` e ${d} decisões`}. Pode gerar o relatório agora: esses critérios aparecem como pendentes.` : n.reconfirmar ? `Há ${n.reconfirmar} ${n.reconfirmar === 1 ? 'decisão' : 'decisões'} a reconfirmar: esses critérios aparecem como pendentes.` : manual ? 'Todos os testes estão feitos.' : 'Todos os testes e decisões estão feitos.';
+    $('#final-estado').textContent = f || d ? `Ainda faltam ${f} testes${manual ? '' : ` e ${d} decisões`}. Pode gerar o relatório agora: esses critérios aparecem como pendentes.` : n.reconfirmar ? `Há ${n.reconfirmar} ${n.reconfirmar === 1 ? 'decisão ou nota' : 'decisões ou notas'} a reconfirmar. Os critérios com decisões por reconfirmar aparecem como pendentes.` : manual ? 'Todos os testes estão feitos.' : 'Todos os testes e decisões estão feitos.';
     fases.forEach((x, i) => { const l = testes.filter((t) => t.fase.pt === x); $(`#conta-${i}`).textContent = `(${l.filter((t) => V.teste(e, t.id).r).length} de ${l.length})`; });
   }
 
@@ -77,7 +77,7 @@
   function desenharTestes() {
     $('#testes').innerHTML = fases.map((f, i) => `<div class="grupo" data-fase="${i}"><h3>${esc(f)} <span id="conta-${i}"></span></h3>${testes.filter((t) => t.fase.pt === f).map((t) => { const r = V.teste(e, t.id); return `<fieldset class="teste ${r.r}" data-teste="${t.id}"><legend><h4>${esc(t.nome.pt)}</h4></legend>
       <p><strong>Como testar:</strong> ${esc(t.como)}</p><p><strong>Deve acontecer:</strong> ${esc(t.esperado)}</p>
-      <p class="ajuda">${t.criterios.length ? `Critérios: ${t.criterios.map((c) => esc(nomeCrit(c))).join('; ')}. ` : ''}${manual ? '' : t.relatorio === 'Só manual' ? 'Só teste manual.' : ['Teclado', 'NVDA', 'Leitor de ecrã virtual'].includes(t.relatorio) ? `Lista completa no Excel: folha «${esc(t.relatorio)}».` : `No relatório: secção «${esc(t.relatorio)}».`}</p>
+      <p class="ajuda">${t.criterios.length ? `Critérios: ${t.criterios.map((c) => esc(nomeCrit(c))).join('; ')}. ` : ''}${manual ? '' : t.relatorio === 'Só manual' ? 'Só teste manual.' : ['Teclado', 'NVDA', 'Leitor de ecrã virtual'].includes(t.relatorio) ? `Lista completa no Excel: folha «${esc(t.relatorio)}».` : `No relatório: ${esc(t.relatorio)}.`}</p>
       ${radios(`r-${t.id}`, R, r.r)}
       <div id="erros-${t.id}">${r.erros.map((x, j) => htmlErro(t, x, j)).join('')}</div>
       <button type="button" class="botao secundario pequeno" data-novo-erro>Apontar erro<span class="visualmente-oculto"> em ${esc(t.nome.pt)}</span></button>
@@ -128,21 +128,23 @@
   const antiga = (a) => `Decisão anterior: <strong>${DEC[a.d || '']}</strong>.${a.nota ? ` Nota anterior: <span style="white-space:pre-line">${esc(a.nota)}</span>` : ''}`;
   // Decisões que deixaram de se aplicar: o padrão mudou (fica no próprio bloco) ou já não existe (só na lista)
   function desenharReconfirmar() {
-    const mudadas = dados.patrones.filter((g) => V.decisaoDe(e, g).reconfirmar), soltas = V.orfas(dados, e), n = mudadas.length + soltas.length;
-    $('#reconfirmar').innerHTML = !n ? '' : `<div class="aviso"><h3 id="t-reconfirmar" tabindex="-1">Decisões a reconfirmar (${n})</h3><p>Os resultados automáticos mudaram depois destas decisões, por isso elas não contam. Os critérios ficam pendentes até decidir outra vez.</p>
-      <ul>${mudadas.map((g) => `<li><a href="#d-${g.id}">${g.id} · ${esc(g.nombre.pt)}</a>: os elementos afetados mudaram.</li>`).join('')}${soltas.map((o) => `<li>${esc(o.rotulo)}${o.nome ? ` · ${esc(o.nome.pt)}` : ''}${o.criterios.length ? ` (${o.criterios.map((c) => esc(nomeCrit(c))).join('; ')})` : ''}: já não corresponde a nenhum resultado. ${antiga(o)} <button type="button" class="botao secundario pequeno" data-retirar="${esc(o.chave)}">Retirar da lista<span class="visualmente-oculto">: ${esc(o.rotulo)}</span></button></li>`).join('')}</ul></div>`;
+    const mudadas = dados.patrones.filter((g) => { const d = V.decisaoDe(e, g); return d.reconfirmar || d.notaAntiga; }), soltas = V.orfas(dados, e), n = mudadas.length + soltas.length;
+    $('#reconfirmar').innerHTML = !n ? '' : `<div class="aviso"><h3 id="t-reconfirmar" tabindex="-1">Decisões e notas a reconfirmar (${n})</h3><p>Os resultados automáticos mudaram depois destas decisões e notas. As decisões antigas não contam: os critérios ficam pendentes até decidir outra vez.</p>
+      <ul>${mudadas.map((g) => `<li><a href="#d-${g.id}">${g.id} · ${esc(g.nombre.pt)}</a>${V.decisaoDe(e, g).notaAntiga ? ' (só tinha uma nota)' : ''}: os elementos afetados mudaram.</li>`).join('')}${soltas.map((o) => `<li>${esc(o.rotulo)}${o.nome ? ` · ${esc(o.nome.pt)}` : ''}${o.criterios.length ? ` (${o.criterios.map((c) => esc(nomeCrit(c))).join('; ')})` : ''}: já não corresponde a nenhum resultado. ${antiga(o)} <button type="button" class="botao secundario pequeno" data-retirar="${esc(o.chave)}">Retirar da lista<span class="visualmente-oculto">: ${esc(o.rotulo)}</span></button></li>`).join('')}</ul></div>`;
   }
   $('#reconfirmar').addEventListener('click', (ev) => { const b = ev.target.closest('[data-retirar]'); if (b) confirmar('Retirar esta decisão?', 'A decisão e a nota antigas são apagadas. O critério deixa de ficar pendente por causa delas.', 'Retirar', () => { delete e.decisoes[b.dataset.retirar]; desenharReconfirmar(); mudou(); ($('#t-reconfirmar') || $('#t-decisoes')).focus(); }); });
   function desenharDecisoes() {
     desenharReconfirmar();
-    const bloco = (titulo, l) => `<h3>${titulo} (${l.length})</h3>${l.length ? l.map((g) => { const d = V.decisaoDe(e, g); const conf = g.estado === 'confirmado'; return `<fieldset class="teste" id="d-${g.id}" tabindex="-1" data-decisao="${g.id}"><legend><h4>${g.id} · ${esc(g.nombre.pt)}</h4></legend>
-      <p class="ajuda">Critérios: ${g.criterios.map((c) => esc(nomeCrit(c))).join('; ')}. Elementos: ${g.veces}.</p><p><a href="${relatorio}#t-${g.id}">Ver ${g.id} no relatório</a></p>
-      ${d.anterior ? `<p class="aviso">${d.reconfirmar ? '<span data-reconf><strong>A reconfirmar:</strong> os elementos afetados mudaram depois da decisão. </span>' : ''}${antiga(d.anterior)}</p>` : ''}
-      ${radios(`d-${g.id}`, conf ? [['', 'É erro'], ['nao', 'Não é erro'], ['na', 'Não se aplica']] : [['', 'Por decidir'], ['erro', 'É erro'], ['nao', 'Não é erro'], ['na', 'Não se aplica']], d.reconfirmar && conf ? null : conf && d.d === 'erro' ? '' : d.d)}
+    // Contam-se códigos G: no relatório, uma ficha pode juntar vários
+    const alarme = (g) => g.classe === 'alarme';
+    const bloco = (titulo, l) => `<h3>${titulo} (${l.length} ${l.length === 1 ? 'código' : 'códigos'})</h3>${l.length ? l.map((g) => { const d = V.decisaoDe(e, g); const conf = g.estado === 'confirmado'; return `<fieldset class="teste" id="d-${g.id}" tabindex="-1" data-decisao="${g.id}"><legend><h4>${g.id} · ${esc(g.nombre.pt)}</h4></legend>
+      <p class="ajuda">Critérios: ${g.criterios.map((c) => esc(nomeCrit(c))).join('; ')}. Elementos: ${g.veces}.${g.classe === 'forte' ? ' Indício forte.' : ''}</p><p><a href="${relatorio}#t-${g.id}">Ver ${g.id} no relatório</a></p>
+      ${d.anterior ? `<p class="aviso">${d.reconfirmar || d.notaAntiga ? `<span data-reconf><strong>A reconfirmar:</strong> os elementos afetados mudaram depois ${d.reconfirmar ? 'da decisão' : 'da nota'}. </span>` : ''}${antiga(d.anterior)}</p>` : ''}
+      ${radios(`d-${g.id}`, conf ? [['', 'Sem decisão (conta como erro)'], ['erro', 'É erro'], ['nao', 'Não é erro'], ['na', 'Não se aplica']] : [['', 'Por decidir'], ['erro', 'É erro'], ['nao', 'Não é erro'], ['na', 'Não se aplica']], d.reconfirmar && conf ? null : d.d)}
       <div class="campo"><label for="dn-${g.id}">Nota (opcional)</label><textarea class="nota" id="dn-${g.id}" rows="1" maxlength="${V.LIMITE_TEXTO}">${esc(d.nota)}</textarea></div></fieldset>`; }).join('') : '<p>Nenhum.</p>'}`;
-    $('#decisoes').innerHTML = bloco('A validar', dados.patrones.filter((g) => g.estado === 'validar')) + bloco('Erros confirmados', dados.patrones.filter((g) => g.estado === 'confirmado'));
+    $('#decisoes').innerHTML = bloco('Por confirmar', dados.patrones.filter((g) => g.estado === 'validar' && !alarme(g))) + (dados.patrones.some(alarme) ? bloco('Prováveis falsos alarmes', dados.patrones.filter(alarme)) : '') + bloco('Problemas confirmados pela ferramenta', dados.patrones.filter((g) => g.estado === 'confirmado'));
   }
-  $('#decisoes').addEventListener('input', (ev) => { const f = ev.target.closest('[data-decisao]'); if (!f) return; const g = dados.patrones.find((x) => x.id === f.dataset.decisao); V.decidir(e, g, ev.target.type === 'radio' ? 'd' : 'nota', ev.target.value); const r = $('[data-reconf]', f); if (r && !V.decisaoDe(e, g).reconfirmar) r.remove(); desenharReconfirmar(); mudou(); });
+  $('#decisoes').addEventListener('input', (ev) => { const f = ev.target.closest('[data-decisao]'); if (!f) return; const g = dados.patrones.find((x) => x.id === f.dataset.decisao); V.decidir(e, g, ev.target.type === 'radio' ? 'd' : 'nota', ev.target.value); const r = $('[data-reconf]', f); if (r) { const x = V.decisaoDe(e, g); if (!x.reconfirmar && !x.notaAntiga) r.remove(); } desenharReconfirmar(); mudou(); });
 
   // ---------- relatório final
   const nome = manual ? 'testes-manuais' : `auditoria-final-${id}`;
@@ -162,9 +164,7 @@
     // As vistas ampliadas não vão no ficheiro: ficam sem ligação
     for (const a of doc.querySelectorAll('a[href^="evidencias/"]')) a.replaceWith(...a.childNodes);
     // A validação manual entra antes das secções numeradas
-    const t = V.T[idioma]; doc.querySelector('nav ol').style.listStyle = 'none'; const li = doc.createElement('li'); li.innerHTML = `<a href="#validacao-manual">${esc(t.titulo)}</a>`; doc.querySelector('nav ol').prepend(li);
-    doc.querySelector('main').insertAdjacentHTML('afterbegin', V.seccaoHtml(dados, testes, e, idioma));
-    doc.querySelector('meta[charset]') || doc.head.insertAdjacentHTML('afterbegin', '<meta charset="utf-8">');
+    V.juntarAoRelatorio(doc, dados, testes, e, idioma);
     return `<!DOCTYPE html>\n${doc.documentElement.outerHTML}`;
   }
   const carregarScript = (src) => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => no(new Error('não foi possível carregar o Excel')); document.head.append(s); });
@@ -173,13 +173,20 @@
     try { await gravar(); await fn(); av.textContent = feito; } catch (x) { av.className = 'mensagem erro'; av.textContent = `Não foi possível criar o relatório (${x.message}). Recarregue a página e tente outra vez.`; } finally { b.removeAttribute('aria-disabled'); }
   }
   $('#final-html').addEventListener('click', (ev) => tarefa(ev.currentTarget, 'Relatório HTML transferido.', async () => descarregar(new Blob([await htmlFinal()], { type: 'text/html' }), `${nome}.html`)));
-  $('#final-pdf').addEventListener('click', (ev) => tarefa(ev.currentTarget, 'Janela de impressão aberta.', async () => {
+  const imprimir = async (anexos) => {
     const antigo = $('#impressao'); if (antigo) antigo.remove();
     const f = document.createElement('iframe'); f.id = 'impressao'; f.title = 'Relatório para impressão'; f.setAttribute('aria-hidden', 'true'); f.tabIndex = -1; f.style.cssText = 'position:fixed;left:-10000px;width:1000px;height:800px;border:0';
     f.src = URL.createObjectURL(new Blob([await htmlFinal()], { type: 'text/html' })); document.body.append(f);
-    await new Promise((ok) => { f.onload = ok; }); await Promise.all([...f.contentDocument.images].map((i) => i.decode().catch(() => {})));
-    const titulo = document.title; document.title = nome; f.contentWindow.focus(); f.contentWindow.print(); document.title = titulo;
-  }));
+    await new Promise((ok) => { f.onload = ok; });
+    if (anexos && !f.contentDocument.querySelector('.so-anexos')) { f.remove(); throw new Error('esta auditoria é anterior aos anexos separados: «Guardar como PDF» traz tudo'); }
+    f.contentDocument.body.classList.toggle('pdf-anexos', anexos);
+    // Em papel não há nada para abrir: o que sair impresso sai aberto
+    f.contentDocument.querySelectorAll('details').forEach((d) => { d.open = true; }); await Promise.all([...f.contentDocument.images].map((i) => i.decode().catch(() => {})));
+    const titulo = document.title; document.title = anexos ? `${nome}-anexos` : nome; f.contentWindow.focus(); f.contentWindow.print(); document.title = titulo;
+  };
+  $('#final-pdf').addEventListener('click', (ev) => tarefa(ev.currentTarget, 'Janela de impressão aberta.', () => imprimir(false)));
+  $('#final-anexos').addEventListener('click', (ev) => tarefa(ev.currentTarget, 'Janela de impressão aberta.', () => imprimir(true)));
+  $('[data-so-auditoria]').hidden = manual;
   $('#final-xlsx').addEventListener('click', (ev) => tarefa(ev.currentTarget, 'Excel transferido.', async () => {
     if (!window.ExcelJS) await carregarScript('vendor/exceljs.min.js');
     const l = new window.ExcelJS.Workbook();

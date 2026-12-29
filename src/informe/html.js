@@ -1,6 +1,6 @@
 'use strict';
-// Relatório HTML autónomo e acessível: identificação, resumo executivo, problemas, critérios, validação humana e conclusão.
-// O conteúdo vem de modelo.js, partilhado com o Excel. O detalhe técnico de cada problema fica recolhido (details); o completo, com descartados e transcrições, no Excel e em resultados.json.
+// Relatório HTML autónomo e acessível: A resumo, B problemas confirmados, C por confirmar, D conclusão e três anexos.
+// O conteúdo vem de modelo.js, partilhado com o Excel. As fichas são para quem não programa; o detalhe técnico, com todos os elementos, fica no Anexo 2.
 // O PDF imprime-se a partir deste HTML.
 const TEXTOS = require('./textos');
 const { modelo, faltanTexto } = require('./modelo');
@@ -23,44 +23,79 @@ const linhasIncompleta = (datos, paginas, t) => { const np = datos.resumen.incom
 
 function generar({ datos, paginas, idioma, proyecto, fecha, versiones, evidencias = {} }) {
   const t = TEXTOS[idioma], m = modelo({ datos, paginas, idioma, evidencias }), { r } = m;
-  const lista = (l) => `<ul>${l.map((x) => `<li>${x}</li>`).join('')}</ul>`, sello = (classe, texto) => `<strong class="sello sello-${classe}">${esc(texto)}</strong>`;
-  const estadoDe = (e) => sello(e, r.estados[e]);
-
-  const campo = (k, v) => `<div><dt>${esc(k)}</dt><dd>${v}</dd></div>`;
-  const cod = (s) => `<code>${esc(s)}</code>`;
-  const tecnico = (p) => `<details><summary>${esc(r.detalheTecnico)}<span class="oculto">: ${esc(p.nome)}</span></summary><dl>${campo(r.regrasUsadas, p.tecnico.regras.map(cod).join(', '))}${p.tecnico.motivos.length ? campo(r.decisao, esc(p.tecnico.motivos.join(' '))) : ''}</dl><p>${esc(r.casos(p.tecnico.total, p.tecnico.casos.length))}</p><ol>${p.tecnico.casos.map((c) => `<li>${esc(c.paginas)}${c.local ? `<br>${esc(r.local)}: ${cod(c.local)}` : ''}${c.html ? `<br>${esc(r.codigo)}: ${cod(c.html)}` : ''}${c.mensagem ? `<br>${esc(r.mensagem)}: <span lang="${c.lingua}">${esc(c.mensagem)}</span>` : ''}</li>`).join('')}</ol></details>`;
-  const ficha = (p) => `<article class="problema estado-${p.estado}" aria-labelledby="t-${esc(p.ids[0])}">
-<h4 id="t-${esc(p.ids[0])}">${esc(p.ids[0])}${p.ids.slice(1).map((id) => `, <span id="t-${esc(id)}">${esc(id)}</span>`).join('')} · ${esc(p.nome)}</h4>
-<dl>${campo(r.estado, p.provavel ? sello('validar', r.estados.provavel) : estadoDe(p.estado))}
+  const lista = (l, tag = 'ul', classe = '') => `<${tag}${classe ? ` class="${classe}"` : ''}>${l.map((x) => `<li>${x}</li>`).join('')}</${tag}>`, sello = (classe, texto) => `<strong class="sello sello-${classe}">${esc(texto)}</strong>`;
+  const campo = (k, v) => `<div><dt>${esc(k)}</dt><dd>${v}</dd></div>`, cod = (x) => `<code>${esc(x)}</code>`, loc = (x) => `<code class="local">${esc(x)}</code>`, linha = (x) => (x.lingua ? `${esc(r.original)} <span lang="${x.lingua}">${esc(x.texto)}</span>` : esc(x.texto)), una = (l) => (l.length > 1 ? lista(l) : l[0] || '');
+  const ir = (p) => `<a href="#t-${esc(p.ids[0])}">${esc(p.codigo)}</a>`, codigos = (l) => (l.length ? l.map((id) => `<a href="#t-${esc(id)}">${esc(id)}</a>`).join(', ') : esc(r.nenhum));
+  const espaco = (rotulo, largo) => `<span class="campo-papel${largo ? ' largo' : ''}">${esc(rotulo)}: <span class="traco" aria-hidden="true"></span></span>`;
+  const decidir = (opcoes) => `<div class="decidir"><p><strong>${esc(r.decisao)}:</strong> ${opcoes.map((o) => `<span class="opcao"><span aria-hidden="true">☐ </span>${esc(o)}</span>`).join(' ')}</p><p>${espaco(r.auditor)} ${espaco(r.data)} ${espaco(r.nota, true)}</p></div>`;
+  const grupoOnde = (g) => `${esc(g.paginas)}${g.zona ? `, ${esc(g.zona)}` : ''}${g.exemplos.length ? `: ${esc(r.elementos(g.n))}, ${g.exemplos.map(esc).join(', ')}${g.mais ? `, ${esc(r.mais(g.mais))}` : ''}` : ''}`;
+  const ondeHtml = (p) => `${lista([...p.onde.grupos.map(grupoOnde), ...(p.onde.mais ? [esc(r.mais(p.onde.mais))] : [])])}${p.nCasos > 1 ? `<p>${esc(r.casos(p.nElementos, p.nCasos))}. ${esc(p.comuns)}</p>` : ''}`;
+  const capturaHtml = (p) => (p.captura.archivo ? `<figure class="captura"><a href="${esc(p.captura.archivo)}"><img src="${esc(p.captura.archivo)}" alt="${esc(p.captura.texto)}"></a><figcaption>${esc(p.captura.texto)}. ${esc(p.captura.explica)} <span class="ficheiro">${esc(r.ficheiro)}: ${esc(p.captura.archivo)}</span></figcaption></figure>` : `<p class="sec">${esc(p.captura.explica)}</p>`);
+  const relacao = (p) => (p.relacionados.length ? campo(r.relacionado, [...new Set(p.relacionados.map((q) => q.motivo))].map((k) => `${esc(k.charAt(0).toUpperCase() + k.slice(1))}: ${p.relacionados.filter((q) => q.motivo === k).map((q) => `<a href="#t-${esc(q.id)}">${esc(q.codigo)} · ${esc(q.nome)}</a>`).join('; ')}`).join('<br>')) : '');
+  // Por confirmar: à vista, o que se viu, onde e como se decide; os passos, a evidência e a decisão abrem-se em «Ver a ficha completa»
+  const breve = (h) => (p) => `<article class="problema estado-${p.classe}" aria-labelledby="t-${esc(p.ids[0])}">
+<${h} id="t-${esc(p.ids[0])}">${esc(p.ids[0])}${p.ids.slice(1).map((id) => `, <span id="t-${esc(id)}">${esc(id)}</span>`).join('')} · ${esc(p.nome)}</${h}>
+<dl>${campo(r.estado, sello(p.classe, p.estado))}
+${campo(r.viu, esc(p.acontece))}
+${campo(r.onde, `${esc(m.emPaginas(p.paginas))}, ${esc(r.elementos(p.nElementos))}`)}
+${campo(r.confirme, esc(p.confirme))}
+${campo(r.criterio, p.criterios.map(esc).join('<br>'))}</dl>
+<details class="so-anexos" data-imprimir><summary>${esc(r.fichaCompleta)}<span class="oculto">: ${esc(p.codigo)}</span></summary><dl>${campo(r.afetaria, esc(p.quem.join(' ')))}
+${campo(r.ondeExato, ondeHtml(p))}
+${p.evidencia.length ? campo(r.evidencia, una(p.evidencia.map(linha))) : ''}
+${campo(r.testado, una(p.testado.map(esc)))}
+${p.porque.length ? campo(r.porque, esc(p.porque.join(' '))) : ''}
+${campo(r.verificar, lista(p.passos.map(esc), 'ol'))}
+${campo(r.afaste, esc(p.afaste))}
+${campo(r.fazerSe, esc(p.corrigir))}
+${campo(r.programar, esc(p.programar))}
 ${campo(r.severidade, esc(t.severidad[p.severidade]))}
+${relacao(p)}</dl>${capturaHtml(p)}<p><a href="#d-${esc(p.ids[0])}">${esc(r.verDetalhe(p.nElementos, p.codigo))}</a></p>${decidir(r.opcoes)}</details></article>`;
+  const ficha = (h) => (p) => `<article class="problema estado-${p.classe}" aria-labelledby="t-${esc(p.ids[0])}">
+<${h} id="t-${esc(p.ids[0])}">${esc(p.ids[0])}${p.ids.slice(1).map((id) => `, <span id="t-${esc(id)}">${esc(id)}</span>`).join('')} · ${esc(p.nome)}</${h}>
+<dl>${campo(r.estado, `${sello(p.classe, p.estado)} ${esc(r.semRevisao)}`)}
+${campo(r.acontece, esc(p.acontece))}
+${campo(r.afeta, esc(p.quem.join(' ')))}
+${campo(r.onde, ondeHtml(p))}
+${p.evidencia.length ? campo(r.evidencia, una(p.evidencia.map(linha))) : ''}
+${campo(r.testado, una(p.testado.map(esc)))}
+${campo(r.fazer, esc(p.corrigir))}
 ${campo(r.criterio, p.criterios.map(esc).join('<br>'))}
-${campo(r.onde, `${esc(p.paginas)}${lista(p.elementos.map(esc))}${esc(p.comuns)}`)}
-${campo(p.estado === 'confirmado' ? r.errado : r.verificar, p.que.length > 1 ? lista(p.que.map(esc)) : esc(p.que[0]))}
-${p.notas.length ? campo(r.evidencia, p.notas.map(esc).join(' ')) : ''}
-${campo(r.fazer, esc(p.fazer))}</dl>${p.captura ? `<p class="captura"><a href="${esc(p.captura.archivo)}"><img src="${esc(p.captura.archivo)}" alt="${esc(p.captura.texto)}"></a></p>` : ''}${tecnico(p)}</article>`;
-  const grupo = (tit, l) => (l.length ? `<h3>${esc(tit)} (${l.length})</h3>${l.map(ficha).join('\n')}` : '');
+${campo(r.severidade, esc(t.severidad[p.severidade]))}
+${relacao(p)}</dl>${capturaHtml(p)}
+<details data-imprimir><summary>${esc(r.programar)}<span class="oculto">: ${esc(p.codigo)}</span></summary><p>${esc(p.programar)}</p><p><a href="#d-${esc(p.ids[0])}">${esc(r.verDetalhe(p.nElementos, p.codigo))}</a></p></details></article>`;
 
-  const achado = (a) => `${estadoDe(a.estado)} ${a.id ? `<a href="#t-${esc(a.id)}">${esc(a.id)} · ${esc(a.texto)}</a>` : a.anuncio ? `${esc(a.fonte)}: «<span lang="en">${esc(a.anuncio)}</span>», ${esc(a.texto)}` : esc(a.texto)}`;
-  const prova = (p) => `<h4>${esc(p.nome)}</h4><p>${esc(r.resultado)}: ${sello(p.estado, p.resultado)}</p>${p.achados.length ? `<ul class="achados">${[...p.achados.map(achado), ...(p.mais ? [esc(p.mais)] : [])].map((x) => `<li>${x}</li>`).join('')}</ul>` : ''}${p.falhas.map((n) => `<p class="falta">${esc(n)}</p>`).join('')}${[...p.vistas.map((v) => `${esc(v.texto)} ${v.ligacoes.map((l) => `<a href="${esc(l.archivo)}">${esc(l.texto)}</a>${l.nota ? ` (${esc(l.nota)})` : ''}`).join(', ')}.`), ...p.notas.map(esc)].map((n) => `<p>${n}</p>`).join('')}`;
-  const colunas = (l) => `<ul class="criterios">${l.map((c) => `<li>${esc(c)}</li>`).join('')}</ul>`, comCriterios = (tit, l) => (l.length ? `<h3>${esc(tit)} (${l.length})</h3>${colunas(l)}` : '');
-  const cifra = (l, texto) => `<li><strong>${l.length}</strong> ${esc(texto(l.length))}</li>`;
-  const ligacoes = (l) => `<ol>${l.map((p) => `<li><a href="#t-${esc(p.ids[0])}">${esc(p.nome)}</a> (${esc(p.criterios.map((c) => c.split(' ')[0]).join(', '))})</li>`).join('')}</ol>`;
+  // Anexo 2: todos os elementos de cada problema
+  const mensagem = (x) => `${cod(x.regra)}: <span lang="${x.lingua}">${esc(x.texto)}</span>`;
+  const ocorrencia = (p) => (o) => `${p.ids.length > 1 ? `${esc(o.g)} · ` : ''}<strong>${esc(o.elemento)}</strong>. ${esc(o.paginas)}${o.zona ? `, ${esc(o.zona)}` : ''}.${o.indica ? ` ${esc(r.indica)}: ${esc(o.indica)}.` : ''}${o.local ? `<br>${esc(r.local)}: ${loc(o.local)}` : ''}${o.outras.map((x) => `${x.local ? `<br>${esc(r.localEm(x.pagina))}: ${loc(x.local)}` : ''}${x.codigo ? `<br>${esc(r.codigoEm(x.pagina))}: ${cod(x.codigo)}` : ''}`).join('')}${o.codigo ? `<br>${esc(r.codigo)}: ${cod(o.codigo)}${o.cortado ? ` ${esc(r.cortado)}` : ''}` : ''}${o.regras.length !== p.tecnico.regras.length ? `<br>${esc(r.regras)}: ${o.regras.map(cod).join(', ')}` : ''}${o.medida ? `<br>${esc(r.medicao)}: ${esc(o.medida)}` : ''}${o.mensagens.map((x) => `<br>${esc(r.mensagem)}, ${mensagem(x)}`).join('')}`;
+  const detalhe = (p) => `<details class="tecnico" data-imprimir><summary>${esc(p.codigo)} · ${esc(p.nome)} (${esc(r.elementos(p.nElementos))}${p.nRegistos > p.nElementos ? `, ${esc(r.registos(p.nRegistos))}` : ''})</summary><div id="d-${esc(p.ids[0])}"><dl>${campo(r.estado, esc(p.estado))}${campo(r.regras, p.tecnico.regras.map(cod).join(', '))}${p.tecnico.motivos.length ? campo(r.porqueEstado, esc(p.tecnico.motivos.join(' '))) : ''}${p.tecnico.mensagens.length ? campo(r.mensagemTodos, una(p.tecnico.mensagens.map(mensagem))) : ''}</dl>${p.confirmado && p.captura.archivo ? `<p>${esc(r.ficheiro)}: ${esc(p.captura.archivo)}</p>` : ''}${p.confirmado ? decidir(r.opcoesConfirmado) : ''}${lista(p.tecnico.ocorrencias.map(ocorrencia(p)), 'ol')}</div></details>`;
 
-  const nPag = m.analisadas.length, C = r.conclusao, provaveis = m.validar.filter((p) => p.provavel).length;
-  const veredicto = m.confirmados.length ? C.falha(m.confirmados.length, m.comFalhas.length, m.comFalhas.map((c) => c.split(' ')[0]).join(', ')) : C.semFalha;
+  const achado = (a) => `${sello(a.classe, a.estado)} ${a.id ? `<a href="#t-${esc(a.id)}">${esc(a.id)} · ${esc(a.texto)}</a>` : a.anuncio ? `${esc(a.fonte)}: «<span lang="en">${esc(a.anuncio)}</span>», ${esc(a.texto)}` : esc(a.texto)}`;
+  const prova = (p) => `<h3>${esc(p.nome)}</h3><p>${esc(r.resultado)}: ${sello(p.estado, p.resultado)}</p>${p.achados.length ? lista([...p.achados.map(achado), ...(p.mais ? [esc(p.mais)] : [])], 'ul', 'achados') : ''}${p.falhas.map((n) => `<p class="falta">${esc(n)}</p>`).join('')}${p.notas.map((n) => `<p>${esc(n)}</p>`).join('')}${p.vistas.length ? lista(p.vistas.map((v) => `${esc(v.texto)} ${v.ligacoes.map((l) => `<a href="${esc(l.archivo)}">${esc(l.texto)}</a> <span class="ficheiro">(${esc(l.archivo)})</span>${l.nota ? ` (${esc(l.nota)})` : ''}`).join(', ')}.`)) : ''}`;
+
+  const nPag = m.analisadas.length, c = m.contagem, cifra = (n, texto) => `<li><strong>${n}</strong> ${esc(texto)}</li>`;
   const v = versiones || {}, ferramentas = [v.qualweb && `QualWeb ${v.qualweb}`, v.axe && `axe-core ${v.axe}`, v.playwright && `Playwright ${v.playwright}`, datos.nvda && !datos.nvda.erro && `NVDA${datos.nvda.version ? ` ${datos.nvda.version}` : ''}`].filter(Boolean).join(', ');
   const listaPaginas = lista(m.analisadas.map((i) => { const p = paginas[i], u = p.mostrar || p.url; return `${esc(p.nombre)}${u && u !== p.nombre ? `: ${esc(u)}` : ''}${p.redirecionada ? `. ${esc(t.leitor.red)} ${esc(p.redirecionada)}` : ''}`; }));
+  const tabelaPaginas = `<table><caption class="oculto">${esc(r.porPagina)}</caption><thead><tr><th scope="col">${esc(r.pagina)}</th><th scope="col">${esc(r.estados.confirmado)}</th><th scope="col">${esc(r.estados.validar)}</th>${m.alarmes.length ? `<th scope="col">${esc(r.estados.alarme)}</th>` : ''}</tr></thead><tbody>${m.porPagina.map((p) => `<tr><th scope="row">${esc(p.nome)}</th><td>${codigos(p.confirmados)}</td><td>${codigos(p.validar)}</td>${m.alarmes.length ? `<td>${codigos(p.alarmes)}</td>` : ''}</tr>`).join('')}</tbody></table><p class="so-papel" hidden data-rotulo="${esc(r.paginasFichas)}" data-fichas="${m.problemas.map((p) => esc(p.ids.join(' '))).join('|')}"></p>`;
+  const grupo = (titulo, l, intro) => `<h3>${esc(titulo)} (${l.length})</h3>${l.length ? `${intro ? `<p>${esc(intro)}</p>` : ''}${l.map(breve('h4')).join('\n')}` : `<p>${esc(r.semGrupo)}</p>`}`;
+  const critRever = (x) => `<strong>${esc(x.nome)} (${esc(x.nivel)})</strong>. ${esc(x.estado)}.${x.nota ? ` ${esc(x.nota)}` : ''}<br>${esc(x.como)}${x.codigos.length ? ` ${esc(r.situacoes(''))}${x.codigos.map((g) => `<a href="#t-${esc(g.id)}">${esc(g.codigo)}</a>`).join(', ')}.` : ''}<br><span class="linha-decisao">${r.opcoesCriterio.map((o) => `<span class="opcao"><span aria-hidden="true">☐ </span>${esc(o)}</span>`).join(' ')} ${espaco(r.nota, true)}</span>`;
+  // Os nomes à vista; o que verificar em cada um e o espaço para decidir, numa área expansível
+  const nomes = (l, resto, titulo) => `${lista(l.map((x) => `${esc(x.nome)} (${esc(x.nivel)})${x.chave === 'no-testado' ? `. ${esc(x.estado)}` : ''}`), 'ul', 'nomes so-principal')}<details class="so-anexos" data-imprimir><summary>${esc(r.comoVerificar)}<span class="oculto">: ${esc(titulo)}</span></summary>${resto}</details>`;
+  const concl = m.conclusao, notas = m.notas.map((x, i) => `<p class="falta">${esc(r.notaN(i + 1, x))}</p>`).join('');
 
-  // Só as secções que têm conteúdo. A da validação humana aparece sempre: o resultado de cada teste tem de ficar dito
+  // [id, letra ou «Anexo n», título, corpo]
   const seccoes = [
-    ['identificacion', r.seccoes.ident, `<dl>${campo(t.proyecto, esc(proyecto))}${campo(t.fecha, esc(fecha))}${campo(r.norma, esc(r.normaValor))}${ferramentas ? campo(r.ferramentas, esc(ferramentas)) : ''}${campo(r.situacao, esc(datos.resumen.incompleta ? r.parcial : r.completa))}${campo(`${t.paginas} (${nPag})`, listaPaginas)}</dl>${m.limitadas ? `<p class="falta">${esc(m.limitadas)}</p>` : ''}`],
-    ['resumen', r.seccoes.resumo, `<p>${esc(veredicto)}</p><ul class="cifras">${cifra(m.confirmados, r.cifras.confirmados)}${cifra(m.validar, r.cifras.validar)}${cifra(m.naoTestados, r.cifras.naoTestados)}</ul><p>${esc(r.porque)}</p>${m.confirmados.length ? `<h3>${esc(r.prioritarios)}</h3>${ligacoes(m.confirmados.slice(0, 5))}` : ''}`],
-    m.problemas.length && ['problemas', r.seccoes.problemas, grupo(r.grupoConfirmados, m.confirmados) + grupo(r.porValidar, m.validar)],
-    ['criterios', r.seccoes.criterios, `${comCriterios(r.porEstado.falhas, m.comFalhas)}${comCriterios(r.porEstado.validar, m.porValidar)}${m.semProblemas.length ? `<p>${esc(r.naoConforme)}</p>` : ''}${m.semProblemas.map((g) => `<h3>${esc(g.titulo)} (${g.criterios.length})</h3>${g.motivo ? `<p class="falta">${esc(g.motivo)}</p>` : ''}${colunas(g.criterios)}`).join('')}${m.naoTestados.length ? `<h3>${esc(r.titulos.naoTestados)} (${m.naoTestados.length})</h3><p>${esc(r.naoAvaliados)}</p>${colunas(m.naoTestados)}` : ''}`],
-    ['validacion', r.seccoes.humana, `<h3>${esc(r.testesFeitos)}</h3><p>${esc(r.explicaTestes)}</p>${m.provas.map(prova).join('')}${m.humanos.length ? `<h3>${esc(r.oQueRever)}</h3><p>${esc(r.humanaIntro(m.humanos.length))}</p><details data-imprimir><summary>${esc(r.verLista(m.humanos.length))}</summary><ul>${m.humanos.map((h) => `<li><strong>${esc(h.nome)}</strong> (${esc(h.estado)}): ${esc(h.como)}</li>`).join('')}</ul></details>` : ''}`],
-    ['conclusion', r.seccoes.conclusao, `<p>${esc(veredicto)}</p>${lista([m.validar.length && C.validar(m.validar.length, provaveis), m.humanos.length && C.humana(m.humanos.length), datos.resumen.incompleta && C.incompleta, C.ambito(nPag)].filter(Boolean).map(esc))}`]
-  ].filter(Boolean);
+    ['resumen', 'A.', r.seccoes.resumo, `<dl>${campo(t.proyecto, esc(proyecto))}${campo(t.fecha, esc(fecha))}${campo(`${t.paginas} (${nPag})`, listaPaginas)}${campo(r.situacao, esc(m.situacao))}</dl><ul class="cifras">${cifra(c.confirmados, r.cifras.confirmados(c.confirmados))}${cifra(c.validar, r.cifras.validar(c.validar, c.fortes))}${c.alarmes ? cifra(c.alarmes, r.cifras.alarmes(c.alarmes)) : ''}${cifra(c.rever, r.cifras.rever(c.rever))}</ul><p>${esc(m.veredicto)}</p>${m.confirmados.length ? `<h3>${esc(r.prioridades)}</h3>${lista(m.confirmados.map((p) => `${ir(p)} · ${esc(p.nome)}. ${esc(r.severidadeE(t.severidad[p.severidade]))}. ${esc(m.emPaginas(p.paginas))}, ${esc(r.elementos(p.nElementos))}`), 'ol')}` : ''}${m.problemas.length ? `<h3>${esc(r.porPagina)}</h3><p>${esc(r.explicaTabela)}</p>${tabelaPaginas}` : ''}<h3>${esc(r.limites)}</h3>${m.limites.length ? `<p>${esc(r.limitesX)}</p>${lista(m.limites.map((l) => `${esc(l.onde)}: ${esc(l.texto)}`))}` : `<p>${esc(datos.resumen.incompleta ? r.parcial : r.semLimites)}</p>`}<h3>${esc(r.comoLer)}</h3>${lista(r.legenda.map(([a, b]) => `<strong>${esc(a)}</strong>: ${esc(b)}`))}<details data-imprimir><summary>${esc(r.como)}</summary><dl>${campo(r.norma, esc(r.normaValor))}${ferramentas ? campo(r.ferramentas, esc(ferramentas)) : ''}</dl></details>`],
+    ['confirmados', 'B.', r.seccoes.confirmados, m.confirmados.length ? `<p>${esc(r.introConfirmados)}</p>${m.confirmados.map(ficha('h3')).join('\n')}` : `<p>${esc(r.semConfirmados)}</p>`],
+    ['confirmar', 'C.', r.seccoes.confirmar, `<p>${esc(r.introConfirmar)}</p>${grupo(r.grupos.forte, m.fortes)}${grupo(r.grupos.validar, m.restantes)}${grupo(r.grupos.alarme, m.alarmes, r.introAlarme)}<h3 id="c4">${esc(r.grupos.criterios)} (${m.rever.length})</h3>${m.rever.length ? `<p>${esc(r.introCriterios(m.rever.length, m.somaRever))}</p>${notas}${m.porTarefa.map((g) => `<h4>${esc(g.titulo)} (${g.criterios.length})</h4>${nomes(g.criterios, lista(g.criterios.map(critRever), 'ul', 'rever'), g.titulo)}`).join('')}` : ''}${m.parciais.length ? `<h4>${esc(r.parciais)}</h4><p>${esc(r.faltaConfirmados)}</p>${nomes(m.parciais, lista(m.parciais.map((x) => `<strong>${esc(x.nome)} (${esc(x.nivel)})</strong>. ${esc(x.como)} ${esc(r.situacoes(''))}${x.codigos.map((g) => `<a href="#t-${esc(g.id)}">${esc(g.codigo)}</a>`).join(', ')}.`)), r.parciais)}` : ''}`],
+    ['conclusion', 'D.', r.seccoes.conclusao, `<h3>${esc(r.podeDizer)}</h3>${lista(concl.podeDizer.map(esc))}<h3>${esc(r.naoPode)}</h3>${lista(concl.naoPode.map(esc))}${concl.passos.length ? `<h3>${esc(r.passos)}</h3>${lista(concl.passos.map(esc), 'ol')}` : ''}`],
+    ['criterios', `${r.anexo(1)}.`, r.seccoes.criterios, `<p>${esc(r.somaCriterios)} ${esc(m.porEstado.map((g) => g.criterios.length).join(' + '))} = ${m.criterios.length}.</p>${notas}${m.porEstado.map((g) => `<h3>${esc(g.titulo)} (${g.criterios.length})</h3>${['revision-pendiente', 'sin-contenido', 'sin-errores-auto'].includes(g.chave) ? `<p>${esc(r.naoConforme)}</p>` : g.chave === 'no-testado' ? `<p>${esc(r.naoAvaliados)}</p>` : ''}${lista(g.criterios.map((x) => `${esc(x.nome)} (${esc(x.nivel)})${x.codigos.length ? `: ${x.codigos.map((q) => `<a href="#t-${esc(q.id)}">${esc(q.codigo)}</a>`).join(', ')}` : ''}${x.nota ? `. ${esc(x.nota)}` : ''}`), 'ul', 'criterios')}`).join('')}`],
+    ['detalle', `${r.anexo(2)}.`, r.seccoes.detalhe, `<p>${esc(r.introDetalhe)}</p>${m.problemas.map(detalhe).join('\n') || `<p>${esc(r.nenhum)}</p>`}<p>${esc(r.foraRelatorio)}</p>`],
+    ['pruebas', `${r.anexo(3)}.`, r.seccoes.testes, `<p>${esc(r.explicaTestes)}</p>${m.provas.map(prova).join('')}`]
+  ];
 
+  // No PDF: A, B e D só no relatório principal; os anexos só no ficheiro dos anexos; C nos dois, resumida num e completa no outro
+  const CLASSE = { resumen: 'so-principal', confirmados: 'so-principal', conclusion: 'so-principal', criterios: 'so-anexos', detalle: 'so-anexos', pruebas: 'so-anexos' };
   const falhadas = paginas.filter((p) => p.falha);
   const bloqueIncompleta = datos.resumen.incompleta ? `<section class="aviso" id="incompleta" aria-labelledby="t-incompleta"><h2 id="t-incompleta">${esc(t.incompleta.t)}</h2><p>${esc(t.incompleta.x)}</p>${lista(linhasIncompleta(datos, paginas, t).map(([k, v]) => `<strong>${esc(k)}</strong>: ${esc(v)}`))}</section>` : '';
   const bloqueFalhadas = falhadas.length ? `<section class="aviso" aria-labelledby="nao-analisadas"><h2 id="nao-analisadas">${esc(t.leitor.np)} (${falhadas.length})</h2><p>${esc(t.leitor.npx)}</p>${lista(falhadas.map((p) => `<strong>${esc(p.nombre)}</strong>: ${esc(motivoFalha(p.falha, idioma))}`))}</section>` : '';
@@ -77,22 +112,28 @@ ${campo(r.fazer, esc(p.fazer))}</dl>${p.captura ? `<p class="captura"><a href="$
   ul { margin: .25rem 0; padding-left: 1.25rem; }
   .aviso { border-left: 6px solid var(--val); background: var(--val-f); padding: .75rem 1rem; margin: 1rem 0; } .aviso h2 { border: 0; margin: 0; padding: 0; font-size: 1.2rem; } .aviso p { margin: .25rem 0; }
   .sec { color: var(--sec); }
-  nav h2, nav ol { margin: .25rem 0; } nav h2 { border: 0; font-size: 1.1rem; }
+  .indice { list-style: none; padding: 0; } nav h2, nav ul { margin: .25rem 0; } nav h2 { border: 0; font-size: 1.1rem; }
   .cifras { display: flex; flex-wrap: wrap; gap: 1rem; padding: 0; list-style: none; margin: 1rem 0; }
   .cifras li { border: 1px solid var(--borde); padding: .6rem 1rem; flex: 1 1 11rem; } .cifras strong { display: block; font-size: 1.8rem; line-height: 1.2; }
-  .problema { border: 1px solid var(--borde); border-left: 6px solid var(--val); padding: .9rem 1rem; margin: 0 0 1rem; } .estado-confirmado { border-left-color: var(--conf); }
+  .problema { border: 1px solid var(--borde); border-left: 6px solid var(--val); padding: .9rem 1rem; margin: 0 0 1.25rem; } .problema h3 { margin-top: 0; } .estado-confirmado { border-left-color: var(--conf); } .estado-forte { border-left-style: double; } .estado-alarme { border-left-color: var(--neutro); }
   dl { margin: 0; } dl > div { display: grid; grid-template-columns: 11rem 1fr; gap: .25rem 1rem; padding: .3rem 0; } dt { font-weight: 600; } dd { margin: 0; }
-  .captura { margin: .6rem 0 0; } .captura img { display: block; max-width: 100%; max-height: 14rem; height: auto; border: 1px solid #767676; }
-  table { border-collapse: collapse; width: 100%; margin: .5rem 0 1rem; font-size: .95rem; } caption { text-align: left; font-weight: 600; padding: .25rem 0; } /* tabelas da validação manual */
+  dd > ul, dd > ol { margin-top: 0; } dd p { margin: .25rem 0; }
+  .captura { margin: .75rem 0 0; } .captura img { display: block; max-width: 100%; max-height: 16rem; height: auto; border: 1px solid #767676; } figcaption { font-size: .92em; margin-top: .3rem; } .ficheiro { color: var(--sec); }
+  .decidir { border-top: 1px solid var(--borde); margin-top: .9rem; padding-top: .6rem; } .decidir p { margin: .35rem 0; } .opcao { white-space: nowrap; margin-right: .9rem; } .campo-papel { display: inline-flex; align-items: flex-end; gap: .35rem; margin-right: .75rem; } .traco { display: inline-block; width: 7rem; border-bottom: 1px solid var(--texto); height: 1.2em; } .largo .traco { width: 14rem; max-width: 40vw; }
+  .rever { list-style: none; padding: 0; } .rever > li { border-bottom: 1px solid var(--borde); padding: .5rem 0; } .linha-decisao { display: inline-block; margin-top: .25rem; }
+  .tecnico { border-top: 1px solid var(--borde); padding-top: .4rem; } .tecnico li { margin: .55rem 0; }
+  table { border-collapse: collapse; width: 100%; margin: .5rem 0 1rem; font-size: .95em; } caption { text-align: left; font-weight: 600; padding: .25rem 0; } /* tabelas da validação manual */
   th, td { border: 1px solid var(--borde); padding: .4rem .55rem; vertical-align: top; text-align: left; } thead th { background: var(--suave); }
   .sello { display: inline-block; padding: .05rem .5rem; border: 1px solid; border-radius: .25rem; color: var(--neutro); background: var(--neutro-f); }
-  .sello-confirmado, .sello-confirmados { color: var(--conf); background: var(--conf-f); } .sello-validar, .sello-indicios, .sello-incompleto { color: var(--val); background: var(--val-f); } .sello-limpo { color: var(--ok); background: var(--ok-f); }
+  .sello-confirmado, .sello-confirmados { color: var(--conf); background: var(--conf-f); } .sello-validar, .sello-forte, .sello-indicios, .sello-incompleto { color: var(--val); background: var(--val-f); } .sello-limpo { color: var(--ok); background: var(--ok-f); }
   .falta { border-left: 3px solid var(--val); padding-left: .6rem; }
   .oculto { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   details { margin: .75rem 0 0; } summary { cursor: pointer; padding: .25rem 0; font-weight: 600; } summary:focus-visible { outline: 3px solid var(--foco); outline-offset: 2px; } details li { margin: .4rem 0; } code { font: .9em ui-monospace, Menlo, Consolas, monospace; background: var(--suave); }
-  .criterios { columns: 18rem 2; column-gap: 2rem; } .criterios li { break-inside: avoid; }
+  .criterios, .nomes { columns: 18rem 2; column-gap: 2rem; } .criterios li, .nomes li { break-inside: avoid; } .nomes { margin-bottom: .5rem; }
+  .titulo-anexos { display: none; }
   @media (max-width: 40em) { dl > div { grid-template-columns: 1fr; } }
-  @media print { .salto, nav, .problema details { display: none; } header, main, footer { max-width: none; padding: 0; } body { font-size: 10.5pt; } a { color: inherit; } h2, h3, h4 { break-after: avoid; } .problema { break-inside: avoid; } }
+  /* Impresso, o relatório principal sai sem as fichas completas nem os anexos. Com a classe «pdf-anexos» sai o resto */
+  @media print { body:not(.pdf-anexos) .so-anexos, body.pdf-anexos .so-principal, body:not(.pdf-anexos) .pag-anexos, body.pdf-anexos .pag-principal, body:not(.pdf-anexos) .ficheiro, body.pdf-anexos article summary { display: none; } body:not(.pdf-anexos) .problema:not(.estado-confirmado) { break-inside: avoid; } body.pdf-anexos .titulo-anexos { display: inline; } code.local { display: inline-block; } .salto { display: none; } header, nav, main, footer { max-width: none; padding: 0; } body { font-size: 10pt; line-height: 1.4; } a { color: inherit; text-decoration: none; } h2 { break-before: page; } h2, h3, h4, summary { break-after: avoid; } header h2, nav h2, section#incompleta h2, #resumen, #conclusion { break-before: auto; } li, dl > div, figure, tr, .decidir { break-inside: avoid; } .tecnico li, .tecnico { break-inside: auto; font-size: 8.5pt; } summary { list-style: none; } summary::-webkit-details-marker { display: none; } .captura img { max-height: 5.5cm; } .problema { padding: .5rem .8rem; margin-bottom: .8rem; } .problema dl > div { padding: .15rem 0; } dl > div { grid-template-columns: 9rem 1fr; } }
   `;
 
   return `<!DOCTYPE html>
@@ -101,13 +142,13 @@ ${campo(r.fazer, esc(p.fazer))}</dl>${p.captura ? `<p class="captura"><a href="$
 <title>${esc(t.titulo)} · ${esc(proyecto)}</title><style>${css}</style></head>
 <body>
 <a class="salto" href="#contenido">${esc(r.saltar)}</a>
-<header><p class="sec">${esc(proyecto)}</p><h1>${esc(t.titulo)}</h1>
+<header><p class="sec">${esc(proyecto)}</p><h1>${esc(t.titulo)}<span class="titulo-anexos"> · ${esc(r.anexos)}</span></h1>
 <p class="aviso" role="note">${esc(t.aviso)}</p>${bloqueIncompleta}${bloqueFalhadas}</header>
-<nav aria-labelledby="indice"><h2 id="indice">${esc(t.secciones.indice)}</h2><ol>${seccoes.map(([id, tit]) => `<li><a href="#${id}">${esc(tit)}</a></li>`).join('')}</ol></nav>
+<nav aria-labelledby="indice"><h2 id="indice">${esc(t.secciones.indice)}</h2><ul class="indice">${seccoes.map(([id, letra, tit]) => `<li><a href="#${id}">${esc(letra)} ${esc(tit)}</a></li>`).join('')}</ul></nav>
 <main id="contenido" tabindex="-1">
-${seccoes.map(([id, tit, corpo], i) => `<section aria-labelledby="${id}"><h2 id="${id}">${i + 1}. ${esc(tit)}</h2>${corpo}</section>`).join('\n')}
+${seccoes.map(([id, letra, tit, corpo]) => `<section aria-labelledby="${id}"${CLASSE[id] ? ` class="${CLASSE[id]}"` : ''}><h2 id="${id}">${esc(letra)} ${esc(tit)}</h2>${corpo}</section>`).join('\n')}
 </main>
-<footer><p class="sec">${esc(r.detalhe)}</p></footer>
+<footer><p class="sec">${esc(r.conclusao.ambito(nPag))}</p></footer>
 </body></html>`;
 }
 

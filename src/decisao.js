@@ -22,6 +22,19 @@ const SALVO = {
 // Texto escondido de propósito para leitores de ecrã: ficar cortado é o que se pretende
 const SO_LEITOR = /^\s*<[^>]*\sclass\s*=\s*["'](?:[^"']*\s)?(sr-only|visually-hidden|visuallyhidden|screen-reader-text|element-invisible)(?=[\s"'])/i;
 
+// Regras em que o nome vem do conteúdo do elemento. Se o elemento tem texto próprio, não é um «sem nome»: estava escondido ou a mudar quando foi testado
+const NOME_DO_CONTEUDO = new Set(['axe:link-name', 'axe:button-name', 'axe:aria-command-name', 'qualweb:QW-ACT-R11', 'qualweb:QW-ACT-R12']);
+function textoProprio(html) {
+  const dentro = /^\s*<[a-z][^>]*>([\s\S]*)$/i.exec(html || ''); if (!dentro) return false;
+  if (/aria-hidden\s*=\s*["']?true|\shidden(?=[\s>=])|display\s*:\s*none/i.test(dentro[1])) return false; // o texto está escondido de propósito: pode mesmo faltar o nome
+  return !!dentro[1].replace(/<(script|style|title|desc)\b[\s\S]*?(<\/\1>|$)/gi, ' ').replace(/<!--[\s\S]*?(-->|$)/g, ' ').replace(/<[^>]*(>|$)/g, ' ').replace(/&nbsp;|&#160;/g, ' ').trim();
+}
+// «conTexto»: visto na página pela própria ferramenta. As auditorias antigas não o têm: decide o HTML guardado
+const temTexto = (r) => NOME_DO_CONTEUDO.has(r.regla) && r.veredicto === 'fallo' && (r.conTexto ?? textoProprio(r.elemento.html));
+// «nomeVisivel»: o nome medido com o elemento à vista. Vazio prova a falta; preenchido aponta para um falso alarme; sem medição não se aponta para nenhum lado
+const textoNaoLido = (r) => (r.nomeVisivel === '' ? { estado: 'confirmado', motivo: 'nombre-ausente-visible' } : { estado: 'validar', motivo: 'texto-no-leido', ...(r.nomeVisivel ? { sugerencia: 'probable-falso-positivo' } : {}) });
+const SEM_NOME_A_VISTA = new Set(['playwright:enlace-sin-nombre-visible', 'playwright:boton-sin-nombre-visible']);
+
 const TXT = {
   cumple: { es: 'La medición en píxeles sobre la página real alcanza el mínimo exigido.', pt: 'A medição em píxeis na página real atinge o mínimo exigido.' },
   cubierto: { es: 'El mismo elemento ya aparece en este criterio con una regla más directa.', pt: 'O mesmo elemento já aparece neste critério com uma regra mais direta.' },
@@ -43,11 +56,23 @@ function decidir(r, { completas, desacuerdo, contraste }) {
     if (r.regla !== FUNDO_TEXTO && m.mediana < m.minimo) return { estado: 'confirmado', motivo: 'medicion-prueba' };
     return null;
   }
+  if (SEM_NOME_A_VISTA.has(r.regla) && r.veredicto === 'fallo') return { estado: 'confirmado', motivo: 'nombre-ausente-visible' };
+  if (CONFIRMAN.has(r.regla) && temTexto(r)) return textoNaoLido(r);
   if (CONFIRMAN.has(r.regla) && r.veredicto === 'fallo') {
     // Uma etiqueta oculta ainda pode dar nome ao campo, conforme o browser: não há prova
     if (/that is hidden/i.test(r.mensaje || '')) return null;
     return desacuerdo ? null : { estado: 'confirmado', motivo: 'nombre-ausente' };
   }
+  // A página desloca-se, mas não se encontrou texto, imagem nem controlo cortado: sem perda provada, decide uma pessoa
+  if (r.regla === 'playwright:reflow-320' && (r.sinPerdida || (r.veredicto === 'fallo' && /^\/html\[1\](\/body\[1\])?$/.test(r.elemento.xpath || '')))) return { estado: 'validar', motivo: 'sin-perdida-probada' };
+  // Auditorias antigas: a página era mais larga do que o ecrã, mas não se mediu se alguma coisa se perdia
+  if (r.regla === 'playwright:reflow-320' && r.veredicto === 'fallo' && !r.perdida) return { estado: 'validar', motivo: 'perdida-sin-comprobar' };
+  // Encontraram-se as mesmas ligações, ou outro controlo abriu o mesmo com o teclado: falta ver se serve, e o indício deixa de ser forte
+  if (r.regla === 'playwright:menu-raton' && r.veredicto === 'revisar' && /^(enlaces|control)$/.test(r.acceso || '')) return { estado: 'validar', motivo: 'otro-acceso-visto' };
+  // Auditorias antigas: havia um controlo por perto ou ligações iguais, mas não ficou registado qual, nem se experimentou
+  if (r.regla === 'playwright:menu-raton' && r.veredicto === 'revisar' && !r.acceso && /Comprobar si otro control/.test(r.mensaje || '')) return { estado: 'validar', motivo: 'otro-acceso-posible' };
+  // Auditorias antigas: só se compararam os endereços, e as mesmas ligações podiam estar noutro sítio com outro endereço
+  if (r.regla === 'playwright:menu-raton' && r.veredicto === 'fallo' && !r.nomesComparados) return { estado: 'validar', motivo: 'otro-acceso-posible', sugerencia: 'probable-fallo' };
   if (r.regla === 'playwright:foco-sin-indicador' && r.veredicto === 'fallo') return { estado: 'confirmado', motivo: 'prueba-directa' };
   if (r.regla === 'playwright:reflow-320' && r.veredicto === 'revisar' && r.escondido !== false && SO_LEITOR.test(r.elemento.html || '')) return descartar('solo-lector', TXT.soLector);
   return null;
@@ -65,8 +90,9 @@ function rematar(registro) {
     if (r.decision.estado !== 'validar' || !r.elemento.xpath) continue;
     const tem = (m) => r.criterios.some((c) => m.has(`${chave(r)}|${c}`));
     if (CORROBORAN.has(r.regla) && r.veredicto === 'fallo' && !r.desacuerdo && tem(conf)) r.decision = { estado: 'confirmado', motivo: 'nombre-ausente' };
+    else if (temTexto(r)) r.decision = textoNaoLido(r);
     else if (CUBIERTAS.has(r.regla) && tem(directos)) r.decision = descartar('ya-tratado', TXT.cubierto);
   }
 }
 
-module.exports = { decidir, rematar, alternativaDudosa };
+module.exports = { decidir, rematar, alternativaDudosa, textoProprio, NOME_DO_CONTEUDO };

@@ -3,7 +3,7 @@
 (async () => {
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const CRITERIOS = { 'con-errores': 'Com erros confirmados', 'por-validar': 'Por validar', 'revision-pendiente': 'Revisão manual pendente', 'sin-errores-auto': 'Sem erros nos testes automáticos', 'sin-contenido': 'Sem conteúdo aplicável (confirmar)', 'no-testado': 'Não testados' };
+  const CRITERIOS = { 'con-errores': 'Com problemas confirmados', 'por-validar': 'Com situações por confirmar', 'revision-pendiente': 'Sem situações detetadas: falta a revisão manual', 'sin-errores-auto': 'Testes automáticos sem erros', 'sin-contenido': 'A ferramenta não encontrou o que testar: confirmar', 'no-testado': 'Não testado' };
   const LINGUAS = { es: 'espanhol', pt: 'português' };
   const data = (iso) => new Date(iso).toLocaleString('pt-PT', { dateStyle: 'short', timeStyle: 'short' });
   const memoria = { ler() { try { return JSON.parse(localStorage.getItem('auditoria-pedido')); } catch (e) { return null; } }, gravar(v) { try { if (v) localStorage.setItem('auditoria-pedido', JSON.stringify(v)); else localStorage.removeItem('auditoria-pedido'); } catch (e) { /* sem armazenamento: só perde a espera ao recarregar */ } } };
@@ -43,7 +43,7 @@
         <td>${esc(quando(x.inicio))}</td><td data-duracao="${x.chave}">${textoDuracao(x)}</td><td>${decorre(x) ? hora(x.atualizada) : esc(quando(x.atualizada))}</td><td class="enderecos">${x.urls ? x.urls.map(esc).join('<br>') : '—'}</td>
         <td>${s ? s.confirmado : '—'}</td><td>${s ? s.validar : '—'}</td>
         <td>${x.a ? `<button type="button" class="botao secundario pequeno" data-foco="b${x.chave}" data-remover="${x.a.id}">Remover<span class="visualmente-oculto"> ${esc(x.nome)}, ${esc(data(x.a.criada))}</span></button>` : x.ligacao ? `<a href="${esc(x.ligacao)}" data-foco="g${x.chave}">Ver a execução<span class="visualmente-oculto"> de ${esc(x.nome)}, no GitHub</span></a>` : '—'}</td></tr>`; };
-  const CABECALHO = ['Projeto', 'Estado', 'Progresso', 'Páginas analisadas', 'Início', 'Duração', 'Última atualização', 'Endereços', 'Erros confirmados', 'A validar', 'Ação'];
+  const CABECALHO = ['Projeto', 'Estado', 'Progresso', 'Páginas analisadas', 'Início', 'Duração', 'Última atualização', 'Endereços', 'Problemas confirmados', 'Por confirmar', 'Ação'];
   let desenhado = '', vistos = null;
   function desenhar() {
     const l = linhas(), n = auditorias.filter((a) => seguro(a.id)).length, corpo = l.map(linha).join(''), sem = l.length - n;
@@ -141,7 +141,7 @@
         ${a.falhadas && a.falhadas.length ? `<div class="mensagem erro"><p>Páginas não analisadas:</p><ul>${a.falhadas.map((p) => `<li>${esc(p.url)}: ${esc(p.motivo)}</li>`).join('')}</ul></div>` : ''}
         ${avisoIncompleta(a)}${a.emFalta ? `<p class="mensagem erro">Não foi possível gerar: ${a.emFalta.map((x) => ({ pdf: 'PDF', xlsx: 'Excel' }[x] || esc(x))).join(' e ')}. Os outros ficheiros estão completos.</p>` : ''}
         <h3>Problemas distintos</h3>
-        <dl class="resumo"><div><dt>Erros confirmados</dt><dd>${(s.entradas || s.patrones).confirmado}</dd></div><div><dt>A validar</dt><dd>${(s.entradas || s.patrones).validar}</dd></div>
+        <dl class="resumo"><div><dt>Problemas confirmados pela ferramenta</dt><dd>${(s.entradas || s.patrones).confirmado}</dd></div><div><dt>Situações por confirmar</dt><dd>${(s.entradas || s.patrones).validar}</dd></div>${s.entradas && s.entradas.alarmes ? `<div><dt>Prováveis falsos alarmes</dt><dd>${s.entradas.alarmes}</dd></div>` : ''}
         <div><dt>Páginas analisadas</dt><dd>${s.paginas}</dd></div>${s.leitor ? `<div><dt>Indícios do leitor virtual</dt><dd>${s.leitor.indicios}</dd></div>` : ''}${s.nvda && s.nvda.paginas ? `<div><dt>Indícios do NVDA</dt><dd>${s.nvda.indicios}</dd></div>` : ''}</dl>
         ${s.nvda && !s.nvda.paginas ? '<p class="mensagem erro">O NVDA não conseguiu ler as páginas. O motivo está na secção NVDA do relatório.</p>' : ''}
         <details><summary>Estado dos 55 critérios</summary><ul>${Object.entries(s.criterios).map(([k, v]) => `<li>${esc(CRITERIOS[k] || k)}: ${v}</li>`).join('')}</ul></details>
@@ -151,6 +151,7 @@
         <h3>Transferir o relatório automático em ${LINGUAS[a.idioma]}</h3>
         <ul class="acoes">
           ${f.pdf ? `<li><a class="botao" href="${base}${f.pdf}" download="${nome}.pdf">Transferir PDF</a></li>` : ''}
+          ${f.anexos ? `<li><a class="botao" href="${base}${f.anexos}" download="${nome}-anexos.pdf">Transferir anexos em PDF</a></li>` : ''}
           ${f.xlsx ? `<li><a class="botao" href="${base}${f.xlsx}" download="${nome}.xlsx">Transferir Excel</a></li>` : ''}
           <li><a class="botao" href="${base}${f.zip}" download="${nome}.zip">Transferir tudo (ZIP com HTML)</a></li>
           <li><a class="botao secundario" href="${base}${f.html}">Abrir o relatório em página inteira</a></li>

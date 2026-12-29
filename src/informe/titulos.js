@@ -4,6 +4,7 @@
 // O nome original da regra fica no Excel e em resultados.json. Regra sem título aqui: usa-se o efeito do critério.
 const { POR_ID } = require('../mapeo');
 const { PW } = require('../motores/navegador');
+const { ficha } = require('./fichas');
 
 const GRUPOS = [
   // Imagens e multimédia
@@ -121,13 +122,29 @@ function correcao(patron, idioma) {
   return null;
 }
 
-function titulo(patron, idioma) {
+// Nome curto do problema, a partir da regra
+function tituloDaRegra(patron, idioma) {
   for (const r of patron.reglas) { const k = r.regla.replace(/^\w+:/, ''), x = TITULOS[k] || (PW[k] && PW[k].nombre); if (x) return x[idioma]; }
   return POR_ID[patron.criterios[0]].impacto[idioma].replace(/\.$/, '');
+}
+const fichaDe = (g) => ficha(g.reglas.map((r) => r.regla), g.motivos || []);
+// O mesmo nome no relatório, no Excel e na página de validação. O que falta confirmar é sempre uma pergunta, nunca uma afirmação
+const A_CONFIRMAR = { es: 'A comprobar: ', pt: 'A confirmar: ' };
+function titulo(patron, idioma) {
+  const f = fichaDe(patron), i = idioma === 'es' ? 0 : 1, base = tituloDaRegra(patron, idioma);
+  if (patron.estado === 'confirmado') return f.n ? f.n[i] : base;
+  if (patron.estado === 'validar') return f.q ? f.q[i] : `${A_CONFIRMAR[idioma]}${base.charAt(0).toLowerCase()}${base.slice(1)}`;
+  return base;
 }
 
 // O mesmo problema detetado por regras diferentes, ou separado por causa na consolidação, aparece uma só vez.
 // Cada entrada guarda todos os identificadores G, porque as decisões do auditor se tomam por identificador.
+// Se o NVDA também não leu o nome, já não é um provável falso alarme
+// classe: confirmado · forte (a medição aponta para falha) · validar · alarme (a medição aponta para falso alarme)
+const classeDe = (gs) => { if (gs[0].estado === 'confirmado') return 'confirmado'; const todos = (s) => gs.every((g) => (g.sugerencias || []).length === 1 && g.sugerencias[0] === s); return todos('probable-fallo') ? 'forte' : todos('probable-falso-positivo') && !gs.some((g) => g.nvdaEndereco) ? 'alarme' : 'validar'; };
+// Uma lista mal construída é um só problema, mesmo que cada regra lhe chame outra coisa
+const DE_LISTAS = /:(QW-ACT-R38|QW-WCAG-T32|list|listitem|aria-required-children)$/;
+const temaDe = (g) => (g.reglas.every((r) => DE_LISTAS.test(r.regla)) ? 'lista' : g.grupo || '');
 function entradas(patrones, idioma) {
   const m = new Map();
   for (const g of patrones) {
@@ -135,9 +152,18 @@ function entradas(patrones, idioma) {
     const nome = titulo(g, idioma), k = [g.estado, g.criterios[0], nome].join('|');
     if (!m.has(k)) m.set(k, { estado: g.estado, nome, gs: [] }); m.get(k).gs.push(g);
   }
-  return [...m.values()].map((e) => ({ ...e, criterios: [...new Set(e.gs.flatMap((g) => g.criterios))], paginas: [...new Set(e.gs.flatMap((g) => g.paginas))].sort((a, b) => a - b), ocs: e.gs.flatMap((g) => g.ocurrencias.map((o) => ({ ...o, grupo: g.grupo }))), regras: new Set(e.gs.flatMap((g) => g.reglas.map((r) => r.regla))) }));
+  // Regras de ferramentas diferentes para o mesmo problema (mesmo identificador ACT), nos mesmos elementos, são uma só ficha.
+  // Dois problemas diferentes no mesmo elemento ficam em duas: cada um tem a sua correção
+  const iguais = new Map(), l = [];
+  for (const e of m.values()) {
+    const els = [...new Set(e.gs.flatMap((g) => g.ocurrencias.flatMap((o) => (o.paginas || []).map((p) => `${p}|${o.xpath || ''}`))))].sort(), soPagina = els.every((x) => /\|(\/html\[1\])?$/.test(x));
+    const k = [e.estado, e.gs[0].criterios[0], classeDe(e.gs), temaDe(e.gs[0]), els.join('¦')].join('|'), outra = soPagina ? null : iguais.get(k);
+    if (outra) { if (!Object.keys(fichaDe(outra.gs[0])).length && Object.keys(fichaDe(e.gs[0])).length) { outra.nome = e.nome; outra.principal = e.gs[0]; } outra.gs.push(...e.gs); } else { iguais.set(k, e); l.push(e); }
+  }
+  return l.map((e) => ({ ...e, principal: e.principal || e.gs[0], classe: classeDe(e.gs), criterios: [...new Set(e.gs.flatMap((g) => g.criterios))], paginas: [...new Set(e.gs.flatMap((g) => g.paginas))].sort((a, b) => a - b), ocs: e.gs.flatMap((g) => g.ocurrencias.map((o) => ({ ...o, grupo: g.grupo, g: g.id }))), regras: new Set(e.gs.flatMap((g) => g.reglas.map((r) => r.regla))) }));
 }
 
-const contarEntradas = (patrones) => { const l = entradas(patrones, 'pt').map((e) => e.estado); return { confirmado: l.filter((e) => e === 'confirmado').length, validar: l.filter((e) => e === 'validar').length }; };
+// Os mesmos números no relatório, no Excel, na tabela e na linha de comandos
+const contarEntradas = (patrones) => { const l = entradas(patrones, 'pt').map((e) => e.classe), n = (c) => l.filter((x) => x === c).length; return { confirmado: n('confirmado'), validar: n('forte') + n('validar'), fortes: n('forte'), alarmes: n('alarme') }; };
 
-module.exports = { titulo, correcao, entradas, contarEntradas, TITULOS, CORRECAO };
+module.exports = { titulo, tituloDaRegra, correcao, entradas, contarEntradas, fichaDe, TITULOS, CORRECAO };

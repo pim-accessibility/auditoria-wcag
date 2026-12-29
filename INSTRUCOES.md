@@ -26,7 +26,7 @@ Faça duplo clique no atalho. A ferramenta abre no browser, em `http://127.0.0.1
 
 ## Ver os resultados
 
-- **Abrir o relatório HTML**, **Descarregar PDF** e **Descarregar Excel** aparecem quando a auditoria termina.
+- **Abrir o relatório HTML**, **Descarregar PDF** (o relatório para entregar), **Descarregar anexos em PDF** (o detalhe técnico) e **Descarregar Excel** aparecem quando a auditoria termina.
 - **Gerar o relatório em português/espanhol** cria a outra língua sem repetir a análise.
 - **Auditorias anteriores** lista tudo o que já fez. **Ver resultado** abre qualquer auditoria sem a repetir.
 

@@ -76,8 +76,8 @@
   "pt": "Aplique o espaçamento do critério e percorra a página: não deve haver texto cortado nem sobreposto."
  },
  "1.4.13": {
-  "es": "En menús y tooltips que aparecen con puntero o foco: se cierran con Esc, admiten el puntero encima y no desaparecen solos.",
-  "pt": "Nos menus e tooltips que aparecem com ponteiro ou foco: fecham com Esc, aceitam o ponteiro por cima e não desaparecem sozinhos."
+  "es": "En menús y mensajes que aparecen al pasar el ratón o al llegar con el teclado: se cierran con Esc, admiten el puntero encima y no desaparecen solos.",
+  "pt": "Nos menus e mensagens que aparecem ao passar o rato ou ao chegar com o teclado: fecham com Esc, aceitam o ponteiro por cima e não desaparecem sozinhos."
  },
  "2.1.1": {
   "es": "Sin ratón, complete todas las tareas con Tab, Mayús+Tab, Intro, Espacio, flechas y Esc.",

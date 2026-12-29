@@ -12,7 +12,7 @@ const { consolidar, navVazio, qwVazio, migrarIds } = require('../src/consolidar'
 const html = require('../src/informe/html');
 const excel = require('../src/informe/excel');
 const pdf = require('../src/informe/pdf');
-const { titulo } = require('../src/informe/titulos');
+const { titulo, entradas } = require('../src/informe/titulos');
 const versiones = require('../src/versiones');
 const TEXTOS = require('../src/informe/textos');
 const evidencias = require('../src/evidencias');
@@ -134,25 +134,27 @@ function tratarSinais() {
 // Cada formato é independente: a falha de um não impede os outros. Devolve as falhas: [{ formato, motivo }]
 async function gerarRelatorios({ datos, paginas, idioma, proyecto, fecha, vers, saida, formatos, chrome, configTexto, navegador: browser, geradores = { html, pdf, excel } }) {
   const ev = evidencias.leer(saida), falhas = [], obsoletos = [];
-  const ruta = (ext) => path.join(saida, `informe-${idioma}.${ext}`);
+  const ruta = (ext) => path.join(saida, `informe-${idioma}.${ext}`), anexos = path.join(saida, `informe-${idioma}-anexos.pdf`);
   progreso({ fase: 'informes', idioma });
   // Um ficheiro incompleto ou de uma geração anterior não pode passar pelo atual. Se a geração falhar, o anterior fica guardado como informe-xx.anterior.ext
   const tentar = async (formato, fn) => {
-    const anterior = ruta(`anterior.${formato}`), havia = fs.existsSync(ruta(formato)); let guardado = false;
-    porDesfazer.add(() => { if (!havia || guardado) fs.rmSync(ruta(formato), { force: true }); if (guardado) fs.renameSync(anterior, ruta(formato)); });
+    // O PDF são dois ficheiros, o relatório e os anexos: guardam-se, repõem-se e apagam-se juntos
+    const ficheiros = (formato === 'pdf' ? [ruta('pdf'), anexos] : [ruta(formato)]).map((f) => ({ f, anterior: f.replace(/\.(\w+)$/, '.anterior.$1'), havia: fs.existsSync(f), guardado: false }));
+    const limpar = () => { for (const x of ficheiros) if (!x.havia || x.guardado) fs.rmSync(x.f, { force: true }); };
+    porDesfazer.add(() => { limpar(); for (const x of ficheiros) if (x.guardado) fs.renameSync(x.anterior, x.f); });
     try {
-      if (havia) { fs.renameSync(ruta(formato), anterior); guardado = true; }
+      for (const x of ficheiros) if (x.havia) { fs.renameSync(x.f, x.anterior); x.guardado = true; }
       await fn();
-      if (havia) obsoletos.push(anterior); // só se apaga no fim: até lá, cancelar ainda o repõe
+      for (const x of ficheiros) obsoletos.push(x.anterior); // só se apaga no fim: até lá, cancelar ainda o repõe
     } catch (e) {
-      if (!havia || guardado) fs.rmSync(ruta(formato), { force: true });
+      limpar();
       falhas.push({ formato, motivo: carregar.curto(e) });
     }
   };
   const comHtml = formatos.includes('html') || formatos.includes('pdf');
   if (comHtml) await tentar('html', () => fs.writeFileSync(ruta('html'), geradores.html.generar({ datos, paginas, idioma, proyecto, fecha, versiones: vers, config: configTexto, evidencias: ev })));
   // O PDF imprime-se no browser e o Excel calcula-se aqui: correm ao mesmo tempo
-  const pdfFn = () => { if (falhas.some((f) => f.formato === 'html')) throw new Error('o PDF imprime-se a partir do HTML, que falhou'); return geradores.pdf.generar({ rutaHtml: ruta('html'), rutaPdf: ruta('pdf'), chrome: typeof chrome === 'function' ? chrome() : chrome, titulo: `${TEXTOS[idioma].titulo} · ${proyecto}`, navegador: browser }); };
+  const pdfFn = () => { if (falhas.some((f) => f.formato === 'html')) throw new Error('o PDF imprime-se a partir do HTML, que falhou'); return geradores.pdf.generar({ rutaHtml: ruta('html'), rutaPdf: ruta('pdf'), rutaAnexos: anexos, chrome: typeof chrome === 'function' ? chrome() : chrome, titulo: `${TEXTOS[idioma].titulo} · ${proyecto}`, navegador: browser }); };
   const xlsxFn = () => geradores.excel.generar({ datos, paginas, idioma, proyecto, fecha, versiones: vers, ruta: ruta('xlsx'), evidencias: ev });
   await Promise.all([formatos.includes('pdf') && tentar('pdf', pdfFn), formatos.includes('xlsx') && tentar('xlsx', xlsxFn)]);
   porDesfazer.clear(); for (const f of obsoletos) fs.rmSync(f, { force: true });
@@ -263,7 +265,8 @@ function lerConfig() {
 
 // O que a página dos testes manuais (site/validar.html) precisa de saber desta auditoria
 function gravarValidacao(saida, r) {
-  const nome = titulo; // o mesmo título do relatório
+  const nome = titulo, daFicha = { es: {}, pt: {}, classe: {} }; // o mesmo título do relatório, também quando a ficha junta vários códigos
+  for (const i of ['es', 'pt']) for (const e of entradas(r.patrones, i)) for (const g of e.gs) { daFicha[i][g.id] = e.nome; daFicha.classe[g.id] = e.classe; }
   fs.writeFileSync(path.join(saida, 'validacao.json'), JSON.stringify({
     proyecto: r.proyecto, idioma: r.idioma, fecha: r.fecha,
     incompleta: r.resumen.incompleta, // motores que faltaram, para a checklist o dizer
@@ -271,7 +274,7 @@ function gravarValidacao(saida, r) {
     ...(r.migracao ? { migracao: Object.fromEntries(Object.entries(r.migracao).map(([id, m]) => [id, { uid: m.uid, huella: m.huella, criterios: m.criterios, nombre: m.regla ? { es: nome({ reglas: [m.regla], criterios: m.criterios }, 'es'), pt: nome({ reglas: [m.regla], criterios: m.criterios }, 'pt') } : null }])) } : {}),
     paginas: r.paginas.map((p) => ({ nombre: p.nombre, url: p.mostrar && p.mostrar !== p.url ? null : p.url || null, falha: !!p.falha })),
     criterios: r.criterios.map((c) => ({ id: c.id, nivel: c.nivel, nombre: c.nombre, estado: c.estado })),
-    patrones: r.patrones.filter((g) => g.estado !== 'descartado').map((g) => ({ id: g.id, uid: g.uid, huella: g.huella, estado: g.estado, criterios: g.criterios, nombre: { es: nome(g, 'es'), pt: nome(g, 'pt') }, veces: g.ocurrencias.length }))
+    patrones: r.patrones.filter((g) => g.estado !== 'descartado').map((g) => ({ id: g.id, uid: g.uid, huella: g.huella, estado: g.estado, criterios: g.criterios, nombre: { es: daFicha.es[g.id] || nome(g, 'es'), pt: daFicha.pt[g.id] || nome(g, 'pt') }, classe: daFicha.classe[g.id], veces: g.ocurrencias.length }))
   }));
 }
 
@@ -296,7 +299,7 @@ async function regenerar(o) {
   // O browser só é preciso para o PDF: sem ele, o HTML e o Excel saem na mesma
   const falhas = await gerarRelatorios({ datos, paginas: r.paginas, idioma, proyecto: r.proyecto, fecha: r.fecha, vers: r.versiones, saida, formatos: o.formatos, chrome: () => chromeDisponivel(o.chrome), configTexto: cfg.texto });
   const s = datos.resumen;
-  console.log(`Relatórios gerados em ${saida} (${idioma}) com a configuração atual: ${s.entradas.confirmado} erros confirmados, ${s.entradas.validar} a validar, ${s.patrones.descartado} descartados (problemas distintos).`);
+  console.log(`Relatórios gerados em ${saida} (${idioma}) com a configuração atual: ${s.entradas.confirmado} problemas confirmados pela ferramenta, ${s.entradas.validar} situações por confirmar, ${s.entradas.alarmes} prováveis falsos alarmes, ${s.patrones.descartado} descartados (problemas distintos).`);
   comunicarIncompleta(datos, r.paginas); comunicarFalhas(falhas, o.formatos);
   progreso({ fase: 'fin', resumen: s, saida, idioma, falhas });
 }
@@ -325,7 +328,7 @@ async function concluir({ o, t0, fecha, saida, paginas, porPagina, base, proyect
   falhas.push(...await gerarRelatorios({ datos, paginas, idioma: o.idioma, proyecto, fecha, vers: versiones, saida, formatos: o.formatos, chrome, configTexto, navegador: vivo(browser) }));
 
   const r = datos.resumen;
-  console.log(`\nConcluído em ${((Date.now() - t0) / 1000).toFixed(0)} s. ${r.resultadosBrutos} resultados brutos → ${r.entradas.confirmado} erros confirmados, ${r.entradas.validar} a validar, ${r.patrones.descartado} descartados (problemas distintos; ${r.problemas.confirmado + r.problemas.validar + r.problemas.descartado} por página); ${r.buenasPracticas} de boas práticas.`);
+  console.log(`\nConcluído em ${((Date.now() - t0) / 1000).toFixed(0)} s. ${r.resultadosBrutos} resultados brutos → ${r.entradas.confirmado} problemas confirmados pela ferramenta, ${r.entradas.validar} situações por confirmar, ${r.entradas.alarmes} prováveis falsos alarmes, ${r.patrones.descartado} descartados (problemas distintos; ${r.problemas.confirmado + r.problemas.validar + r.problemas.descartado} por página); ${r.buenasPracticas} de boas práticas.`);
   console.log(`Critérios: ${Object.entries(r.criterios).map(([k, v]) => `${TEXTOS.pt.estadosCriterio[k]} ${v}`).join(' · ')}`);
   comunicarIncompleta(datos, paginas); comunicarFalhas(falhas, o.formatos);
   console.log(`Resultados em ${saida}`);

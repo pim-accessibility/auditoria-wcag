@@ -5,7 +5,7 @@
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const LINGUAS = { es: 'espanhol', pt: 'português' };
   const ESTADOS = { 'em-curso': 'Em curso', concluida: 'Concluída', erro: 'Erro', cancelada: 'Cancelada', interrompida: 'Interrompida' };
-  const CRITERIOS = { 'con-errores': 'Com erros confirmados', 'por-validar': 'Por validar', 'revision-pendiente': 'Revisão manual pendente', 'sin-errores-auto': 'Sem erros nos testes automáticos', 'sin-contenido': 'Sem conteúdo aplicável (confirmar)', 'no-testado': 'Não testados' };
+  const CRITERIOS = { 'con-errores': 'Com problemas confirmados', 'por-validar': 'Com situações por confirmar', 'revision-pendiente': 'Sem situações detetadas: falta a revisão manual', 'sin-errores-auto': 'Testes automáticos sem erros', 'sin-contenido': 'A ferramenta não encontrou o que testar: confirmar', 'no-testado': 'Não testado' };
   const data = (iso) => (iso ? new Date(iso).toLocaleString('pt-PT', { dateStyle: 'short', timeStyle: 'short' }) : '');
 
   async function api(metodo, url, corpo, bruto) {
@@ -38,7 +38,7 @@
     if (a.entrada && a.entrada.urls) p.push(...a.entrada.urls);
     return p.join(' · ');
   }
-  const resumoCurto = (a) => (a.resumen ? `confirmados: ${(a.resumen.entradas || a.resumen.patrones).confirmado} · a validar: ${(a.resumen.entradas || a.resumen.patrones).validar} · descartados: ${a.resumen.patrones.descartado}` : '—');
+  const resumoCurto = (a) => (a.resumen ? `confirmados: ${(a.resumen.entradas || a.resumen.patrones).confirmado} · por confirmar: ${(a.resumen.entradas || a.resumen.patrones).validar} · descartados: ${a.resumen.patrones.descartado}` : '—');
   // Partes da análise que falharam (resumen.incompleta): os critérios afetados não podem ser lidos como «sem erros»
   const incompleta = (a) => (a && a.resumen && a.resumen.incompleta) || null;
   function avisoIncompleta(a) {
@@ -97,6 +97,7 @@
       return `<div class="relatorio-lingua"><h3>Relatório em ${LINGUAS[l]}</h3><ul class="acoes">
         ${r.html ? `<li><a class="ligacao-botao" href="${base}${r.html}" target="_blank" rel="noopener">Abrir o relatório HTML<span class="visualmente-oculto"> em ${LINGUAS[l]}</span>&nbsp;(abre num novo separador)</a></li>` : ''}
         ${r.pdf ? `<li><a class="ligacao-botao" href="${base}${r.pdf}?descarregar" download>Descarregar PDF<span class="visualmente-oculto"> em ${LINGUAS[l]}</span></a></li>` : ''}
+        ${r.anexos ? `<li><a class="ligacao-botao" href="${base}${r.anexos}?descarregar" download>Descarregar anexos em PDF<span class="visualmente-oculto"> em ${LINGUAS[l]}</span></a></li>` : ''}
         ${r.xlsx ? `<li><a class="ligacao-botao" href="${base}${r.xlsx}?descarregar" download>Descarregar Excel<span class="visualmente-oculto"> em ${LINGUAS[l]}</span></a></li>` : ''}
         <li><button type="button" class="botao secundario pequeno" data-regenerar="${l}">Voltar a gerar<span class="visualmente-oculto"> o relatório em ${LINGUAS[l]}</span></button></li></ul></div>`;
     }).join('');
@@ -107,11 +108,11 @@
       ${a.estado === 'cancelada' || a.estado === 'interrompida' ? '<p class="mensagem erro">A auditoria não chegou ao fim. Inicie-a de novo para obter resultados.</p>' : ''}
       ${avisoIncompleta(a)}
       ${s ? `<h3>Problemas distintos</h3><dl class="resumo">
-        <div><dt>Erros confirmados</dt><dd>${(s.entradas || s.patrones).confirmado}</dd></div>
-        <div><dt>A validar</dt><dd>${(s.entradas || s.patrones).validar}</dd></div>
+        <div><dt>Problemas confirmados pela ferramenta</dt><dd>${(s.entradas || s.patrones).confirmado}</dd></div>
+        <div><dt>Situações por confirmar</dt><dd>${(s.entradas || s.patrones).validar}</dd></div>${s.entradas && s.entradas.alarmes ? `<div><dt>Prováveis falsos alarmes</dt><dd>${s.entradas.alarmes}</dd></div>` : ''}
         <div><dt>Descartados</dt><dd>${s.patrones.descartado}</dd></div>
         <div><dt>Páginas analisadas</dt><dd>${s.paginas}</dd></div></dl>
-        <p>Por página: ${s.problemas.confirmado} confirmados, ${s.problemas.validar} a validar e ${s.problemas.descartado} descartados, a partir de ${s.resultadosBrutos} resultados das ferramentas.</p>
+        <p>Por página: ${s.problemas.confirmado} confirmados, ${s.problemas.validar} por confirmar e ${s.problemas.descartado} descartados, a partir de ${s.resultadosBrutos} resultados das ferramentas.</p>
         <h3>Critérios WCAG 2.2 A/AA (55)</h3><ul>${Object.entries(s.criterios).map(([k, v]) => `<li>${esc(CRITERIOS[k] || k)}: ${v}</li>`).join('')}</ul>
         <p class="sec">Nenhum critério é marcado como conforme: a decisão final é do auditor.</p>` : ''}
       ${a.evidencias && a.evidencias.total ? `<p>Evidências: ${a.evidencias.guardadas} capturas de ecrã guardadas (${a.evidencias.total - a.evidencias.guardadas} elementos não estavam visíveis).</p>` : ''}

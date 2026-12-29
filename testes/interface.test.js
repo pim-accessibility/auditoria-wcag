@@ -115,6 +115,30 @@ test('checklist: axe e contraste', { timeout: 180000 }, async () => {
   }
   assert.deepStrictEqual(falhas, []);
 });
+test('validação: o relatório final junta a validação a um relatório verdadeiro, em HTML e para imprimir', { timeout: 60000 }, async () => {
+  const { generar } = require('../src/informe/html'), V = require('../site/validacao-nucleo'), pasta = path.join(dados, HIST.id), onde = fs.existsSync(path.join(pasta, 'informe-es.html')) ? pasta : null; assert.ok(onde, 'pasta da auditoria de exemplo');
+  const pats = VALIDACAO.patrones.map((g) => ({ ...g, reglas: [{ regla: 'axe:color-contrast', herramienta: 'axe' }], paginas: [0], problemas: [], motivos: ['regla-automatica'], sugerencias: [], grupo: g.id, ocurrencias: [{ xpath: '/html[1]/body[1]/a[1]', html: '<a href="/x">x</a>', paginas: [0], fuentes: [] }] }));
+  const real = generar({ datos: { patrones: pats, problemas: [], registro: [], avisosPagina: [], teclados: [], escalas: [], lecturas: [], nvda: null, ejecucion: [], criterios: VALIDACAO.criterios.map((c) => ({ ...c, estado: 'revision-pendiente' })), resumen: { incompleta: null } }, paginas: [{ nombre: 'Início', url: 'https://a.exemplo/' }], idioma: 'es', proyecto: 'Exemplo', fecha: '2027-01-01', versiones: {}, config: 'c' });
+  const f = path.join(onde, 'informe-es.html'), antes = fs.readFileSync(f); fs.writeFileSync(f, real);
+  try {
+    const { ctx, page, erros } = await aberta(1366, `${url}validar.html?auditoria=${HIST.id}`, '[data-novo-erro]');
+    await page.fill('#dn-G001', 'nota do auditor'); await page.check('input[name="d-G001"][value="erro"]');
+    const [d] = await Promise.all([page.waitForEvent('download'), page.click('#final-html')]); const h = fs.readFileSync(await d.path(), 'utf8');
+    for (const x of ['id="validacao-manual"', 'href="#validacao-manual"', 'nota do auditor', V.T.es.titulo, 'id="confirmados"', 'id="detalle"']) assert.ok(h.includes(x), x);
+    // Para imprimir: a janela de impressão não se abre no teste, mas o documento tem de ficar pronto e com tudo aberto
+    await page.evaluate(() => { const o = document.createElement.bind(document); document.createElement = (n) => { const e = o(n); if (n === 'iframe') e.addEventListener('load', () => { e.contentWindow.print = () => { window.__impresso = e.contentDocument.querySelectorAll('details:not([open])').length; }; }); return e; }; });
+    const classe = () => page.evaluate(() => document.querySelector('#impressao').contentDocument.body.classList.contains('pdf-anexos'));
+    for (const [b, anexos] of [['#final-pdf', false], ['#final-anexos', true]]) { await page.evaluate(() => { delete window.__impresso; }); await page.click(b); await page.waitForFunction(() => window.__impresso !== undefined); assert.strictEqual(await page.evaluate(() => window.__impresso), 0); assert.strictEqual(await classe(), anexos); }
+    // Os dois PDF automáticos: a leitura principal sem os anexos, e o resto no outro, sem se perder nenhuma secção
+    let impressa = null; const pdf = require('../src/informe/pdf'), [p1, p2] = ['principal.pdf', 'anexos.pdf'].map((n) => path.join(tmp, n)); await pdf.generar({ rutaHtml: f, rutaPdf: p1, rutaAnexos: p2, titulo: 'T', navegador: { isConnected: () => true, newPage: async () => { const g = await browser.newPage(); g.close = async () => { impressa = g; }; return g; } } });
+    // Cada número escrito é o da página onde essa parte está mesmo, no ficheiro que saiu
+    const escritos = await impressa.evaluate(() => ['principal', 'anexos'].map((k) => [...document.querySelectorAll(`.pag-${k}`)].map((s) => [decodeURIComponent(s.parentElement.getAttribute('href').slice(1)), !/PDF|relatório|informe/.test(s.textContent), Number(/(\d+)$/.exec(s.textContent)[1])])));
+    const [m1, m2] = [p1, p2].map((x) => pdf.paginasDe(fs.readFileSync(x))), tem = (m) => ['resumen', 'confirmados', 'confirmar', 'conclusion', 'criterios', 'detalle', 'pruebas'].filter((x) => m.has(x));
+    assert.deepStrictEqual([tem(m1), tem(m2)], [['resumen', 'confirmados', 'confirmar', 'conclusion'], ['confirmar', 'criterios', 'detalle', 'pruebas']]); assert.ok(escritos[0].length > 7 && escritos[1].length > 7); for (const [k, m, o] of [[0, m1, m2], [1, m2, m1]]) for (const [id, aqui, n] of escritos[k]) assert.strictEqual(n, (aqui ? m : o).get(id), id);
+    assert.ok(m1.has('t-G002') && m2.has('t-G002') && m2.has('d-G001') && m2.has('d-G002'));
+    assert.deepStrictEqual(erros, []); await ctx.close();
+  } finally { fs.writeFileSync(f, antes); }
+});
 test('página pública: axe e contraste', { timeout: 120000 }, async () => {
   const falhas = [];
   for (const l of LARGURAS) {

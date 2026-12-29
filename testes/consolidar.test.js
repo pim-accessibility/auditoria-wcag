@@ -261,7 +261,7 @@ test('página que nenhum motor analisou: a auditoria é incompleta e nada parece
   }
 });
 test('brutos antigos: indícios e conteúdo com exceção não voltam a sair confirmados', () => {
-  const rf = (html, xpath) => res(0, 'playwright', 'reflow-320', ['1.4.10'], { html, xpath }); const est = (...l) => cons([pp(0, { nav: l })], { sensibles: SENS }).registro.map((r) => r.decision.estado);
+  const rf = (html, xpath) => res(0, 'playwright', 'reflow-320', ['1.4.10'], { html, xpath }, { perdida: true }); const est = (...l) => cons([pp(0, { nav: l })], { sensibles: SENS }).registro.map((r) => r.decision.estado);
   assert.deepStrictEqual(est(res(0, 'playwright', 'trampa-teclado', ['2.1.2']), res(0, 'playwright', 'pegar-bloqueado', ['3.3.8'])), ['validar', 'validar']);
   for (const h of ['<table style="width:900px">', '<TABLE role="grid">', '<img src="a">', '<video controls="">', '<iframe src="x">', '<canvas>', '<svg viewBox="0">', '<math>']) assert.deepStrictEqual(est(rf(h, '/html[1]/x[1]')), ['validar'], h);
   for (const h of ['<table role="presentation">', '<table class="a" role=none>', '<div class="table"><table>', '<html>', '<imgx>']) assert.deepStrictEqual(est(rf(h, '/html[1]/x[1]')), ['confirmado'], h);
@@ -299,6 +299,73 @@ test('lembretes: não são problemas, ficam no registo e o critério continua a 
   // com substituta: só se afasta se a verificação própria correu até ao fim
   const t = res(0, 'qualweb', 'QW-WCAG-T23', ['2.4.1'], {}, { modulo: 'wcag-techniques', tecnica: 'G1' }), p = (n) => { const c = pp(0, { qw: [t] }); if (n) c.nav.ejecucion.push({ ...ex(0, 'playwright', 'saltar-bloques', ['2.4.1']), n }); return cons([c]).registro[0].decision.estado; };
   assert.deepStrictEqual([p(null), p({ truncado: true }), p({})], ['validar', 'validar', 'recordatorio']);
+});
+test('ligação com texto que a regra não leu: nunca é «sem nome»; sem texto, ou com texto escondido, fica como estava', () => {
+  const d = (regla, html, extra = {}) => { const x = umaDecisao(res(0, ...regla, ['2.4.4', '4.1.2'], { html }, extra)); return [x.estado, x.sugerencia]; }, AXE = ['axe', 'link-name'], QW = ['qualweb', 'QW-ACT-R12'], aberto = ['validar', undefined], topo = '<a class="top" href="#top"><span>Volver arriba</span></a>';
+  for (const g of [AXE, QW]) {
+    // Sem medição não se aponta para nenhum lado; com o elemento à vista, o nome medido decide
+    assert.deepStrictEqual(d(g, topo), aberto, g[1]); assert.deepStrictEqual(d(g, topo, { nomeVisivel: 'Volver arriba' }), ['validar', 'probable-falso-positivo'], g[1]);
+    if (g === AXE) assert.deepStrictEqual(d(g, topo, { nomeVisivel: '' }), ['confirmado', undefined]);
+    for (const h of ['<a href="/x"></a>', '<a href="/x"><img src="a.png"></a>', '<a href="/x"><i class="icon"></i></a>', '<a href="/x"><span aria-hidden="true">Ver</span></a>', '<a href="/x"><span hidden>Ver</span></a>', '<a href="/x"><svg><title></title></svg></a>']) assert.deepStrictEqual(d(g, h), [g === AXE ? 'confirmado' : 'validar', undefined], `${g[1]} ${h}`);
+  }
+  // O que se leu na página manda mais do que o código guardado
+  assert.strictEqual(d(AXE, '<a href="/x"><span>Ver</span></a>', { conTexto: false })[0], 'confirmado'); assert.deepStrictEqual(d(AXE, '<a href="/x"></a>', { conTexto: true }), aberto);
+  // A verificação própria prova a falta, e o resultado do QualWeb no mesmo elemento acompanha-a
+  const y = cons([pp(0, { qw: [res(0, ...QW, ['2.4.4', '4.1.2'], { html: topo, xpath: '/html[1]/body[1]/a[1]' }, { nomeVisivel: '', act: 'c487ae' })], nav: [res(0, 'playwright', 'enlace-sin-nombre-visible', ['2.4.4', '4.1.2'], { html: topo, xpath: '/html[1]/body[1]/a[1]' }, { act: 'c487ae' })] })]);
+  assert.deepStrictEqual(y.patrones.map((g) => [g.estado, g.ocurrencias.length]), [['confirmado', 1]]);
+});
+test('menu só com rato: confirmado apenas se também se compararam os nomes das ligações', () => {
+  const f = (extra) => umaDecisao(res(0, 'playwright', 'menu-raton', ['2.1.1'], { html: '<a class="m">Menu</a>' }, extra)); assert.strictEqual(f({ nomesComparados: true }).estado, 'confirmado'); assert.deepStrictEqual([f({}).estado, f({}).sugerencia], ['validar', 'probable-fallo']);
+});
+test('NVDA que lê parte do endereço: conta como indício, fica ligado ao elemento e tira o «provável falso alarme»', () => {
+  const { entradas } = require('../src/informe/titulos'), alvo = (html) => pp(0, { nav: [res(0, 'axe', 'link-name', ['2.4.4', '4.1.2'], { html, xpath: '/html[1]/body[1]/a[1]' })] });
+  const c = (html, frase, nome) => { const p = alvo(html); if (nome) p.nav.resultados[0].nomeVisivel = nome; const nvda = { version: 'x', paginas: [{ url: 'https://x.pt/0', lectura: [], titulos: [], tabulacion: [{ frase }] }] }, d = C.consolidar({ paginas: pags(1), porPagina: [copia(p)], sensibles: SENS, descartes: { descartes: [] }, base: null, nvda }); assert.strictEqual(nvda.paginas[0].tabulacion[0].indicio, undefined, 'os dados de origem não mudam'); const classe = entradas(d.patrones, 'pt')[0].classe; assert.strictEqual(d.resumen.entradas.alarmes, classe === 'alarme' ? 1 : 0, 'o resumo conta o mesmo que o relatório'); return [classe, d.resumen.nvda.indicios]; };
+  const topo = '<a href="#top"><span>Volver arriba</span></a>'; assert.deepStrictEqual(c(topo, '0 top, same page, link', 'Volver arriba'), ['validar', 1]); assert.deepStrictEqual(c(topo, 'Volver arriba, same page, link', 'Volver arriba'), ['alarme', 0]);
+  assert.deepStrictEqual(c('<a href="https://www.facebook.com/entidade.exemplo"></a>', 'list, with 2 items, entidade, link'), ['confirmado', 1]);
+});
+test('o mesmo elemento com outra classe noutra página conta uma vez, sem perder o código nem a localização de cada um', () => {
+  const x = '/html[1]/body[1]/a[1]', e = (i, html) => pp(i, { nav: [res(i, 'axe', 'link-name', ['2.4.4'], { html, xpath: x })] }), g = cons([e(0, '<a class="m" href="/a"></a>'), e(1, '<a class="m active" href="/a"></a>'), e(2, '<a href="/b"></a>')]).patrones[0];
+  assert.deepStrictEqual(g.ocurrencias.map((o) => o.paginas), [[0, 1], [2]]); assert.deepStrictEqual(g.ocurrencias[0].otras, [{ pagina: 1, xpath: x, html: '<a class="m active" href="/a"></a>' }]);
+});
+test('menu com outro acesso já encontrado: por confirmar, sem indício forte', () => {
+  const f = (acceso, probable, mensaje = 'x') => { const d = umaDecisao(res(0, 'playwright', 'menu-raton', ['2.1.1'], { html: '<a class="m">Menu</a>' }, { veredicto: 'revisar', probable, mensaje, acceso })); return [d.estado, d.motivo, d.sugerencia]; };
+  for (const a of ['enlaces', 'control']) assert.deepStrictEqual(f(a, false), ['validar', 'otro-acceso-visto', undefined]);
+  for (const a of ['nombre', 'sin-probar']) assert.deepStrictEqual([f(a, true)[0], f(a, true)[2]], ['validar', 'probable-fallo']);
+  assert.deepStrictEqual(f(undefined, true, 'Un clic muestra 7 textos nuevos, pero el control no recibe el foco. Comprobar si otro control permite lo mismo con el teclado.'), ['validar', 'otro-acceso-posible', undefined], 'auditoria antiga: não se diz que se viu outro acesso');
+});
+test('validação: uma nota sem decisão não se perde quando os elementos mudam, e «É erro» fica gravado', () => {
+  const p = (hs) => cons([pp(0, { nav: hs.map((h, i) => res(0, 'axe', 'link-name', ['2.4.4'], { html: h, xpath: `/html[1]/body[1]/a[${i + 1}]` })) })]), v1 = p(['<a href="/a"></a>']), v2 = p(['<a href="/a"></a>', '<a href="/b"></a>']), e = V.vazio('a'), [g1, g2] = [v1.patrones[0], v2.patrones[0]];
+  for (const g of [g1, g2]) g.nombre = { es: 'n', pt: 'n' };
+  V.decidir(e, g1, 'nota', 'ver com o cliente'); const x = V.decisaoDe(e, g2); assert.deepStrictEqual([x.d, x.reconfirmar, x.notaAntiga, x.anterior.nota], ['', false, true, 'ver com o cliente']);
+  assert.strictEqual(V.contar(v2, TESTES, e).reconfirmar, 1); assert.strictEqual(final(v2, e, '2.4.4'), 'falla', 'uma nota não esconde um problema confirmado');
+  let h = V.seccaoHtml(v2, TESTES, e, 'pt'); assert.match(h, /Nota anterior: ver com o cliente/); assert.match(h, /o resultado automático mudou depois da nota/); assert.match(h, /sem decisão do auditor/);
+  V.decidir(e, g2, 'nota', 'nova'); h = V.seccaoHtml(v2, TESTES, e, 'pt'); assert.match(h, /nova\nNota anterior: ver com o cliente/); assert.strictEqual(V.contar(v2, TESTES, e).reconfirmar, 0);
+  const f = V.vazio('a'); V.decidir(f, g1, 'd', 'erro'); assert.strictEqual(V.decisaoDe(f, g2).reconfirmar, true, 'uma confirmação explícita também se avisa');
+});
+test('validação: três versões seguidas não perdem nenhuma nota nem decisão', () => {
+  const g = (huella) => ({ id: 'G001', uid: 'Pabc123', huella, estado: 'validar', criterios: ['2.4.4'], nombre: { es: 'n', pt: 'n' } }), [a, b, c] = ['aaaaaaaa', 'bbbbbbbb', 'cccccccc'].map(g);
+  const e = V.vazio('a'); V.decidir(e, a, 'nota', 'A'); V.decidir(e, b, 'nota', 'B'); let x = V.decisaoDe(e, c); assert.deepStrictEqual([x.notaAntiga, x.anterior.nota], [true, 'A\nB']);
+  // Nota escrita e apagada na segunda versão: a primeira continua lá
+  const f = V.vazio('a'); V.decidir(f, a, 'nota', 'A'); V.decidir(f, b, 'nota', 'B'); V.decidir(f, b, 'nota', ''); x = V.decisaoDe(f, c); assert.strictEqual(x.anterior.nota, 'A');
+  // Decisão antiga ainda por reconfirmar quando os elementos mudam outra vez, e depois quando o problema desaparece
+  const h = V.vazio('a'); V.decidir(h, a, 'd', 'nao'); V.decidir(h, b, 'nota', 'B'); x = V.decisaoDe(h, c); assert.deepStrictEqual([x.reconfirmar, x.anterior.d, x.anterior.nota], [true, 'nao', 'B']);
+  assert.deepStrictEqual(V.orfas({ patrones: [] }, e).map((o) => o.nota), ['A\nB']); assert.deepStrictEqual(V.orfas({ patrones: [] }, h).map((o) => [o.d, o.nota]), [['nao', 'B']]);
+  assert.strictEqual(V.decisaoDe(V.limpar(JSON.parse(JSON.stringify(e)), 'a'), c).anterior.nota, 'A\nB', 'a cópia de segurança guarda o histórico');
+});
+test('NVDA: um endereço cortado com reticências também conta como leitura do endereço', () => {
+  const nvda = { version: 'x', paginas: [{ url: 'https://x.pt/0', lectura: [{ frase: 'link, festa-da-primavera-no-jardim-mun...' }, { frase: 'link, outra-coisa-que-nao-existe...' }], titulos: [], tabulacion: [] }] };
+  const d = C.consolidar({ paginas: pags(1), porPagina: [copia(pp(0, { nav: [res(0, 'axe', 'link-name', ['2.4.4', '4.1.2'], { html: '<a href="/blog/festa-da-primavera-no-jardim-municipal"></a>', xpath: '/html[1]/body[1]/a[1]' })] }))], sensibles: SENS, descartes: { descartes: [] }, base: null, nvda });
+  assert.strictEqual(d.resumen.nvda.indicios, 1);
+});
+test('texto alternativo de uma imagem não conta para o critério de áudio e vídeo', () => {
+  const f = (html) => cons([pp(0, { qw: [res(0, 'qualweb', 'QW-WCAG-T8', ['1.1.1', '1.2.1'], { html })] })]).registro[0].criterios; assert.deepStrictEqual(f('<img src="a.png" alt="foto1">'), ['1.1.1']); assert.deepStrictEqual(f('<audio src="a.mp3">'), ['1.1.1', '1.2.1']);
+});
+test('reflow sem perda provada: por confirmar; com texto cortado, confirmado', () => {
+  const f = (extra, el = { html: '<div>' }) => umaDecisao(res(0, 'playwright', 'reflow-320', ['1.4.10'], el, extra)).estado;
+  assert.strictEqual(f({ veredicto: 'revisar', sinPerdida: true }), 'validar'); assert.strictEqual(f({ perdida: true }), 'confirmado');
+  assert.strictEqual(f({}), 'validar', 'auditoria antiga que não mediu a perda');
+  // Auditorias antigas: só se sabia a largura do documento, sem elemento
+  assert.strictEqual(f({}, { html: '<html>', xpath: '/html[1]' }), 'validar'); assert.strictEqual(f({}, { html: '<body>', xpath: '/html[1]/body[1]' }), 'validar');
 });
 test('texto alternativo: só fica por validar o que parece nome de ficheiro ou enchimento', () => {
   const { alternativaDudosa: f } = require('../src/decisao');
