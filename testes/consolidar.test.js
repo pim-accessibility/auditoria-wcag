@@ -87,8 +87,9 @@ test('medida inconclusiva: não sugere nem contradiz, e o texto di-lo', () => {
 });
 
 // ---------- identificadores estáveis. Caso reproduzido: sem a categoria do contraste, G003 passa de 2.4.4 para 3.1.1
-const caso = () => { const img = { sobreImagen: true, p90: 2, mediana: 2, minimo: 4.5 }; const c = (n) => res(0, 'axe', 'color-contrast', ['1.4.3'], { xpath: `/html[1]/p[${n}]`, html: `<p>${n}</p>` });
-  return pp(0, { nav: [c(1), c(2), res(0, 'axe', 'link-name', ['2.4.4']), res(0, 'axe', 'html-has-lang', ['3.1.1'])], medidas: { '/html[1]/p[1]': img, '/html[1]/p[2]': { ...img, sobreImagen: false } } }); };
+// Contraste entre a mediana e o percentil 90 e ligações iguais: continuam por validar, mesmo com a decisão por prova
+const caso = () => { const img = { sobreImagen: true, p90: 2, mediana: 9, minimo: 4.5 }; const c = (n) => res(0, 'axe', 'color-contrast', ['1.4.3'], { xpath: `/html[1]/p[${n}]`, html: `<p>${n}</p>` });
+  return pp(0, { nav: [c(1), c(2), res(0, 'axe', 'identical-links-same-purpose', ['2.4.4']), res(0, 'axe', 'html-has-lang', ['3.1.1'])], medidas: { '/html[1]/p[1]': img, '/html[1]/p[2]': { ...img, sobreImagen: false } } }); };
 const SEM = { categorias: SENS.categorias.filter((c) => c.id !== 'contraste-sobre-imagen') };
 const validacao = (d, extra = {}) => ({ proyecto: 'x', idioma: 'pt', paginas: [], criterios: d.criterios, patrones: d.patrones.filter((g) => g.estado !== 'descartado').map((g) => ({ id: g.id, uid: g.uid, huella: g.huella, estado: g.estado, criterios: g.criterios, nombre: { es: 'n', pt: 'n' }, veces: 1 })), ...extra });
 const de = (d, sc) => d.patrones.find((g) => g.criterios[0] === sc);
@@ -275,5 +276,36 @@ test('código de saída: 1 se falharem todos os formatos pedidos', () => {
 test('cor definida sem a outra (T31): nunca confirma, mesmo com contraste baixo medido no elemento; o contraste, sim', () => {
   const sensibles = require('../config/reglas-sensibles.json'), xpath = '/html[1]/body[1]/b[1]', el = { xpath, html: '<b>x</b>' }, medidas = { [xpath]: { sobreImagen: false, minimo: 4.5, p90: 3.88, mediana: 3.88 } };
   const d = cons([pp(0, { nav: [res(0, 'axe', 'color-contrast', ['1.4.3'], el)], qw: [res(0, 'qualweb', 'QW-WCAG-T31', ['1.4.3'], el)], medidas })], { sensibles });
-  const est = (r) => d.registro.find((x) => x.regla === r).decision.estado; assert.strictEqual(est('axe:color-contrast'), 'confirmado'); assert.strictEqual(est('qualweb:QW-WCAG-T31'), 'validar');
+  const est = (r) => d.registro.find((x) => x.regla === r).decision.estado; assert.strictEqual(est('axe:color-contrast'), 'confirmado'); assert.strictEqual(est('qualweb:QW-WCAG-T31'), 'descartado', 'já está no contraste');
+  const so = cons([pp(0, { qw: [res(0, 'qualweb', 'QW-WCAG-T31', ['1.4.3'], el)], medidas })], { sensibles }); assert.strictEqual(so.registro[0].decision.estado, 'validar');
+});
+
+// ---------- decisão com a prova já recolhida
+const umaDecisao = (r, o = {}) => cons([pp(0, { nav: r.herramienta === 'qualweb' ? [] : [r], qw: r.herramienta === 'qualweb' ? [r] : [], ...o })], { sensibles: SENS }).registro.find((x) => x.regla === r.regla).decision;
+test('contraste sobre imagem: a medição prova a falha ou o cumprimento; entre os dois, decide uma pessoa', () => {
+  const x = '/html[1]/p[1]', r = res(0, 'axe', 'color-contrast', ['1.4.3'], { xpath: x }, { veredicto: 'revisar' }), com = (m) => umaDecisao(r, { medidas: { [x]: { sobreImagen: true, minimo: 4.5, ...m } } });
+  assert.deepStrictEqual([com({ p90: 2, mediana: 3 }).estado, com({ p90: 4.5, mediana: 6 }).estado, com({ p90: 2, mediana: 4.5 }).estado, com({ inconclusa: true, p90: null, mediana: null }).estado], ['confirmado', 'descartado', 'validar', 'validar']);
+});
+test('nome ausente: confirma com o axe, não com uma etiqueta oculta nem com desacordo; o QualWeb só acompanha', () => {
+  const el = { xpath: '/html[1]/a[1]' }, a = (extra) => res(0, 'axe', 'link-name', ['2.4.4', '4.1.2'], el, { act: 'c487ae', ...extra });
+  assert.strictEqual(umaDecisao(a()).estado, 'confirmado'); assert.strictEqual(umaDecisao(a({ veredicto: 'revisar' })).estado, 'validar');
+  assert.strictEqual(umaDecisao(a({ mensaje: 'Form element has explicit <label> that is hidden' })).estado, 'validar');
+  assert.strictEqual(umaDecisao(a(), { cq: [{ pagina: 0, act: 'c487ae', elemento: { selector: 'a', xpath: el.xpath } }] }).estado, 'validar');
+  const q = res(0, 'qualweb', 'QW-ACT-R12', ['2.4.4', '4.1.2'], el); assert.strictEqual(umaDecisao(q).estado, 'validar'); assert.strictEqual(umaDecisao(q, { nav: [a()] }).estado, 'confirmado');
+});
+test('lembretes: não são problemas, ficam no registo e o critério continua a pedir revisão manual', () => {
+  const r = res(0, 'qualweb', 'QW-ACT-R62', ['2.4.7'], {}, { veredicto: 'revisar' }), b = pp(0, { qw: [r] }); b.nav.ejecucion.push(ex(0, 'playwright', 'foco-sin-indicador', ['2.4.7']));
+  const d = cons([b], { sensibles: SENS }); assert.strictEqual(d.problemas.length, 0); assert.strictEqual(d.resumen.recordatorios, 1); assert.strictEqual(d.registro[0].decision.estado, 'recordatorio'); assert.strictEqual(crit(d, '2.4.7').estado, 'revision-pendiente');
+  // com substituta: só se afasta se a verificação própria correu até ao fim
+  const t = res(0, 'qualweb', 'QW-WCAG-T23', ['2.4.1']), p = (n) => { const c = pp(0, { qw: [t] }); if (n) c.nav.ejecucion.push({ ...ex(0, 'playwright', 'saltar-bloques', ['2.4.1']), n }); return cons([c]).registro[0].decision.estado; };
+  assert.deepStrictEqual([p(null), p({ truncado: true }), p({})], ['validar', 'validar', 'recordatorio']);
+});
+test('texto alternativo: só fica por validar o que parece nome de ficheiro ou enchimento', () => {
+  const { alternativaDudosa: f } = require('../src/decisao');
+  for (const a of ['logoinstagram', 'IMG_2034', 'foto 3', 'banner', 'portada.jpg']) assert.ok(f(`<img src="/x.png" alt="${a}">`), a);
+  for (const a of ['', 'Ayuntamiento de Socuéllamos', 'Icono PDF', 'Instagram', 'Plaza Mayor 2024']) assert.ok(!f(`<img src="/x.png" alt="${a}">`), a);
+});
+test('texto só para leitores de ecrã cortado a 320 px: descartado; qualquer outro texto, por validar', () => {
+  const f = (h) => umaDecisao(res(0, 'playwright', 'reflow-320', ['1.4.10'], { html: h }, { veredicto: 'revisar' })).estado;
+  assert.deepStrictEqual([f('<span class="sr-only">Menu</span>'), f('<span class="a visually-hidden b">Menu</span>'), f('<span class="nav">sr-only</span>'), f('<span class="sr-only-x">M</span>')], ['descartado', 'descartado', 'validar', 'validar']);
 });

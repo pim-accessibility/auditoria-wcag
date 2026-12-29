@@ -1,0 +1,23 @@
+{
+  "_nota": "Decisión con la prueba ya recogida. «confirman»: reglas de nombre accesible en las que un «fallo» de axe demuestra por sí solo que falta el nombre. «cubiertas»: reglas indirectas que no añaden nada si otra regla más directa ya señala el mismo elemento en el mismo criterio. «recordatorios»: resultados que solo piden mirar algo a mano, sin indicar ningún defecto; no son un problema, quedan en el registro y dejan el criterio en revisión manual. «sustituta»: el recordatorio solo se aparta si esa comprobación propia se ejecutó entera en la página.",
+  "confirman": ["axe:link-name", "axe:button-name", "axe:input-button-name", "axe:aria-command-name", "axe:label", "axe:select-name", "axe:aria-input-field-name", "axe:aria-toggle-field-name", "axe:image-alt", "axe:role-img-alt", "axe:svg-img-alt", "axe:input-image-alt", "axe:object-alt", "axe:area-alt", "axe:frame-title"],
+  "corroboran": ["qualweb:QW-ACT-R6", "qualweb:QW-ACT-R11", "qualweb:QW-ACT-R12", "qualweb:QW-ACT-R16", "qualweb:QW-ACT-R17", "qualweb:QW-ACT-R19", "qualweb:QW-ACT-R21", "qualweb:QW-ACT-R42"],
+  "cubiertas": ["qualweb:QW-WCAG-T21", "qualweb:QW-WCAG-T31"],
+  "recordatorios": [
+    { "regla": "qualweb:QW-WCAG-T8", "veredicto": "revisar", "salvo": "alternativa-dudosa" },
+    { "regla": "qualweb:QW-WCAG-T32", "veredicto": "revisar" },
+    { "regla": "qualweb:QW-BP1", "veredicto": "revisar" },
+    { "regla": "qualweb:QW-BP17", "veredicto": "revisar" },
+    { "regla": "qualweb:QW-WCAG-T2" },
+    { "regla": "qualweb:QW-WCAG-T12", "veredicto": "revisar" },
+    { "regla": "qualweb:QW-WCAG-T25", "salvo": "tabla-compleja" },
+    { "regla": "qualweb:QW-WCAG-T9", "veredicto": "revisar" },
+    { "regla": "qualweb:QW-WCAG-T20", "veredicto": "revisar" },
+    { "regla": "qualweb:QW-ACT-R44", "veredicto": "revisar" },
+    { "regla": "qualweb:QW-ACT-R41", "veredicto": "revisar" },
+    { "regla": "qualweb:QW-ACT-R62", "veredicto": "revisar" },
+    { "regla": "qualweb:QW-ACT-R75", "veredicto": "revisar", "sustituta": "playwright:saltar-bloques" },
+    { "regla": "qualweb:QW-WCAG-T23", "sustituta": "playwright:saltar-bloques" },
+    { "regla": "qualweb:QW-WCAG-T24", "sustituta": "playwright:foco-retirado" }
+  ]
+}

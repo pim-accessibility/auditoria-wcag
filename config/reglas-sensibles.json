@@ -1,5 +1,5 @@
 {
-  "_nota": "Reglas que exigen siempre validación manual. Un resultado de estas reglas nunca pasa a «Error confirmado» ni a «Descartado» de forma automática: queda «A validar», con la evidencia y, si la hay, una sugerencia. Los identificadores llevan el prefijo de la herramienta (qualweb:, axe:, playwright:). «condicion» limita la categoría a un caso concreto; sin condición, se aplica siempre.",
+  "_nota": "Reglas que exigen siempre validación manual. Un resultado de estas reglas solo pasa a «Error confirmado» o a «Descartado» si hay una prueba directa (medición en píxeles o nombre ausente: véanse config/decision.json y src/decisao.js); si no, queda «A validar», con la evidencia y, si la hay, una sugerencia. Los identificadores llevan el prefijo de la herramienta (qualweb:, axe:, playwright:). «condicion» limita la categoría a un caso concreto; sin condición, se aplica siempre.",
   "categorias": [
     {
       "id": "contraste-sobre-imagen",

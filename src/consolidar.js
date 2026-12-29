@@ -4,6 +4,7 @@
 const crypto = require('crypto');
 const { CRITERIOS, POR_ID, resolverCriterios } = require('./mapeo');
 const { contarEntradas } = require('./informe/titulos');
+const { decidir, rematar } = require('./decisao');
 
 const CONTRASTE = new Set(['qualweb:QW-ACT-R37', 'qualweb:QW-ACT-R76', 'qualweb:QW-WCAG-T31', 'axe:color-contrast', 'axe:color-contrast-enhanced', 'playwright:contraste-pixeles']);
 const SEV = { alta: 3, media: 2, baja: 1 };
@@ -86,6 +87,9 @@ function consolidar({ paginas, porPagina, sensibles, descartes, base, nvda }) {
   const dentroDe = (xpath, xs) => { const x = `${xpath}/`; for (let i = x.indexOf('/'); i >= 0; i = x.indexOf('/', i + 1)) if (xs.has(x.slice(0, i))) return true; return false; };
   const conExcepcion = (r) => r.regla === 'playwright:reflow-320' && (excepcionReflow(r.elemento.html) || (exceptuadosPorPagina.has(r.pagina) && dentroDe(r.elemento.xpath, exceptuadosPorPagina.get(r.pagina))));
 
+  // Comprobaciones propias que se ejecutaron enteras en cada página
+  const completas = new Set(porPagina.flatMap((pp) => pp.nav.ejecucion.filter((e) => e.herramienta === 'playwright' && !(e.n && e.n.truncado)).map((e) => `${pp.indice}|${e.regla}`)));
+
   // 2. Decisión por resultado
   for (const r of registro) {
     const m = resolverCriterios(r.criteriosPropios || [], r.act);
@@ -95,6 +99,10 @@ function consolidar({ paginas, porPagina, sensibles, descartes, base, nvda }) {
       r.decision = { estado: 'buena-practica', motivo: m.soloAAA ? 'solo-aaa' : m.obsoletos.length ? 'criterio-obsoleto' : 'sin-criterio' };
       continue;
     }
+    // Desacuerdo: otra herramienta da correcto el mismo elemento en la misma regla ACT
+    const otra = r.herramienta === 'qualweb' ? 'axe' : 'qualweb', desacuerdo = !!(r.act && r.elemento.xpath && correctos.has(`${r.pagina}|${r.elemento.xpath}|${r.act}|${otra}`));
+    const prueba = decidir(r, { completas, desacuerdo, contraste: CONTRASTE.has(r.regla) });
+    if (prueba) { r.decision = prueba; continue; }
     const cat = sensibles.categorias.find((c) => c.reglas.includes(r.regla) && (!c.condicion || (c.condicion === 'sobre-imagen' && sinMedidaFiable(r.medida))));
     if (cat) {
       r.decision = { estado: 'validar', motivo: 'regla-sensible', categoria: cat.id };
@@ -108,9 +116,7 @@ function consolidar({ paginas, porPagina, sensibles, descartes, base, nvda }) {
     if (r.modulo === 'wcag-techniques' && r.tecnica && !/^F\d/.test(r.tecnica)) { r.decision = { estado: 'validar', motivo: 'tecnica-suficiente', tecnica: r.tecnica }; continue; }
     // Las buenas prácticas del QualWeb con criterio asociado indican un indicio, no un incumplimiento
     if (r.modulo === 'best-practices') { r.decision = { estado: 'validar', motivo: 'regla-buena-practica' }; continue; }
-    // Desacuerdo: otra herramienta da correcto el mismo elemento en la misma regla ACT
-    const otra = r.herramienta === 'qualweb' ? 'axe' : 'qualweb';
-    if (r.act && r.elemento.xpath && correctos.has(`${r.pagina}|${r.elemento.xpath}|${r.act}|${otra}`)) { r.decision = { estado: 'validar', motivo: 'desacuerdo', otra }; continue; }
+    if (desacuerdo) { r.decision = { estado: 'validar', motivo: 'desacuerdo', otra }; continue; }
     // Una medición que no se pudo hacer con rigor no permite confirmar el fallo (sin medición, decide la regla)
     if (r.medida && r.medida.inconclusa) { r.decision = { estado: 'validar', motivo: 'medicion-inconclusa' }; continue; }
     // Contraste sin imagen: la medición en píxeles que contradice el fallo pasa a validar
@@ -118,10 +124,12 @@ function consolidar({ paginas, porPagina, sensibles, descartes, base, nvda }) {
     r.decision = { estado: 'confirmado', motivo: 'regla-automatica' };
   }
 
+  rematar(registro);
+
   // 3. Fusión en problemas: misma página + criterios + grupo (ID ACT o regla) + estado
   const grupos = new Map();
   for (const r of registro) {
-    if (r.decision.estado === 'buena-practica') continue;
+    if (r.decision.estado === 'buena-practica' || r.decision.estado === 'recordatorio') continue;
     const grupo = r.act ? `act:${r.act}` : r.regla;
     const clave = `${r.pagina}|${r.criterios.slice().sort().join(',')}|${grupo}|${r.decision.estado}|${r.decision.categoria || ''}|${r.decision.sugerencia || ''}`;
     let p = grupos.get(clave);
@@ -214,6 +222,7 @@ function consolidar({ paginas, porPagina, sensibles, descartes, base, nvda }) {
   // 6. Estado de cada criterio (nunca «conforme»)
   const ejecucion = [...porPagina.flatMap((pp) => [...pp.qw.ejecucion, ...pp.nav.ejecucion]), ...ejecucionExtra];
   for (const e of ejecucion) e.criterios = resolverCriterios(e.criteriosPropios || [], e.act).criterios;
+  const conRecordatorio = new Set(registro.filter((r) => r.decision.estado === 'recordatorio').flatMap((r) => r.criterios));
   const criterios = CRITERIOS.map((c) => {
     const ps = problemas.filter((p) => p.criterios.includes(c.id));
     const conf = ps.filter((p) => p.estado === 'confirmado'), val = ps.filter((p) => p.estado === 'validar'), desc = ps.filter((p) => p.estado === 'descartado');
@@ -227,6 +236,7 @@ function consolidar({ paginas, porPagina, sensibles, descartes, base, nvda }) {
     else if (!ej.length) estado = 'no-testado';
     else if (!aplic.length) estado = 'sin-contenido';
     else if (!avaliou) estado = 'no-testado';
+    else if (conRecordatorio.has(c.id)) estado = 'revision-pendiente'; // una herramienta pide mirarlo a mano
     else if (c.cobertura === 'A') estado = 'sin-errores-auto';
     else estado = 'revision-pendiente';
     // Falhou algo, ou uma regra deste critério só viu parte da página
@@ -240,6 +250,7 @@ function consolidar({ paginas, porPagina, sensibles, descartes, base, nvda }) {
     leitor: porPagina.some((pp) => pp.nav.lectura) ? { frases: porPagina.reduce((n, pp) => n + (pp.nav.lectura ? pp.nav.lectura.frases.length : 0), 0), indicios: porPagina.reduce((n, pp) => n + (pp.nav.lectura ? pp.nav.lectura.indicios.length : 0), 0) } : null,
     resultadosBrutos: registro.length,
     problemas: { confirmado: problemas.filter((p) => p.estado === 'confirmado').length, validar: problemas.filter((p) => p.estado === 'validar').length, descartado: problemas.filter((p) => p.estado === 'descartado').length },
+    recordatorios: registro.filter((r) => r.decision.estado === 'recordatorio').length,
     buenasPracticas: registro.filter((r) => r.decision.estado === 'buena-practica').length,
     criterios: Object.fromEntries(['con-errores', 'por-validar', 'revision-pendiente', 'sin-errores-auto', 'sin-contenido', 'no-testado'].map((e) => [e, criterios.filter((c) => c.estado === e).length]))
   };

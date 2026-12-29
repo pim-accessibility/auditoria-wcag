@@ -5,7 +5,7 @@ module.exports = {
     titulo: 'Informe de auditoría de accesibilidad WCAG 2.2 A/AA',
     aviso: 'Este informe lo genera una herramienta automática. No declara la conformidad de ningún criterio: la validación final es responsabilidad del auditor.',
     resumen: 'Resumen', paginas: 'Páginas analizadas', fecha: 'Fecha', proyecto: 'Proyecto', idioma: 'es',
-    estadosProblema: { confirmado: 'Error confirmado', validar: 'A validar', descartado: 'Descartado' },
+    estadosProblema: { confirmado: 'Error confirmado', validar: 'A validar', descartado: 'Descartado', recordatorio: 'Recordatorio' },
     estadosCriterio: {
       'con-errores': 'Con errores confirmados', 'por-validar': 'Por validar', 'revision-pendiente': 'Revisión manual pendiente',
       'sin-errores-auto': 'Sin errores en las pruebas automáticas', 'sin-contenido': 'Sin contenido aplicable según las reglas (confirmar)', 'no-testado': 'No testado'
@@ -13,6 +13,12 @@ module.exports = {
     cobertura: { A: 'Automática', S: 'Semiautomática', M: 'Manual' },
     severidad: { alta: 'Alta', media: 'Media', baja: 'Baja' },
     motivos: {
+      'solo-recordatorio': 'La herramienta solo pide una comprobación manual y no indica ningún defecto: no es un problema. El criterio queda en revisión manual.',
+      'medicion-prueba': 'La medición en píxeles prueba el fallo: la mediana del contraste queda por debajo del mínimo.',
+      'medicion-cumple': 'La medición en píxeles alcanza el mínimo.',
+      'nombre-ausente': 'El nombre accesible no existe: comprobado por axe-core, sin otra herramienta que lo contradiga.',
+      'ya-tratado': 'Ya tratado por otra regla en el mismo elemento.',
+      'solo-lector': 'Texto solo para lectores de pantalla.',
       'regla-automatica': 'Detectado por una regla automática.',
       'regla-sensible': 'Regla configurada como sensible: siempre requiere validación manual.',
       'herramienta-no-decide': 'La herramienta no puede decidir (aviso o resultado incompleto).',
@@ -68,7 +74,7 @@ module.exports = {
     titulo: 'Relatório de auditoria de acessibilidade WCAG 2.2 A/AA',
     aviso: 'Este relatório é gerado por uma ferramenta automática. Não declara a conformidade de nenhum critério: a validação final é da responsabilidade do auditor.',
     resumen: 'Resumo', paginas: 'Páginas analisadas', fecha: 'Data', proyecto: 'Projeto', idioma: 'pt-PT',
-    estadosProblema: { confirmado: 'Erro confirmado', validar: 'A validar', descartado: 'Descartado' },
+    estadosProblema: { confirmado: 'Erro confirmado', validar: 'A validar', descartado: 'Descartado', recordatorio: 'Lembrete' },
     estadosCriterio: {
       'con-errores': 'Com erros confirmados', 'por-validar': 'Por validar', 'revision-pendiente': 'Revisão manual pendente',
       'sin-errores-auto': 'Sem erros nos testes automáticos', 'sin-contenido': 'Sem conteúdo aplicável segundo as regras (confirmar)', 'no-testado': 'Não testado'
@@ -76,6 +82,12 @@ module.exports = {
     cobertura: { A: 'Automática', S: 'Semiautomática', M: 'Manual' },
     severidad: { alta: 'Alta', media: 'Média', baja: 'Baixa' },
     motivos: {
+      'solo-recordatorio': 'A ferramenta só pede uma verificação manual e não indica nenhum defeito: não é um problema. O critério fica em revisão manual.',
+      'medicion-prueba': 'A medição em píxeis prova a falha: a mediana do contraste fica abaixo do mínimo.',
+      'medicion-cumple': 'A medição em píxeis atinge o mínimo.',
+      'nombre-ausente': 'O nome acessível não existe: verificado pelo axe-core, sem outra ferramenta que o contradiga.',
+      'ya-tratado': 'Já tratado por outra regra no mesmo elemento.',
+      'solo-lector': 'Texto só para leitores de ecrã.',
       'regla-automatica': 'Detetado por uma regra automática.',
       'regla-sensible': 'Regra configurada como sensível: exige sempre validação manual.',
       'herramienta-no-decide': 'A ferramenta não consegue decidir (aviso ou resultado incompleto).',
