@@ -11,6 +11,8 @@ const localizador = require('../localizador');
 const lector = require('./lector');
 const complementares = require('./complementares');
 const { correrAxe } = require('./axe');
+const nomeVisivel = require('./nome-visivel');
+const { NOME_DO_CONTEUDO } = require('../decisao');
 const { medirContraste, FONTE_COR } = require('./contraste');
 const { medirReflow } = require('./reflow');
 const teclado = require('./teclado');
@@ -28,6 +30,8 @@ const PW = {
   'autenticacion-sin-autocompletar': { criterios: ['3.3.8'], nombre: { es: 'Campo de autenticación sin autocomplete', pt: 'Campo de autenticação sem autocomplete' } },
   'captcha': { criterios: ['3.3.8'], nombre: { es: 'CAPTCHA detectado', pt: 'CAPTCHA detetado' } },
   'arrastre-candidato': { criterios: ['2.5.7'], nombre: { es: 'Elemento que se puede arrastrar', pt: 'Elemento que se pode arrastar' } },
+  'enlace-sin-nombre-visible': { criterios: ['2.4.4', '4.1.2'], nombre: { es: 'Enlace a la vista sin nombre para el lector de pantalla', pt: 'Ligação à vista sem nome para o leitor de ecrã' } },
+  'boton-sin-nombre-visible': { criterios: ['4.1.2'], nombre: { es: 'Botón a la vista sin nombre para el lector de pantalla', pt: 'Botão à vista sem nome para o leitor de ecrã' } },
   'contraste-pixeles': { criterios: ['1.4.3'], nombre: { es: 'Contraste medido en píxeles', pt: 'Contraste medido em píxeis' } }
 };
 
@@ -109,7 +113,7 @@ async function crear({ chrome, viewport, leitor = true, limite: correr = limitad
     const r = (regla, extra) => ({ pagina: pagina.indice, herramienta: 'playwright', version: versiones.playwrightTexto, regla: `playwright:${regla}`, codigoRegla: regla, nombreRegla: PW[regla].nombre.es, criteriosPropios: PW[regla].criterios, act: null, ...extra });
 
     // Cada etapa es independiente: si falla, queda el aviso, no se declara como ejecutada y las demás siguen
-    const ORDEN = ['página principal', 'localización QualWeb', 'axe', 'contraste', 'autenticación', 'arrastre', 'ayuda', 'teclado', 'recarga', 'indicador de foco', 'reflow', 'barras fijas', 'foco tapado'], registros = {};
+    const ORDEN = ['página principal', 'localización QualWeb', 'axe', 'contraste', 'autenticación', 'arrastre', 'ayuda', 'teclado', 'recarga', 'indicador de foco', 'reflow', 'barras fijas', 'foco tapado', 'nome à vista'], registros = {};
     const etapa = async (nombre, fn) => { const c = registros[nombre] = registro(); try { return await fn(c); } catch (e) { c.avisos.push(`${nombre}: ${carregar.curto(e)}`); return null; } };
 
     // La trampa nunca se confirma sola: el criterio admite otras salidas, como un botón «Cerrar»
@@ -147,9 +151,18 @@ async function crear({ chrome, viewport, leitor = true, limite: correr = limitad
       // ---- 2. axe-core (solo etiquetas WCAG A/AA), con los iframes
       await paso('axe', async ({ resultados, ejecucion, correctos, avisos }) => {
         const ax = await correrAxe(page); avisos.push(...ax.avisos);
+        // Um elemento «sem nome» que afinal tem texto: estava escondido ou a aparecer quando a regra correu
+        const semNome = ax.violaciones.filter((x) => NOME_DO_CONTEUDO.has(`axe:${x.id}`)).flatMap((x) => x.nodos).filter((n) => n.xpath && !n.xpath.includes('>>>'));
+        const comTexto = semNome.length ? await page.evaluate((xs) => xs.map((x) => {
+          const e = window.__loc(x); if (!e) return null;
+          const c = e.cloneNode(true); c.querySelectorAll('script,style,title,desc,[aria-hidden=true],[hidden]').forEach((n) => n.remove()); if (!c.textContent.trim()) return false;
+          const q = e.getBoundingClientRect(), mostrado = q.width > 2 && q.height > 2 && e.checkVisibility({ visibilityProperty: true, opacityProperty: true });
+          return !mostrado || [...e.querySelectorAll('*'), e].some((n) => !n.closest('[aria-hidden=true]') && [...n.childNodes].some((k) => k.nodeType === 3 && k.data.trim()) && n.checkVisibility({ visibilityProperty: true }));
+        }), semNome.map((n) => n.xpath)).catch(() => []) : [];
+        semNome.forEach((n, i) => { if (typeof comTexto[i] === 'boolean') n.conTexto = comTexto[i]; });
         const axeBase = (id) => ({ pagina: pagina.indice, herramienta: 'axe', version: versiones.axeTexto, regla: `axe:${id}`, codigoRegla: id, nombreRegla: id, act: (AXE[id] && AXE[id].act[0]) || null, criteriosPropios: (AXE[id] && AXE[id].criterios) || [] });
         for (const [lista, v] of [[ax.violaciones, 'fallo'], [ax.incompletos, 'revisar']]) for (const x of lista) {
-          for (const n of x.nodos) resultados.push({ ...axeBase(x.id), veredicto: v, impacto: x.impacto, mensaje: n.mensaje, datos: n.datos, elemento: { selector: n.selector, html: n.html, xpath: n.xpath } });
+          for (const n of x.nodos) resultados.push({ ...axeBase(x.id), veredicto: v, impacto: x.impacto, mensaje: n.mensaje, datos: n.datos, ...(n.conTexto === undefined ? {} : { conTexto: n.conTexto }), elemento: { selector: n.selector, html: n.html, xpath: n.xpath } });
         }
         const todas = new Set([...ax.violaciones, ...ax.incompletos, ...ax.correctos].map((x) => x.id));
         for (const id of todas) {
@@ -277,13 +290,13 @@ async function crear({ chrome, viewport, leitor = true, limite: correr = limitad
         await carregar.mudarVista(page, { width: 320, height: 640 }, 700);
         const rf = await medirReflow(page);
         const ancho = `Ancho del documento ${rf.ancho} px en un viewport de ${rf.visible} px`;
-        for (const e of rf.fallos) resultados.push(r('reflow-320', { veredicto: 'fallo', mensaje: `${ancho}${e.derecha ? `; el elemento acaba en ${e.derecha} px` : ''}.`, elemento: { xpath: e.xpath, html: e.html } }));
+        for (const e of rf.fallos) resultados.push(r('reflow-320', { ...(rf.perdida ? { veredicto: 'fallo', perdida: true } : { veredicto: 'revisar', sinPerdida: true }), mensaje: `${ancho}${e.derecha ? `; el elemento acaba en ${e.derecha} px` : ''}.${rf.perdida ? '' : ' No se encontró texto, imagen ni control cortado.'}`, elemento: { xpath: e.xpath, html: e.html } }));
         for (const e of rf.excepciones) resultados.push(r('reflow-320', { veredicto: 'revisar', mensaje: `${ancho}; el elemento (${e.tag}) acaba en ${e.derecha} px. Las tablas de datos, mapas, diagramas, imágenes, vídeos y otros contenidos que necesitan dos dimensiones pueden tener excepción: comprobar si es el caso y si basta con que se desplace el propio elemento.`, elemento: { xpath: e.xpath, html: e.html } }));
         // Escondido de verdad (recortado a 1 px o fuera de la pantalla a propósito), no solo por el nombre de la clase
         const escondido = (xp) => page.evaluate((x) => { const n = window.__loc(x); if (!n) return false; for (let a = n, i = 0; a && i < 3; a = a.parentElement, i++) { const s = getComputedStyle(a), b = a.getBoundingClientRect(); if (/hidden|clip/.test(s.overflow) && (b.width <= 2 || b.height <= 2)) return true; if (/^rect\((0|1)(px)?,? (0|1)(px)?,? (0|1)(px)?,? (0|1)(px)?\)$/.test(s.clip) || /^inset\((50|100)%/.test(s.clipPath)) return true; } return false; }, xp).catch(() => false);
         for (const e of rf.cortados) resultados.push(r('reflow-320', { veredicto: 'revisar', escondido: await escondido(e.xpath), mensaje: `La página no se desplaza en horizontal y este contenido queda ${e.fuera ? 'totalmente fuera de la pantalla' : 'cortado'} a ${rf.visible} px: va de ${e.izquierda} a ${e.derecha} px. Comprobar si se pierde información o si hay otra forma de llegar a ella.`, elemento: { xpath: e.xpath, html: e.html } }));
         const truncado = rf.totalCortados > rf.cortados.length; if (truncado) limites.push(`reflow: só se listam os primeiros ${rf.cortados.length} de ${rf.totalCortados} conteúdos cortados`);
-        ej('reflow-320', rf.fallos.length ? 'failed' : rf.excepciones.length || rf.cortados.length ? 'warning' : 'passed', { ancho: rf.ancho, desplaza: rf.desplaza, truncado });
+        ej('reflow-320', rf.fallos.length && rf.perdida ? 'failed' : rf.fallos.length || rf.excepciones.length || rf.cortados.length ? 'warning' : 'passed', { ancho: rf.ancho, desplaza: rf.desplaza, truncado });
       });
       if (original) await paso('barras fijas', async ({ resultados, ej }) => {
       await carregar.mudarVista(page, { width: 320, height: 256 }, 500);
@@ -330,6 +343,23 @@ async function crear({ chrome, viewport, leitor = true, limite: correr = limitad
       try { return await recorrerTab(m.page, { conTapados: true, url: m.url, progreso: m.renovar }); } finally { await m.ctx.close(); }
     }));
 
+    // ---- 9b. Nome das ligações e botões que só mostram o texto ou só aparecem ao deslocar a página, numa carga nova
+    const aVista = correr(() => etapa('nome à vista', async ({ resultados, limites, ej }) => {
+      const m = await abrirPagina(pagina, viewport);
+      try {
+        const x = await nomeVisivel.medir(m.ctx, m.page);
+        if (!mesmoEndereco(m) || !(await mesmoDocumento(m))) throw new Error('a página mudou durante a verificação');
+        for (const [regla, act, l] of [['enlace-sin-nombre-visible', 'c487ae', x.sem.filter((e) => !e.boton)], ['boton-sin-nombre-visible', '97a4e1', x.sem.filter((e) => e.boton)]]) {
+          const dudas = x.duvida.filter((e) => e.boton === (regla === 'boton-sin-nombre-visible'));
+          for (const e of dudas) resultados.push(r(regla, { act, veredicto: 'revisar', mensaje: `Con el elemento a la vista, su texto sigue oculto y el nombre es solo un símbolo («${e.nome}»).`, elemento: { xpath: e.xpath, html: e.html } }));
+          for (const e of l) resultados.push(r(regla, { act, veredicto: 'fallo', mensaje: e.proprio ? 'Con el elemento a la vista, su texto sigue oculto y el navegador no le da ningún nombre.' : 'El elemento aparece al bajar la página, no tiene texto y el navegador no le da ningún nombre.', elemento: { xpath: e.xpath, html: e.html } }));
+          ej(regla, l.length ? 'failed' : dudas.length || x.truncado ? 'warning' : x.vistos ? 'passed' : 'inapplicable', { comprobados: x.vistos, ...(x.truncado ? { truncado: true } : {}) });
+        }
+        if (x.truncado) limites.push(x.truncado === 'elementos' ? `nome à vista: só foram verificados os primeiros ${x.vistos} elementos que aparecem ao deslocar` : `nome à vista: a página continua depois dos primeiros ${x.passos} ecrãs percorridos`);
+        return x;
+      } finally { await m.ctx.close().catch(() => {}); }
+    }));
+
     // La segunda parte pide su lugar antes que las etapas que nadie espera: es la más larga
     const principal = primera.then(() => promessaQw).then(segunda);
     const naFila = primera.catch(() => {}).then(() => promessaQw).then(() => {});
@@ -339,7 +369,7 @@ async function crear({ chrome, viewport, leitor = true, limite: correr = limitad
     const lecturaVirtual = leitor ? naFila.then(() => correr(() => lerPagina(pagina))) : Promise.resolve(null);
 
     // Una etapa que falla o no responde no impide las demás; si la página principal no cargó, no hay análisis
-    const [p, t, x, l] = await Promise.allSettled([principal, tapado, complementos, lecturaVirtual]);
+    const [p, t, x, l, nv] = await Promise.allSettled([principal, tapado, complementos, lecturaVirtual, aVista]);
     if (p.status === 'rejected') throw p.reason;
     const rq = await promessaQw, extra = x.value || vacio, lectura = l.value || null, f = registros['foco tapado'], tap = t.value;
     if (rq.erro) comp.avisos.unshift(`QualWeb: ${rq.erro}`);
@@ -348,6 +378,9 @@ async function crear({ chrome, viewport, leitor = true, limite: correr = limitad
       f.ej('foco-tapado', tap.tapados.length || tap.truncado ? 'warning' : tap.focos.length ? 'passed' : 'inapplicable', { focos: tap.focos.length, truncado: !!tap.truncado });
       emitirTrampa(f, tap, '390×844', registros.teclado ? registros.teclado.resultados : []);
     }
+    // O que as regras deram como «sem nome» e afinal se conseguiu medir com o elemento à vista
+    const nomes = (nv.value && nv.value.nomes) || new Map();
+    for (const q of [...rq.resultados, ...((registros.axe && registros.axe.resultados) || [])]) { const xp = q.elemento.xpath || xpaths[q.elemento.selector]; const n = xp && nomes.get(xp); if (n && NOME_DO_CONTEUDO.has(q.regla) && q.veredicto === 'fallo' && nomeVisivel.mesmo(q.elemento.html, n.html)) q.nomeVisivel = n.nome; }
     if (x.status === 'rejected') comp.avisos.push(`complementares: ${carregar.curto(x.reason)}`);
     if (l.status === 'rejected') comp.avisos.push(`leitor virtual: ${carregar.curto(l.reason)}`);
     comp.resultados.push(...extra.resultados);

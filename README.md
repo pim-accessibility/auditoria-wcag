@@ -2,7 +2,7 @@
 
 Ferramenta para acelerar auditorias WCAG 2.2 A/AA, no GitHub, no computador ou na linha de comandos. Usa o **QualWeb** como motor principal, o **axe-core** com todas as suas regras WCAG A/AA (também dentro dos iframes) e verificações **Playwright** para reflow, foco, autenticação e contraste medido em píxeis. Gera o relatório em **HTML** (formato principal), **PDF** e **Excel**, em espanhol por omissão ou em português.
 
-**A ferramenta nunca declara um critério como conforme.** Cada critério fica num de seis estados (com erros confirmados, por validar, revisão manual pendente, sem erros nos testes automáticos, sem conteúdo aplicável, não testado). A validação final é sempre do auditor.
+**A ferramenta nunca declara um critério como conforme.** Cada critério fica num de seis estados (com problemas confirmados, com situações por confirmar, sem situações detetadas mas com a revisão manual em falta, testes automáticos sem erros, sem nada que a ferramenta soubesse testar, não testado). A validação final é sempre do auditor.
 
 ## Usar no GitHub
 
@@ -50,16 +50,16 @@ A página não pede nem guarda palavras-passe ou tokens: o pedido é criado com 
 
 | Teste | Como | Onde aparece |
 | --- | --- | --- |
-| Regras automáticas | QualWeb e axe-core | «Problemas» |
-| Teclado | Percurso com Tab: ordem, nomes, foco visível, foco tapado, armadilhas e elementos só para rato | «Validação humana»; percurso completo no Excel |
-| Font scaling | Zoom a 200 %, só texto a 200 % (1.4.4) e espaçamento do texto (1.4.12) | «Validação humana», com ligação para as capturas |
-| NVDA | Leitura contínua, títulos e Tab com o NVDA real, em Windows | «Validação humana»; transcrição no Excel |
-| Leitor virtual | Simulador, em todas as auditorias | «Validação humana»; transcrição no Excel |
-| 55 critérios A e AA | Estado de cada um e o que verificar manualmente | «Critérios WCAG» e «Validação humana» |
-| Interação | Abre menus, percorre-os com Tab e escreve uma letra nos campos de pesquisa, sem enviar nada | «Problemas» |
+| Regras automáticas | QualWeb e axe-core | B, C e Anexo 2 |
+| Teclado | Percurso com Tab: ordem, nomes, foco visível, foco tapado, armadilhas e elementos só para rato | Anexo 3; percurso completo no Excel |
+| Font scaling | Zoom a 200 %, só texto a 200 % (1.4.4) e espaçamento do texto (1.4.12) | Anexo 3, com o nome do ficheiro de cada captura |
+| NVDA | Leitura contínua, títulos e Tab com o NVDA real, em Windows | Anexo 3; transcrição no Excel |
+| Leitor virtual | Simulador, em todas as auditorias | Anexo 3; transcrição no Excel |
+| 55 critérios A e AA | Estado de cada um e o que verificar manualmente | C4 (o que falta rever) e Anexo 1 (todos) |
+| Interação | Abre menus, percorre-os com Tab e escreve uma letra nos campos de pesquisa, sem enviar nada | B, C e Anexo 2 |
 | PDF ligados | veraPDF e regras próprias do [validador-pdf](https://github.com/pim-accessibility/validador-pdf), só no GitHub | Relatório próprio, à parte |
 
-**Nenhuma ferramenta valida sozinha os 55 critérios.** Uma falha só fica com **prova automática** quando foi medida na página ou detetada por uma regra que não deixa dúvidas: contraste medido debaixo das letras, nome acessível ausente, deslocamento horizontal a 320 px, conteúdo que só abre com o rato sem outro acesso por teclado, e foco fora do ecrã ou sem nenhuma mudança visível. O resto fica «por validar», por exemplo campos que mudam o foco ao escrever, armadilhas de teclado, tamanho dos alvos e tabelas que se deslocam na horizontal.
+**Nenhuma ferramenta valida sozinha os 55 critérios.** Um problema só fica **confirmado pela ferramenta** quando foi medido na página ou detetado por uma regra que não deixa dúvidas: contraste medido debaixo das letras, nome acessível ausente, deslocamento horizontal a 320 px com texto, imagem ou controlo cortado, conteúdo que só abre com o rato, que nenhum controlo próximo abre com o teclado e cujas ligações não estão, nem pelo endereço nem pelo nome, noutro sítio a que o teclado chegue, e foco fora do ecrã ou sem nenhuma mudança visível. O resto fica «por confirmar», por exemplo páginas uns píxeis mais largas do que o ecrã sem nada cortado, ligações com texto que uma regra não leu, campos que mudam o foco ao escrever, armadilhas de teclado, tamanho dos alvos e tabelas que se deslocam na horizontal.
 
 **Interação sem envios.** A ferramenta clica em controlos que abrem conteúdo e escreve uma letra em até três campos de texto. Nas cargas em que interage, depois de a página abrir bloqueia todos os pedidos ao servidor, mesmo os de leitura, e não a deixa navegar nem abrir janelas. O que um menu só fosse buscar ao servidor não se vê, e o relatório diz-o. Não toca em controlos com nomes como «Apagar», «Sair», «Comprar» ou «Aceitar», nem em formulários com palavra-passe. Erros de formulário e mensagens de estado continuam a precisar de teste manual.
 
@@ -82,7 +82,7 @@ A página tem três partes (sem auditoria, não aparece a segunda):
 2. **Resultados automáticos:** decida se cada resultado da auditoria é mesmo um erro.
 3. **Relatório final:** junta tudo em HTML, PDF ou Excel.
 
-As decisões ficam ligadas a um identificador estável de cada problema, e não à sua posição na lista: mantêm-se quando volta a gerar o relatório e os números mudam. Se os elementos afetados mudarem ou o problema deixar de existir, a decisão deixa de contar: o critério volta a pendente e a decisão antiga aparece em **Decisões a reconfirmar**.
+As decisões ficam ligadas a um identificador estável de cada problema, e não à sua posição na lista: mantêm-se quando volta a gerar o relatório e os números mudam. Se os elementos afetados mudarem ou o problema deixar de existir, a decisão deixa de contar: o critério volta a pendente e a decisão antiga aparece em **Decisões e notas a reconfirmar**. Uma nota sem decisão também aparece aí e segue para o relatório final. Num problema já confirmado pela ferramenta, escolha «É erro» para gravar a sua confirmação; sem escolha, conta como erro, mas o relatório diz que falta a decisão do auditor.
 
 Se a mesma checklist estiver aberta em dois separadores, o segundo a gravar não apaga o primeiro: aparece um aviso para guardar uma cópia ou recarregar.
 
@@ -96,7 +96,7 @@ Corre num Windows do GitHub através do [Guidepup](https://github.com/guidepup/g
 
 ## Leitor de ecrã virtual
 
-Percorre cada página com o [Guidepup Virtual Screen Reader](https://github.com/guidepup/virtual-screen-reader) e recolhe os indícios (elementos sem nome e ligações com texto genérico), que aparecem no relatório em «Validação humana», e a transcrição, que fica no Excel. Os títulos e as regiões ficam em `resultados.json`. É um simulador: os indícios não alteram o estado dos critérios nem substituem o teste com NVDA ou VoiceOver. Desativa-se no formulário ou com `--sem-leitor`.
+Percorre cada página com o [Guidepup Virtual Screen Reader](https://github.com/guidepup/virtual-screen-reader) e recolhe os indícios (elementos sem nome e ligações com texto genérico), que aparecem no Anexo 3 do relatório, e a transcrição, que fica no Excel. Os títulos e as regiões ficam em `resultados.json`. É um simulador: os indícios não alteram o estado dos critérios nem substituem o teste com NVDA ou VoiceOver. Desativa-se no formulário ou com `--sem-leitor`.
 
 ## Instalação no computador (uma única vez)
 
@@ -135,7 +135,7 @@ Cada auditoria fica numa pasta própria em `~/Auditorias-WCAG` (`C:\Users\<utili
 | `paginas.json` | Lista de vistas usada, se houver |
 | `resultados.json`, `brutos.json` | Resultados consolidados e brutos |
 | `evidencias/` | Capturas de ecrã e `indice.json` (ver abaixo) |
-| `informe-es.html/.pdf/.xlsx`, `informe-pt.*` | Relatórios em cada língua |
+| `informe-es.html/.pdf/.xlsx`, `informe-es-anexos.pdf`, `informe-pt.*` | Relatórios em cada língua |
 | `informe-es.anterior.*`, `informe-pt.anterior.*` | Relatório da geração anterior. Só existe se a última tentativa de gerar esse formato falhou: está desatualizado |
 
 **Auditoria incompleta:** se uma página não puder ser analisada, ou se o QualWeb ou os testes no navegador falharem numa página, a auditoria continua com o resto e aparece como **incompleta**, com as páginas afetadas. Nesses casos podem faltar problemas: repita a auditoria.
@@ -213,9 +213,10 @@ Na pasta de saída:
 
 | Ficheiro | Conteúdo |
 | --- | --- |
-| `informe-es.html` (ou `informe-pt.html`) | Relatório principal: identificação, resumo executivo, problemas (com localização, evidência e recomendação), critérios, validação humana e conclusão. O detalhe técnico de cada problema abre-se a pedido |
-| `informe-es.pdf` | O mesmo relatório impresso (PDF com etiquetas), sem o detalhe técnico |
-| `informe-es.xlsx` | Primeiro o resumo, os problemas, os testes e os critérios, com os mesmos números do relatório; depois o detalhe técnico: Estado dos 55 critérios, Problemas por página, Ocorrências, Descartados, Boas práticas, Registo completo, Regras executadas e Versões. As colunas de severidade, estado de trabalho e validação do auditor têm listas para preencher |
+| `informe-es.html` (ou `informe-pt.html`) | Relatório principal: **A** resumo, **B** problemas confirmados, **C** por confirmar (C1 indício forte, C2 outras situações, C3 prováveis falsos alarmes, C4 critérios que precisam de uma pessoa), **D** conclusão e três anexos: os 55 critérios, todas as ocorrências com o detalhe técnico, e os testes feitos. Cada ficha diz o que acontece, quem afeta, onde, a evidência, o que foi testado e como corrigir. No que está por confirmar, vê-se primeiro o essencial; «Ver a ficha completa» abre a evidência, os passos e o espaço para a decisão. Nos confirmados, esse espaço está no Anexo 2 |
+| `informe-es.pdf` | O relatório principal, curto, para entregar: resumo, problemas confirmados, o essencial de cada situação por confirmar e conclusão (PDF com etiquetas). O índice e as remissões dizem o número da página, também quando estão no outro ficheiro |
+| `informe-es-anexos.pdf` | O resto: as fichas completas do que está por confirmar, com evidência, passos e espaço para decidir, os 55 critérios, todas as ocorrências e os testes feitos |
+| `informe-es.xlsx` | Primeiro o resumo, os problemas confirmados, as situações por confirmar, os critérios a rever e os testes, com os mesmos números, nomes e estados do relatório e colunas para a decisão, o auditor, a data e a nota; depois o detalhe técnico: Estado dos 55 critérios, Problemas por página, Ocorrências, Descartados, Boas práticas, Registo completo, Regras executadas e Versões. As colunas de severidade, estado de trabalho e validação do auditor têm listas para preencher |
 | `resultados.json` | Todos os dados, para integrações e para `--regenerar` |
 | `evidencias/` | Capturas de ecrã dos problemas e `indice.json` |
 
@@ -230,15 +231,17 @@ Cada resultado bruto fica no **Registo completo** com a ferramenta, a versão, a
 1. **Critério:** o da regra; se a regra não tem critério, o da regra axe com o mesmo ID ACT; se continua sem critério, vai para «Boas práticas». Regras só AAA e só 4.1.1 (obsoleto) ficam fora do âmbito A/AA. As regras atómicas do QualWeb são substituídas pela regra composta.
 2. **Lembrete** (`config/decision.json`): a ferramenta só pede uma verificação manual, sem apontar nenhum defeito. Não é um problema; fica no registo e o critério continua em revisão manual.
 3. **Prova já recolhida** (`src/decisao.js`):
-   - Contraste medido em píxeis: **Falha com prova automática** se a mediana, debaixo das letras, ficar abaixo do mínimo; **Descartado** se todo o fundo debaixo das letras o atingir e a regra não conseguia decidir; entre os dois, **A validar**. Texto com sombra, tapado, desativado ou de logótipo fica **A validar**.
-   - Nome acessível ausente segundo o axe, sem desacordo do QualWeb: **Falha com prova automática**.
+   - Contraste medido em píxeis: **Confirmado pela ferramenta** se a mediana, debaixo das letras, ficar abaixo do mínimo; **Descartado** se todo o fundo debaixo das letras o atingir e a regra não conseguia decidir; entre os dois, **Por confirmar**. Texto com sombra, tapado, desativado ou de logótipo fica **Por confirmar**.
+   - Nome acessível ausente segundo o axe, sem desacordo do QualWeb: **Confirmado pela ferramenta**. Se o elemento tem texto que a regra não leu, a ferramenta desce a página até ele aparecer e pergunta ao navegador que nome dá ao leitor de ecrã. Nome vazio: **Confirmado pela ferramenta**. Com nome: provável falso alarme. Se nunca chegou a ver-se: **Por confirmar**.
+   - O NVDA leu parte do endereço em vez de um nome: conta como indício e aparece na ficha desse elemento. Se a ficha era um provável falso alarme, passa a **Por confirmar**.
+   - Página mais larga do que 320 px: **Confirmado pela ferramenta** só se um texto, uma imagem ou um controlo ficar de fora; sem perda provada, **Por confirmar**.
    - Regra indireta num elemento que outra regra já trata no mesmo critério: **Descartado**.
-4. **Regra sensível** (`config/reglas-sensibles.json`): sem prova direta, fica **A validar**.
+4. **Regra sensível** (`config/reglas-sensibles.json`): sem prova direta, fica **Por confirmar**.
 5. **Descarte configurado** (`config/descartes.json`): fica **Descartado**, com a justificação.
-6. **Aviso ou resultado incompleto** da ferramenta, técnica WCAG suficiente não aplicada ou boa prática do QualWeb: **A validar**. Se a medição apontar para um erro, aparece como «Falha provável».
-7. **Desacordo:** uma ferramenta falha e a outra dá o mesmo elemento como correto na mesma regra ACT: **A validar**.
-8. **Contraste:** se a medição em píxeis contradiz a falha ou é inconclusiva: **A validar**.
-9. **Restantes falhas:** **Falha com prova automática**.
+6. **Aviso ou resultado incompleto** da ferramenta, técnica WCAG suficiente não aplicada ou boa prática do QualWeb: **Por confirmar**. Se a medição apontar para um erro, aparece como «indício forte»; se apontar para não haver problema, como «provável falso alarme», que se conta à parte.
+7. **Desacordo:** uma ferramenta falha e a outra dá o mesmo elemento como correto na mesma regra ACT: **Por confirmar**.
+8. **Contraste:** se a medição em píxeis contradiz a falha ou é inconclusiva: **Por confirmar**.
+9. **Restantes falhas:** **Confirmado pela ferramenta**.
 
 Os resultados iguais (mesma página, mesmo elemento, mesmo critério, mesma regra ACT ou regra, mesmo estado) fundem-se num problema com várias fontes.
 
@@ -255,7 +258,8 @@ Os resultados iguais (mesma página, mesmo elemento, mesmo critério, mesma regr
 
 ## Limitações
 
-- Avalia a página depois de carregar e os menus que consegue abrir (até oito). Erros de formulário e passos de compra precisam de teste manual.
+- O nome das ligações e botões que só aparecem ao descer a página mede-se na própria página, até 40 ecrãs e 60 elementos; dentro de molduras (iframe) e de componentes com shadow DOM só contam as regras automáticas.
+- Avalia a página depois de carregar, os menus que consegue abrir com um clique (até oito) e os submenus que abrem ao passar o rato (até oito). Não procura menus dentro de componentes com shadow DOM, nem lê folhas de estilo de outro domínio: quando isso conta, o relatório di-lo. Erros de formulário e passos de compra precisam de teste manual.
 - Uma mudança na regra de decisão muda o identificador do problema: ao regenerar uma auditoria antiga, as decisões manuais já tomadas ficam «a reconfirmar».
 - O QualWeb está mapeado para a WCAG 2.1. Os critérios novos da 2.2 vêm das verificações Playwright e do axe, ou ficam para validação manual.
 - O VoiceOver não está incluído.

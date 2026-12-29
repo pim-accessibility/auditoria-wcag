@@ -140,6 +140,31 @@ test('reflow: em páginas sem doctype (quirks mode) quem se desloca é o body', 
   const d = await quirks('<div style="width:900px">largo</div>'); assert.ok(d.desplaza > 300); assert.strictEqual(d.fallos.length, 1);
   const t = await quirks(`<table><tr>${LARGA}</tr></table>`); assert.strictEqual(t.excepciones.length, 1); assert.strictEqual(t.fallos.length + t.totalCortados, 0);
 });
+test('reflow: poucos píxeis a mais sem nada cortado não provam perda; texto, imagem ou botão de fora provam', async () => {
+  for (const [h, perde] of [['<div style="width:700px">largo</div>', false], ['<div style="width:326px;height:4px"></div><p>Texto</p>', false], ['<div style="width:700px">' + 'palavra '.repeat(40) + '</div>', true], ['<div style="width:700px;text-align:right"><button>Enviar</button></div>', true]]) { const r = await reflow(h); assert.ok(r.fallos.length, h.slice(0, 60)); assert.strictEqual(!!r.perdida, perde, h.slice(0, 60)); }
+});
+test('nome à vista: o texto escondido por CSS não dá nome; o que aparece com nome, ou nunca aparece, não é falha', { timeout: 60000 }, async () => {
+  const { ctx, page } = await nav.abrir({ html: doc(`<h1>Longa</h1><button id="ok" class="t">Subir</button><a id="mau" class="t" href="#top"><b></b><span style="display:none">Voltar ao topo</span></a><a id="aria" class="t" href="#top" aria-label="Topo"><span style="display:none">Voltar</span></a><button id="nunca" style="display:none">Escondido</button><a href="#z">Normal</a><div style="position:absolute;top:3000px"><a href="#f">Abaixo do ecrã</a></div><button id="bmau" class="t"><span style="display:none">Fechar</span></button><div style="height:4000px"></div>
+    <script>addEventListener('scroll',()=>{for(const e of document.querySelectorAll('.t'))e.style.display=scrollY>300?'block':'none'})</script>`, '.t{display:none;position:fixed;bottom:0;width:60px;height:40px}#mau{left:100px}#aria{left:200px}#bmau{left:300px}') }, { width: 1000, height: 700 });
+  const x = await require('../src/motores/nome-visivel').medir(ctx, page); await ctx.close();
+  assert.deepStrictEqual(x.sem.map((e) => [/id="(\w+)"/.exec(e.html)[1], e.boton]).sort(), [['bmau', true], ['mau', false]]);
+  assert.deepStrictEqual([...x.nomes.values()].map((n) => n.nome).sort(), ['', '', 'Subir', 'Topo']); assert.strictEqual(x.truncado, null);
+});
+test('nome à vista: um botão de topo só com ícone, escondido ao abrir, também se verifica', { timeout: 60000 }, async () => {
+  const svg = '<svg width="24" height="24" aria-hidden="true"><path d="M0 0h9v9z"/></svg>';
+  const { ctx, page } = await nav.abrir({ html: doc(`<a id="fixo" href="#a">${svg}</a><a id="sem" class="t" href="#a">${svg}</a><a id="com" class="t" href="#a" aria-label="Topo">${svg}</a><div style="height:3000px"></div><script>addEventListener('scroll',()=>{for(const e of document.querySelectorAll('.t'))e.style.display=scrollY>300?'block':'none'})</script>`, '.t{display:none;position:fixed;bottom:0;width:60px;height:40px}#com{left:100px}') }, { width: 1000, height: 700 });
+  // O que já se via ao abrir é das regras automáticas
+  try { const x = await require('../src/motores/nome-visivel').medir(ctx, page); assert.deepStrictEqual(x.sem.map((e) => [/id="(\w+)"/.exec(e.html)[1], e.proprio]), [['sem', false]]); assert.deepStrictEqual([...x.nomes.values()].map((n) => n.nome).sort(), ['', 'Topo']); } finally { await ctx.close(); }
+});
+test('nome à vista: ícone de fonte não é nome; contentor com deslocamento próprio e conteúdo que chega depois também se veem; página sem fim declara-se', { timeout: 90000 }, async () => {
+  const { medir, mesmo } = require('../src/motores/nome-visivel'), ver = async (corpo, css) => { const { ctx, page } = await nav.abrir({ html: doc(corpo, css) }, { width: 1000, height: 700 }); try { return await medir(ctx, page); } finally { await ctx.close(); } }, ids = (l) => l.map((e) => /id="(\w+)"/.exec(e.html)[1]);
+  const [i, c, inf] = await Promise.all([
+    ver(`<a id="fonte" class="t" href="#a"><span style="display:none">Subir</span></a><a id="seta" class="t" href="#a"><span style="display:none">Subir</span></a><div style="height:3000px"></div><script>addEventListener('scroll',()=>{for(const e of document.querySelectorAll('.t'))e.style.display=scrollY>300?'block':'none'})</script>`, '.t{display:none;position:fixed;bottom:0;width:60px;height:40px}#fonte::before{content:"\\f062"}#seta{left:100px}#seta::before{content:"↑"}'),
+    ver(`<div id="r" style="position:fixed;inset:0;overflow-y:auto"><div style="height:3000px"></div></div><script>r.addEventListener('scroll',()=>{if(!window.b&&r.scrollTop>1500){window.b=1;const a=document.createElement('a');a.id='tarde';a.href='#x';a.style.cssText='position:fixed;bottom:0;display:block;width:50px;height:50px';a.innerHTML='<span style="display:none">Voltar</span>';document.body.append(a)}})</script>`),
+    ver('<div id="g" style="height:2000px"></div><script>addEventListener("scroll",()=>{g.style.height=scrollY+3000+"px"})</script>')]);
+  assert.deepStrictEqual([ids(i.sem), ids(i.duvida)], [['fonte'], ['seta']]); assert.deepStrictEqual([ids(c.sem), c.truncado], [['tarde'], null]); assert.strictEqual(inf.truncado, 'percurso');
+  assert.ok(mesmo('<a class="x" href="/a?b=1&amp;c=2">', '<a href="/a?b=1&c=2" class="y">')); assert.ok(!mesmo('<a href="/a">', '<a href="/b">'));
+});
 test('reflow: menu fora do ecrã não é erro; texto cortado pela página é a validar', async () => {
   const m = await reflow('<nav style="position:absolute;left:100%;width:280px"><a href="#m">Menu escondido</a></nav><p>curto</p>', 'body{overflow-x:hidden}');
   assert.ok(m.ancho > m.visible); assert.deepStrictEqual([m.fallos, m.excepciones, m.cortados], [[], [], []]);
@@ -258,18 +283,25 @@ test('análise: uma etapa falhada não perde as outras nem aparece como executad
   const f = await nav.analizar({ indice: 0, url: `${base}/falha` }, { resultados: [], correctos: [] });
   assert.ok(f.avisos.some((a) => a.startsWith('autenticación:')), f.avisos.join('; ')); assert.ok(!f.ejecucion.some((e) => e.regla === 'playwright:pegar-bloqueado'));
   const ej = (r) => f.ejecucion.filter((e) => e.regla === `playwright:${r}`).map((e) => e.resultado);
-  assert.deepStrictEqual(ej('reflow-320'), ['failed']); assert.deepStrictEqual(ej('trampa-teclado'), ['passed', 'passed']); assert.deepStrictEqual(ej('foco-tapado'), ['passed']);
+  assert.deepStrictEqual(ej('reflow-320'), ['warning']); assert.deepStrictEqual(ej('trampa-teclado'), ['passed', 'passed']); assert.deepStrictEqual(ej('foco-tapado'), ['passed']);
   assert.ok(f.ejecucion.some((e) => e.herramienta === 'axe') && f.escala && f.teclado.pasos.length === 2);
 });
 test('análise: depois de um Esc mede a página original; opacity 0 não é texto; a carga instável regista-se uma vez', { timeout: 120000 }, async () => {
   const f = await nav.analizar({ indice: 0, url: `${base}/dialogo` }, { resultados: [], correctos: [], limites: [] });
   const e = (r) => f.ejecucion.find((x) => x.regla === `playwright:${r}`);
-  assert.strictEqual(e('reflow-320').resultado, 'failed'); assert.strictEqual(e('foco-sin-indicador').n.comprobados, 3);
+  assert.strictEqual(e('reflow-320').resultado, 'warning'); assert.strictEqual(e('foco-sin-indicador').n.comprobados, 3);
   assert.ok(!f.resultados.some((x) => x.codigoRegla === 'contraste-pixeles')); assert.strictEqual(f.limites.filter((l) => l.startsWith('carga:')).length, 1, f.limites.join('; ')); assert.deepStrictEqual(f.avisos, []);
 });
 test('análise: sem conseguir recarregar a página original, as etapas seguintes não correm', { timeout: 60000 }, async () => {
   const f = await nav.analizar({ indice: 0, url: `${base}/fugir` }, { resultados: [], correctos: [] });
   assert.ok(!f.ejecucion.some((x) => /reflow|barras|foco-sin/.test(x.regla))); assert.ok(f.avisos.some((a) => /não pôde ser recarregada/.test(a)), f.avisos.join('; '));
+});
+test('ordem do foco e conteúdo ao passar o rato: deslocar a página ou um contentor não cria indícios falsos; um recuo verdadeiro continua a ver-se', { timeout: 90000 }, async () => {
+  const ligs = (n) => Array.from({ length: n }, (_, i) => `<p><a href="/l${i}">Ligação ${i}</a></p>`).join('');
+  const correr = async (html) => { const res = []; await complementares.analizar({ abrir: nav.abrir, pagina: { html }, viewport: { width: 1000, height: 600 }, r: (regla, x) => ({ regla, ...x }), ej: () => {}, avisos: [], limites: [], correr: (f) => f() }).then((x) => res.push(...x.resultados)); return (k) => res.filter((x) => x.regla === k); };
+  const caixa = await correr(doc(`<div style="height:100vh;overflow-y:auto">${ligs(40)}</div>`, 'body{margin:0}')); assert.deepStrictEqual(caixa('orden-foco'), []);
+  const recuo = await correr(doc('<div style="display:flex;flex-direction:column-reverse"><p style="margin:60px 0"><a href="/a">A</a></p><p style="margin:60px 0"><a href="/b">B</a></p></div>')); assert.strictEqual(recuo('orden-foco').length, 1);
+  const topo = await correr(doc(`${ligs(30)}<p id="t" style="position:fixed;right:0;top:0;display:none">Subir</p><script>addEventListener('scroll',()=>{t.style.display=scrollY>100?'block':'none'})</script>`)); assert.deepStrictEqual(topo('hover-foco'), []);
 });
 test('complementares: os cortes por quantidade ficam nos limites e no critério', { timeout: 90000 }, async () => {
   const ejs = [], avisos = [], limites = [];

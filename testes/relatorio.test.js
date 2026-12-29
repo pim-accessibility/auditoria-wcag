@@ -1,5 +1,5 @@
 'use strict';
-// Relatório HTML: seis secções, um problema por entrada; o código e as mensagens das ferramentas só aparecem no detalhe técnico recolhido
+// Relatório: A resumo, B confirmados, C por confirmar, D conclusão e anexos; uma ficha por problema; o código e as mensagens das ferramentas só no Anexo 2
 const test = require('node:test'); const assert = require('node:assert');
 const { generar } = require('../src/informe/html'); const { descrever } = require('../src/informe/elemento'); const { titulo, TITULOS, CORRECAO } = require('../src/informe/titulos');
 const { CRITERIOS, POR_ID } = require('../src/mapeo'); const T = require('../src/informe/textos'); const { clave } = require('../src/evidencias');
@@ -13,69 +13,118 @@ const dados = (patrones = [], extra = {}, estados = {}) => ({ patrones, problema
   criterios: CRITERIOS.map((c) => ({ ...c, estado: estados[c.id] || 'sin-errores-auto' })), resumen: { incompleta: null }, ...extra });
 const pags = () => [1, 2].map((n) => ({ nombre: `Página ${n}`, url: `https://exemplo.pt/${n}` }));
 const inf = (d, idioma = 'pt', extra = {}) => { const h = generar({ datos: d, paginas: pags(), idioma, proyecto: 'P', fecha: '2026-01-01', versiones: {}, config: 'c', ...extra }); assert.doesNotMatch(h, /undefined|NaN|\[object/); return h; };
-const seccao = (h, id) => { const i = h.indexOf(`<section aria-labelledby="${id}">`); return i < 0 ? null : h.slice(i, h.indexOf('</section>', i)); };
-const semDetalhe = (h) => h.replace(/<details>[\s\S]*?<\/details>/g, '');
-// Critérios de cada grupo da secção «Critérios WCAG»
+const seccao = (h, id) => { const i = h.indexOf(`<section aria-labelledby="${id}"`); return i < 0 ? null : h.slice(i, h.indexOf('</section>', i)); };
+const semDetalhe = (h) => h.replace(/<details[^>]*>[\s\S]*?<\/details>/g, '');
+const arts = (h, id) => (id ? seccao(h, id) : h).match(/<article[\s\S]*?<\/article>/g) || [];
+const codigosDe = (l) => l.map((x) => /<h\d id="t-(G\d+)"/.exec(x)[1]);
+// Critérios de cada grupo do Anexo 1
 const grupoCrit = (h, tit) => { const s = seccao(h, 'criterios'), i = s.indexOf(`<h3>${tit} (`); return i < 0 ? '' : s.slice(i, (s.indexOf('<h3>', i + 4) + 1 || s.length + 1) - 1); };
-const limposDe = (h, i = 'pt') => Object.values(T[i].relatorio.semProblemas).map((x) => grupoCrit(h, x)).join('');
+const cifras = (h) => [...seccao(h, 'resumen').matchAll(/<li><strong>(\d+)<\/strong>/g)].map((m) => +m[1]);
 const titulos = (h) => [...h.slice(h.indexOf('<main')).matchAll(/<h2 id="[^"]+">([^<]+)/g)].map((m) => m[1]);
+const FORTE = { sugerencias: ['probable-fallo'] }, ALARME = { sugerencias: ['probable-falso-positivo'] };
 
-test('relatório: as seis secções pedidas, por ordem, e as três contagens do resumo', () => {
-  const d = () => dados([pat(1, 'confirmado', ['1.4.3'], 'axe:color-contrast'), pat(2, 'validar', ['1.1.1'], 'axe:image-alt'), pat(3, 'validar', ['2.4.7'], 'playwright:foco-sin-indicador'), pat(4, 'descartado', ['1.4.4'], 'qualweb:QW-WCAG-T28')], {}, { '1.4.3': 'con-errores', '1.1.1': 'por-validar', '2.4.7': 'por-validar', '3.2.6': 'no-testado', '3.2.3': 'no-testado' });
-  assert.deepStrictEqual(titulos(inf(d())), ['1. Identificação', '2. Resumo executivo', '3. Problemas', '4. Critérios WCAG', '5. Validação humana', '6. Conclusão']);
-  assert.deepStrictEqual(titulos(inf(d(), 'es')), ['1. Identificación', '2. Resumen ejecutivo', '3. Problemas', '4. Criterios WCAG', '5. Validación humana', '6. Conclusión']);
-  const h = inf(d()); assert.deepStrictEqual([...seccao(h, 'resumen').matchAll(/<strong>(\d+)<\/strong> ([^<]+)/g)].map((m) => `${m[1]} ${m[2]}`), ['1 falha com prova automática', '2 problemas por validar', '2 critérios não testados']);
-  assert.doesNotMatch(h, /G004/); const nt = grupoCrit(h, 'Critérios não testados'); assert.match(nt, /3\.2\.3[\s\S]*3\.2\.6/); assert.match(nt, /não foram testados/);
-  for (const id of ['1.4.3', '1.1.1', '3.2.6']) assert.ok(!limposDe(h).includes(`${id} `), id);
-  // A conclusão diz o que falha, o que falta e nunca dá a página por conforme; sem falhas, também não
-  assert.match(seccao(h, 'conclusion'), /não cumprem a WCAG 2\.2 AA: há 1 falha provada, em 1 critério \(1\.4\.3\)[\s\S]*2 problemas por validar[\s\S]*revisão humana/); assert.match(seccao(inf(dados()), 'conclusion'), /não demonstra que as páginas cumpram/);
+test('relatório: A resumo, B confirmados, C por confirmar, D conclusão e três anexos, com as contagens do resumo', () => {
+  const d = () => dados([pat(1, 'confirmado', ['1.4.3'], 'axe:color-contrast'), pat(2, 'validar', ['1.1.1'], 'axe:image-alt'), pat(3, 'validar', ['2.4.7'], 'playwright:foco-sin-indicador', undefined, FORTE), pat(4, 'descartado', ['1.4.4'], 'qualweb:QW-WCAG-T28'), pat(5, 'validar', ['1.4.11'], 'playwright:contraste-controles', undefined, ALARME)], {}, { '1.4.3': 'con-errores', '1.1.1': 'por-validar', '2.4.7': 'por-validar', '3.2.6': 'no-testado', '3.2.3': 'no-testado' });
+  assert.deepStrictEqual(titulos(inf(d())), ['A. Resumo', 'B. Problemas confirmados', 'C. Por confirmar', 'D. Conclusão', 'Anexo 1. Os 55 critérios', 'Anexo 2. Detalhe técnico e todas as ocorrências', 'Anexo 3. Testes feitos pela ferramenta']);
+  assert.deepStrictEqual(titulos(inf(d(), 'es')).map((x) => x.split('.')[0]), ['A', 'B', 'C', 'D', 'Anexo 1', 'Anexo 2', 'Anexo 3']);
+  // Confirmados, por confirmar (com os indícios fortes), falsos alarmes à parte e critérios que precisam de uma pessoa
+  const h = inf(d()); assert.deepStrictEqual(cifras(h), [1, 2, 1, 4]); assert.strictEqual((seccao(h, 'confirmar').match(/class="linha-decisao"/g) || []).length, 4);
+  assert.deepStrictEqual(codigosDe(arts(h, 'confirmados')), ['G001']); assert.deepStrictEqual(codigosDe(arts(h, 'confirmar')), ['G003', 'G002', 'G005']); assert.doesNotMatch(h, /G004/);
+  const nt = grupoCrit(h, 'Não testado'); assert.match(nt, /3\.2\.3[\s\S]*3\.2\.6/); assert.match(nt, /Não há nenhum resultado/);
+  // Cada um dos 55 critérios está num só estado
+  assert.strictEqual((seccao(h, 'criterios').match(/<ul class="criterios">[\s\S]*?<\/ul>/g).join('').match(/<li>/g)).length, 55);
+  // A conclusão nunca dá a página por conforme nem trata o pendente como erro
+  const cc = seccao(h, 'conclusion'); assert.match(cc, /não cumprem a WCAG 2\.2 AA/); assert.match(cc, /2 situações por confirmar sejam erros/); assert.match(cc, /Que algum critério esteja cumprido/); assert.doesNotMatch(seccao(inf(dados()), 'conclusion'), /as páginas cumprem|não cumprem/);
 });
-test('relatório: cada problema diz critério, onde, o quê e o que fazer, sem código nem mensagens', () => {
-  const h = inf(dados([pat(1, 'confirmado', ['1.4.3'], 'axe:color-contrast', [{ medida: { p90: 2.5 } }, {}, {}, {}, {}]), pat(2, 'validar', ['1.1.1'], 'axe:image-alt')]));
-  const inteiros = h.match(/<article[\s\S]*?<\/article>/g), [conf, val] = inteiros.map(semDetalhe); const dts = (x) => [...x.matchAll(/<dt>([^<]+)/g)].map((m) => m[1]);
-  assert.deepStrictEqual(dts(conf), ['Estado', 'Severidade', 'Critério WCAG', 'Onde acontece', 'O que está errado', 'Evidência', 'O que fazer']); assert.deepStrictEqual(dts(val), ['Estado', 'Severidade', 'Critério WCAG', 'Onde acontece', 'O que verificar', 'O que fazer']);
-  assert.match(conf, /1\.4\.3 Contraste \(mínimo\) \(AA\)/); assert.match(conf, /ligação «Ligação 0»/); assert.match(conf, /e mais 2 elementos/); assert.match(conf, /2,5:1/); assert.match(val, /Se o erro se confirmar/);
-  assert.doesNotMatch(semDetalhe(h), /Fix any|Original tool|segredo|<code|\/html\[1\]|color-contrast|AAA|Boas práticas/);
-  // O detalhe técnico existe, recolhido, com regra, localização, código escapado e a mensagem na sua língua
-  const det = /<details>[\s\S]*?<\/details>/.exec(inteiros[0])[0]; assert.match(det, /<summary>Detalhe técnico<span class="oculto">: /); for (const x of ['axe:color-contrast', '/html[1]/body[1]/a[1]', '&lt;a href=', '<span lang="en">Fix any']) assert.ok(det.includes(x), x);
+test('relatório: a ficha diz o que acontece, quem afeta, onde, evidência, teste e correção, sem código; o técnico está numa área expansível', () => {
+  const h = inf(dados([pat(1, 'confirmado', ['1.4.3'], 'axe:color-contrast', [{ medida: { p90: 2.5, mediana: 2.3, minimo: 4.5 } }, {}, {}, {}, {}, {}]), pat(2, 'validar', ['1.1.1'], 'axe:image-alt')]));
+  const [conf, val] = arts(h).map(semDetalhe), todo = arts(h)[1], dts = (x) => [...x.matchAll(/<dt>([^<]+)/g)].map((m) => m[1]);
+  assert.deepStrictEqual(dts(conf), ['Estado', 'O que acontece', 'Quem afeta', 'Onde', 'Evidência', 'O que foi testado', 'Como corrigir', 'Critério WCAG', 'Severidade do critério']);
+  for (const x of ['Verificar', 'Confirme se', 'Afaste se'].map((y) => new RegExp(y, 'i'))) { assert.match(dts(todo).join('|'), x); assert.doesNotMatch(dts(conf).join('|'), x); }
+  // À vista, só o necessário para perceber a situação; o resto está na ficha completa
+  assert.deepStrictEqual(dts(val), ['Estado', 'O que a ferramenta viu', 'Onde', 'Confirme se', 'Critério WCAG']);
+  assert.match(conf, /1\.4\.3 Contraste \(mínimo\) \(AA\)/); assert.match(conf, /ligação «Ligação 0»/); assert.match(conf, /e mais 2/); assert.match(conf, /2,5:1/); assert.match(todo, /Decisão do auditor/); assert.match(seccao(h, 'detalle'), /Decisão do auditor/); assert.doesNotMatch(conf + val, /Decisão do auditor/);
+  assert.match(/<h4[^>]*>[\s\S]*?<\/h4>/.exec(val)[0], /\?<\/h4>$/, 'o que está por confirmar é uma pergunta');
+  // Sem tradução, a mensagem da regra mostra-se identificada como original e com a língua marcada
+  assert.match(todo, /Mensagem original da regra: <span lang="en">Fix any/); assert.doesNotMatch(semDetalhe(h).replace(/<span lang="en">[^<]*<\/span>/g, ''), /Fix any|Original tool|segredo|<code|\/html\[1\]/);
+  // Anexo 2: todos os elementos, com regra, localização, código escapado e a mensagem na sua língua
+  const det = seccao(h, 'detalle'); for (const x of ['axe:color-contrast', '&lt;a href=', '<span lang="en">Fix any', ...[1, 2, 3, 4, 5, 6].map((n) => `/html[1]/body[1]/a[${n}]`)]) assert.ok(det.includes(x), x);
 });
-test('relatório: o mesmo problema não se repete, e as âncoras de todos os identificadores continuam a existir', () => {
-  const ps = [pat(1, 'validar', ['1.4.3'], 'axe:color-contrast', undefined, { sugerencias: ['probable-fallo'] }), pat(2, 'validar', ['1.4.3'], 'qualweb:QW-ACT-R37', undefined, { paginas: [1], sugerencias: ['probable-falso-positivo'] }), pat(3, 'confirmado', ['1.4.3'], 'axe:color-contrast')];
-  const h = inf(dados(ps)); assert.strictEqual(h.match(/<article/g).length, 2); for (const p of ps) assert.strictEqual(h.split(`id="t-${p.id}"`).length, 2, p.id);
-  assert.match(h, /Todas as páginas analisadas \(2\)/); assert.match(h, /rever um a um/); assert.doesNotMatch(h, /Provável/);
-  // Uma sugestão não se estende a casos que não a têm
-  ps[0].sugerencias = []; ps[0].ocurrencias[0].medida = { inconclusa: true }; const h2 = inf(dados(ps)); assert.doesNotMatch(h2, /Provável/); assert.match(h2, /rever um a um/); assert.match(h2, /não se conseguiu medir/);
+test('relatório: ocorrências relacionadas juntas sem perder códigos; indício forte e provável falso alarme nunca passam por confirmados', () => {
+  const ps = [pat(1, 'validar', ['1.4.3'], 'axe:color-contrast', undefined, FORTE), pat(2, 'validar', ['1.4.3'], 'qualweb:QW-ACT-R37', undefined, { paginas: [1], ...ALARME }), pat(3, 'confirmado', ['1.4.3'], 'axe:color-contrast')];
+  const h = inf(dados(ps)); for (const p of ps) assert.strictEqual(h.split(`id="t-${p.id}"`).length, 2, p.id); assert.deepStrictEqual(codigosDe(arts(h, 'confirmados')), ['G003']);
+  assert.ok(arts(h, 'confirmar').every((a) => !/sello-confirmado"/.test(a)));
+  // Duas regras com os mesmos elementos são uma só ficha, com os dois códigos
+  const dois = [pat(1, 'validar', ['1.3.1'], 'axe:list'), pat(2, 'validar', ['1.3.1'], 'axe:list')], h2 = inf(dados(dois)); assert.strictEqual(arts(h2).length, 1); assert.deepStrictEqual(cifras(h2).slice(0, 2), [0, 1]); for (const p of dois) assert.ok(h2.includes(`id="t-${p.id}"`));
 });
-test('relatório: no máximo uma captura por problema, sem repetir a mesma nem mostrar a página inteira', () => {
-  const ps = [pat(1, 'validar', ['1.1.1'], 'axe:image-alt', [{}, {}]), pat(2, 'validar', ['2.5.8'], 'axe:target-size'), pat(3, 'validar', ['3.1.1'], 'axe:html-has-lang', [{ xpath: '/html[1]' }])], ev = {};
+test('relatório: o mesmo elemento noutro sítio do código doutra página mantém as duas localizações', () => {
+  const h = inf(dados([pat(1, 'confirmado', ['1.4.3'], 'axe:color-contrast', [{ paginas: [0, 1], otras: [{ pagina: 1, xpath: X('main[1]/a[9]') }] }], { paginas: [0, 1] })])); assert.match(seccao(h, 'detalle'), /Localização em Página 2: <code class="local">\/html\[1\]\/body\[1\]\/main\[1\]\/a\[9\]/);
+});
+test('relatório: no máximo uma captura por problema, sem repetir a mesma, com texto alternativo e o nome do ficheiro', () => {
+  const ps = [pat(1, 'validar', ['1.1.1'], 'axe:image-alt', [{}, {}]), pat(2, 'validar', ['3.1.1'], 'axe:html-has-lang', [{ xpath: '/html[1]' }])], ev = {};
   for (const p of ps) p.ocurrencias.forEach((o, i) => { ev[clave(0, p.grupo, o.xpath)] = { archivo: `evidencias/${p.id}-${i}.jpg` }; });
-  const imgs = [...inf(dados(ps), 'pt', { evidencias: ev }).matchAll(/<img src="([^"]+)" alt="([^"]+)"/g)]; assert.strictEqual(imgs.length, 1); assert.match(imgs[0][2], /Imagem sem texto alternativo/);
+  const h = inf(dados(ps), 'pt', { evidencias: ev }), imgs = [...h.matchAll(/<img src="([^"]+)" alt="([^"]+)"/g)]; assert.strictEqual(imgs.length, 1); assert.ok(imgs[0][2].length > 10); assert.match(h, /Ficheiro: evidencias\/G001-0\.jpg/); assert.doesNotMatch(h, /file:/);
 });
-test('testes manuais: só o que se encontrou, com o resultado de cada um; o que não correu nunca parece limpo', () => {
-  const estado = (h, nome) => new RegExp(`<h4>${nome}</h4><p>[^<]*<strong class="sello sello-(\\w+)"`).exec(h)[1];
-  const limpo = semDetalhe(seccao(inf(dados()), 'validacion')); for (const n of ['Teclado', 'Ampliação', 'Leitor de ecrã']) assert.strictEqual(estado(limpo, n), 'limpo'); assert.doesNotMatch(limpo, /<li>/); assert.match(limpo, /O NVDA não foi executado/);
+test('testes feitos: só o que se encontrou, com o resultado de cada um; o que não correu nunca parece limpo', () => {
+  const S = (d) => seccao(inf(d), 'pruebas'), nomes = [...S(dados()).matchAll(/<h3>([^<]+)/g)].map((m) => m[1]), [TECL, AMPL, LEIT] = [/teclado/i, /amplia|zoom/i, /leitor/i].map((x) => nomes.find((n) => x.test(n)));
+  const estado = (s, nome) => new RegExp(`<h3>${nome}</h3><p>[^<]*<strong class="sello sello-(\\w+)"`).exec(s)[1], tres = (s) => [TECL, AMPL, LEIT].map((n) => estado(s, n));
+  const limpo = S(dados()); assert.deepStrictEqual(tres(limpo), ['limpo', 'limpo', 'limpo']); assert.match(limpo, /NVDA/);
   const f = { frase: 'image', indicio: 'sem-nome' }, d = dados([pat(1, 'validar', ['2.1.1', '2.4.7'], 'playwright:foco-retirado')], { escalas: [], lecturas: [{ pagina: 0, indicios: [f, f, f] }] }); d.ejecucion = d.ejecucion.filter((x) => !AMP.some((a) => x.regla.endsWith(a)));
-  const s = seccao(inf(d), 'validacion'); assert.deepStrictEqual(['Teclado', 'Ampliação', 'Leitor de ecrã'].map((n) => estado(s, n)), ['indicios', 'naoFeito', 'indicios']);
-  assert.match(s, /href="#t-G001"/); assert.strictEqual(s.split('«<span lang="en">image').length, 2); assert.match(s, /3 vezes; Página 1/); assert.match(s, /Não foi feito em: Página 2/);
+  const s = S(d); assert.deepStrictEqual(tres(s), ['indicios', 'naoFeito', 'indicios']); assert.match(s, /href="#t-G001"/); assert.strictEqual(s.split('«<span lang="en">image').length, 2); assert.match(s, /3 vezes/); assert.match(s, /Página 2/);
   const c = dados(); c.teclados[1].cortado = true; c.escalas[0].vistas.push({ id: 'zoom-200', cortados: 0, desborda: 160 });
-  const s2 = seccao(inf(c), 'validacion'); assert.deepStrictEqual(['Teclado', 'Ampliação', 'Leitor de ecrã'].map((n) => estado(s2, n)), ['incompleto', 'indicios', 'limpo']); assert.match(s2, /Uma parte não foi verificada em: Página 2/); assert.match(s2, /160 px/);
+  const s2 = S(c); assert.deepStrictEqual(tres(s2), ['incompleto', 'indicios', 'limpo']); assert.match(s2, /160 px/);
   // Sem axe/Playwright numa página, o teclado dessa página não conta como feito
-  const n = dados(); n.ejecucion = n.ejecucion.filter((x) => x.pagina === 0); assert.strictEqual(estado(seccao(inf(n), 'validacion'), 'Teclado'), 'incompleto');
+  const n = dados(); n.ejecucion = n.ejecucion.filter((x) => x.pagina === 0); assert.strictEqual(estado(S(n), TECL), 'incompleto');
   // Uma só regra que falhou ou ficou a meio impede o resultado limpo
-  for (const [regra, nome] of [['reflow-320', 'Ampliação'], ['barras-fijas-320x256', 'Ampliação'], ['foco-sin-indicador', 'Teclado'], ['foco-tapado', 'Teclado']]) {
-    const a = dados(); a.ejecucion = a.ejecucion.filter((x) => x.pagina !== 1 || x.regla !== `playwright:${regra}`); assert.strictEqual(estado(seccao(inf(a), 'validacion'), nome), 'incompleto', regra);
-    const b = dados(); b.ejecucion.find((x) => x.regla === `playwright:${regra}`).n = { truncado: true }; assert.strictEqual(estado(seccao(inf(b), 'validacion'), nome), 'incompleto', regra);
+  for (const [regra, nome] of [['reflow-320', AMPL], ['barras-fijas-320x256', AMPL], ['foco-sin-indicador', TECL], ['foco-tapado', TECL]]) {
+    const a = dados(); a.ejecucion = a.ejecucion.filter((x) => x.pagina !== 1 || x.regla !== `playwright:${regra}`); assert.strictEqual(estado(S(a), nome), 'incompleto', regra);
+    const b = dados(); b.ejecucion.find((x) => x.regla === `playwright:${regra}`).n = { truncado: true }; assert.strictEqual(estado(S(b), nome), 'incompleto', regra);
   }
   // O leitor simulado não passa por NVDA
-  assert.match(s, /Simulador: «/); assert.match(s, /O NVDA não foi executado/);
-  const m = dados([], { nvda: { paginas: [{ pagina: 0, lectura: [f], tabulacion: [], titulos: [] }, { pagina: 1, erro: 'sem janela', lectura: [], tabulacion: [], titulos: [] }] } }), s3 = seccao(inf(m), 'validacion'); assert.match(s3, /NVDA: «/); assert.match(s3, /sem janela/); assert.match(s3, /Sem leitura com o NVDA em: Página 2/);
-  const v = dados([], { nvda: { erro: 'sem NVDA', paginas: [] } }); assert.match(seccao(inf(v), 'validacion'), /sem NVDA/);
+  assert.match(s, /Simula[^<]*: «/); const m = dados([], { nvda: { paginas: [{ pagina: 0, lectura: [f], tabulacion: [], titulos: [] }, { pagina: 1, erro: 'sem janela', lectura: [], tabulacion: [], titulos: [] }] } }), s3 = S(m); assert.match(s3, /NVDA[^<]*: «/); assert.match(s3, /sem janela/);
+  assert.match(S(dados([], { nvda: { erro: 'sem NVDA', paginas: [] } })), /sem NVDA/);
+});
+test('testes feitos: um elemento sem nome que já tem ficha aparece com o estado dessa ficha, nunca com dois', () => {
+  // Com texto no código, o silêncio do simulador é um provável falso alarme e não uma ligação sem nome
+  const v = seccao(inf(dados([], { lecturas: [{ pagina: 0, indicios: [{ frase: 'link', xpath: X('p[1]/a[1]'), html: '<a href="#top"><span>Volver arriba</span></a>', indicio: 'sem-nome' }] }] })), 'pruebas'); assert.match(v, /Provável falso alarme<\/strong> Simulador: «<span lang="en">link<\/span>», não leu o texto de ligação «Volver arriba»/);
+  const x = X('a[1]'), d = dados([pat(1, 'confirmado', ['2.4.4'], 'axe:link-name', [{}], { paginas: [0, 1] })], { teclados: [0, 1].map((pagina) => ({ pagina, pasos: [{ papel: 'a', nombre: '', xpath: x, aviso: 'sem-nome' }] })), lecturas: [{ pagina: 0, indicios: [{ frase: 'link', xpath: x, indicio: 'sem-nome' }] }, { pagina: 1, indicios: [] }] });
+  d.patrones[0].ocurrencias[0].paginas = [0]; const s = seccao(inf(d), 'pruebas'); assert.strictEqual(s.split('href="#t-G001"').length, 3); assert.match(s, /Página 2: a tecla Tab para em 1 elemento/); assert.doesNotMatch(s, /Página 1: a tecla Tab|«<span lang="en">link/);
 });
 test('critérios sem problemas: a revisão pendente e os incompletos distinguem-se, e nada se dá por conforme', () => {
   const d = dados([], {}, { '1.3.3': 'revision-pendiente', '1.2.4': 'sin-contenido' }); const c = d.criterios.find((x) => x.id === '3.1.1'); c.faltan = { qualweb: [1], navegador: [] }; c.estado = 'revision-pendiente';
-  const s = seccao(inf(d), 'criterios'); assert.match(s, /falta a revisão manual \(1\)<\/h3><ul class="criterios"><li>1\.3\.3/); assert.match(s, /confirmar\) \(1\)/); assert.match(s, /Avaliados só em parte \(1\)<\/h3><p class="falta">[^<]*Página 2[^<]*<\/p><ul class="criterios"><li>3\.1\.1/);
-  assert.match(s, /[Nn]ão significa que estejam cumpridos/); assert.doesNotMatch(inf(d), /\bconforme\b/i);
-  const l = dados([], { avisosPagina: [{ pagina: 1, avisos: [], limites: ['só 40 de 90'] }] }); assert.match(seccao(inf(l), 'identificacion'), /Análise limitada em: Página 2/);
+  const h = inf(d), s = seccao(h, 'criterios'); assert.match(s, /falta a revisão manual \(2\)<\/h3>[\s\S]*1\.3\.3[\s\S]*3\.1\.1[^<]*Página 2/); assert.match(s, /confirmar \(1\)<\/h3>/); assert.strictEqual(cifras(h).at(-1), 3);
+  assert.match(s, /[Nn]ão significa que estejam cumpridos/); assert.doesNotMatch(h, /\bconforme\b/i);
+  const l = dados([], { avisosPagina: [{ pagina: 1, avisos: [], limites: ['hover: só se experimentaram os primeiros 40 elementos de 90'] }] }); assert.match(seccao(inf(l), 'resumen'), /Página 2[\s\S]*40/);
+});
+test('elemento: a zona vem do contentor, e o código vazio completa-se com o que outra ferramenta viu', () => {
+  const { zona } = require('../src/informe/elemento'), h = '<a href="/node/637">Política de Cookies</a>'; assert.strictEqual(zona({ xpath: X('footer[1]/a[1]'), html: h }, 'pt'), 'rodapé'); assert.strictEqual(zona({ xpath: X('div[1]/a[1]'), html: h }, 'pt'), 'conteúdo', 'a política de cookies não é o aviso'); assert.strictEqual(zona({ xpath: X('div[1]/button[1]'), html: '<button>Aceitar todos os cookies</button>' }, 'pt'), 'aviso de cookies');
+  const d = dados([pat(1, 'confirmado', ['2.4.4'], 'axe:link-name', [{ html: '<a href="/p"></a>' }])]); d.registro = [{ pagina: 0, regla: 'x', elemento: { xpath: X('a[1]'), html: '<a href="/p"><img src="/i/facebook.svg" alt=""></a>' }, decision: { estado: 'buena-practica' } }];
+  assert.match(arts(inf(d))[0], /ligação sem nome \(\/p, imagem facebook\.svg\)/); assert.match(seccao(inf(d), 'detalle'), /&lt;img src=/);
+});
+test('relatório: dois problemas diferentes no mesmo elemento ficam em duas fichas; o mesmo problema visto por duas regras, numa', () => {
+  const p = (n, regla, grupo) => pat(n, 'validar', ['4.1.2'], regla, [{}], { grupo });
+  assert.strictEqual(arts(inf(dados([p(1, 'axe:aria-allowed-attr', 'act:5c01ea'), p(2, 'axe:nested-interactive', 'axe:nested-interactive')]))).length, 2);
+  assert.strictEqual(arts(inf(dados([p(1, 'axe:aria-allowed-attr', 'act:5c01ea'), p(2, 'qualweb:QW-ACT-R34', 'act:5c01ea')]))).length, 1);
+  assert.strictEqual(arts(inf(dados([p(1, 'qualweb:QW-ACT-R38', 'act:bc4a75'), p(2, 'qualweb:QW-WCAG-T32', 'qualweb:QW-WCAG-T32')]))).length, 1, 'a mesma lista, vista por duas regras');
+});
+test('observações: submenu ao passar o rato, botão só com ícone e um só texto novo, em português correto', () => {
+  const { traduzir } = require('../src/informe/observacoes'), f = (mensaje) => traduzir({ regla: 'playwright:x', mensaje }, 'pt').texto;
+  assert.strictEqual(f('Al pasar el ratón se muestra 1 texto nuevo («A»), pero el teclado no lo muestra. El enlace del propio menú lleva a otra página, que puede tener el mismo contenido: no se abrió.'), 'Ao passar o rato aparece 1 texto novo («A»), mas o teclado não o mostra. A ligação do próprio menu leva a outra página, que pode ter o mesmo conteúdo: não foi aberta.');
+  assert.match(f('Un clic muestra 1 texto nuevo («A»), pero el control no recibe el foco. Hay otros controles cerca que no se probaron con el teclado.'), /^Um clique mostra 1 texto novo \(«A»\), mas a tecla Tab não para neste controlo\. Há outros/);
+  assert.match(f('El elemento aparece al bajar la página, no tiene texto y el navegador no le da ningún nombre.'), /^O elemento aparece ao descer/);
+});
+test('limites: juntam-se as quantidades, nunca as dimensões nem os nomes de ficheiros', () => {
+  const { limites } = require('../src/informe/limites'), f = (...l) => limites(l.map((texto, pagina) => ({ pagina, texto })), 'pt').map((x) => x.texto);
+  assert.strictEqual(f('percurso com Tab a 1366×768: parou', 'percurso com Tab a 390×844: parou').length, 2); assert.match(f('percurso com Tab a 1366×768: parou')[0], /1366×768/);
+  assert.deepStrictEqual(f('menus: só se abriram os primeiros 8 de 20 controlos', 'menus: só se abriram os primeiros 8 de 31 controlos'), ['Menus: só se abriram 8 de 20 a 31 controlos.']);
+});
+test('checklist: cada remissão para o relatório aponta para uma secção que existe', () => {
+  const h = inf(dados([pat(1, 'confirmado', ['1.4.3'], 'axe:color-contrast')])), T = require('../site/testes.json'), l = Array.isArray(T) ? T : T.testes, nomes = [...new Set(l.flatMap((t) => [...`${t.relatorio} ${t.como}`.matchAll(/«((?:[A-D]|Anexo \d)\. [^»]+)»/g)].map((m) => m[1])))];
+  assert.ok(nomes.length >= 4); for (const n of nomes) assert.ok(titulos(h).includes(n), n); assert.ok(l.every((t) => !/Problemas identificados|«?Testes manuais»?$|Resumo da auditoria/.test(t.relatorio)));
+});
+test('PDF: a página de cada âncora lê-se do próprio ficheiro; num formato desconhecido fica sem números', () => {
+  const { paginasDe } = require('../src/informe/pdf'); assert.strictEqual(paginasDe(Buffer.from('%PDF-1.4 sem destinos')).size, 0);
+  const p = '1 0 obj\n<</Type /Catalog\n/Pages 2 0 R>>\nendobj\n2 0 obj\n<</Type /Pages\n/Kids [3 0 R 4 0 R]>>\nendobj\n4 0 obj\n<</Type /Page>>\nendobj\n3 0 obj\n<</Type /Page>>\nendobj\n5 0 obj\n<</criterios [4 0 R /XYZ 0 0 0]\n/t-G001 [3 0 R /XYZ 0 0 0]>>\nendobj'; assert.deepStrictEqual([...paginasDe(Buffer.from(p))], [['criterios', 2], ['t-G001', 1]]);
 });
 test('comparações entre páginas dizem o que muda e em que páginas', () => {
   const o = (html, mensaje) => ({ xpath: null, html, paginas: [null], fuentes: [{ regla: 'playwright:ayuda-coherente', mensaje }] });
@@ -94,12 +143,11 @@ test('elementos: descritos por palavras, mesmo com HTML cortado, entidades ou as
   assert.strictEqual(d(null), null); for (const h of ['<a href="/x', '<a', '<img alt=', '<p>&#99999999;', '<svg><style>x{}</style']) assert.ok(d(h), h); assert.ok(d(`<p>${'a'.repeat(500)}</p>`).length < 80);
   const t0 = Date.now(); d(`<div ${'a'.repeat(50000)}`); d(`<div ${'x="'.repeat(20000)}`); d(`<div>${'<'.repeat(20000)}`); assert.ok(Date.now() - t0 < 1000, 'HTML estranho não bloqueia');
 });
-test('estados: cada problema diz se é erro confirmado ou por validar, também nos testes manuais, e nunca se misturam', () => {
-  const d = dados([pat(1, 'confirmado', ['1.4.10'], 'playwright:reflow-320'), pat(2, 'validar', ['1.4.10'], 'playwright:reflow-320'), pat(3, 'validar', ['2.4.7'], 'playwright:foco-sin-indicador')]);
-  for (const [i, conf, val] of [['pt', 'Falha com prova automática', 'Por validar'], ['es', 'Fallo con prueba automática', 'Por validar']]) {
-    const h = inf(d, i), arts = h.match(/<article[\s\S]*?<\/article>/g); assert.deepStrictEqual(arts.map((a) => /<dt>Estado<\/dt><dd><strong[^>]*>([^<]+)/.exec(a)[1]), [conf, val, val]);
-    const s = seccao(h, 'validacion'); assert.match(s, new RegExp(`${conf}</strong> <a href="#t-G001"`)); assert.match(s, new RegExp(`${val}</strong> <a href="#t-G002"`));
-    assert.deepStrictEqual([...s.matchAll(/class="sello sello-(\w+)">[^<]*<\/strong><\/p>/g)].map((m) => m[1]), ['indicios', 'confirmados', 'limpo']);
+test('estados: os mesmos nomes na ficha, no Anexo 2 e nos testes, nas duas línguas', () => {
+  const d = dados([pat(1, 'confirmado', ['1.4.10'], 'playwright:reflow-320'), pat(2, 'validar', ['1.4.10'], 'playwright:reflow-320'), pat(3, 'validar', ['2.4.7'], 'playwright:foco-sin-indicador', undefined, FORTE)]);
+  for (const i of ['pt', 'es']) {
+    const h = inf(d, i), E = T[i].relatorio.estados, est = Object.fromEntries(arts(h).map((a) => [codigosDe([a])[0], /<dt>[^<]+<\/dt><dd><strong[^>]*>([^<]+)/.exec(a)[1]])); assert.deepStrictEqual(est, { G001: E.confirmado, G002: E.validar, G003: E.forte });
+    const s = seccao(h, 'pruebas'), det = seccao(h, 'detalle'); for (const [id, e] of Object.entries(est)) { assert.match(s, new RegExp(`${e}</strong> <a href="#t-${id}"`)); assert.ok(det.includes(e)); }
   }
 });
 test('estados: um critério que nenhuma regra avaliou é «não testado», nunca «sem problemas»', () => {
@@ -108,34 +156,41 @@ test('estados: um critério que nenhuma regra avaliou é «não testado», nunca
   // «mensagens de estado: exige um percurso manual» só avisa, não avalia
   const [d, crit] = c([ej('mensajes-estado', ['4.1.3'], 'warning'), ej('orden-visual', ['1.3.2'], 'passed'), ej('hover-foco', ['1.4.13'], 'warning', { truncado: true })]);
   assert.strictEqual(crit('4.1.3').estado, 'no-testado'); assert.strictEqual(crit('1.3.2').estado, 'revision-pendiente'); assert.strictEqual(crit('1.4.13').estado, 'revision-pendiente'); assert.strictEqual(crit('2.5.7').estado, 'no-testado');
-  const h = generar({ datos: d, paginas: [pags()[0]], idioma: 'pt', proyecto: 'P', fecha: 'f' }), limpos = limposDe(h), nao = grupoCrit(h, 'Critérios não testados');
-  for (const x of d.criterios) assert.strictEqual(limpos.includes(`<li>${x.id} `) + nao.includes(`<li>${x.id} `), 1, x.id);
-  assert.ok(nao.includes('<li>4.1.3 ')); assert.match(limpos, /Avaliados só em parte \(1\)<\/h3><p class="falta">Só se verificou uma parte dos elementos\.<\/p><ul class="criterios"><li>1\.4\.13/);
+  const h = generar({ datos: d, paginas: [pags()[0]], idioma: 'pt', proyecto: 'P', fecha: 'f' }), nao = grupoCrit(h, 'Não testado'), todos = seccao(h, 'criterios');
+  for (const x of d.criterios) assert.strictEqual(todos.split(`<li>${x.id} `).length, 2, x.id);
+  assert.ok(nao.includes('<li>4.1.3 ')); assert.match(grupoCrit(h, 'Sem situações detetadas: falta a revisão manual'), /<li>1\.4\.13 [^<]*parte/);
 });
-test('Excel: começa pelas mesmas cinco secções, com os mesmos números, estados e textos do HTML', async () => {
+test('Excel: as mesmas fichas, números, nomes, estados e critérios do HTML, com colunas para a decisão', async () => {
   const os = require('os'), fs = require('fs'), path = require('path'), ExcelJS = require('exceljs'), excel = require('../src/informe/excel'), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rel-'));
-  const d = dados([pat(1, 'confirmado', ['1.4.10'], 'playwright:reflow-320'), pat(2, 'validar', ['1.4.3'], 'axe:color-contrast'), pat(3, 'validar', ['1.4.3'], 'qualweb:QW-ACT-R37')], {}, { '1.4.10': 'con-errores', '1.4.3': 'por-validar', '3.2.6': 'no-testado' }); d.criterios.forEach((c) => { c.reglasEjecutadas = []; }); d.registro = [];
+  const ps = [pat(1, 'confirmado', ['1.4.10'], 'playwright:reflow-320'), pat(2, 'validar', ['1.4.3'], 'axe:color-contrast', [{}, {}, {}]), pat(3, 'validar', ['2.4.7'], 'playwright:foco-sin-indicador', undefined, FORTE), pat(4, 'validar', ['1.1.1'], 'axe:image-alt', undefined, ALARME), pat(5, 'descartado', ['1.4.4'], 'qualweb:QW-WCAG-T28')];
+  const d = dados(ps, {}, { '1.4.10': 'con-errores', '1.4.3': 'por-validar', '2.4.7': 'por-validar', '1.1.1': 'por-validar', '3.2.6': 'no-testado' }); d.criterios.forEach((c) => { c.reglasEjecutadas = []; }); d.registro = [];
+  d.problemas = ps.map((p, i) => ({ ...p, id: `P${i}`, patron: p.id, pagina: 0, severidad: 'alta', nivel: 'AA', estadoTrabajo: '—', justificaciones: [], ocurrencias: p.ocurrencias }));
   try {
     for (const i of ['pt', 'es']) {
-      const ruta = path.join(dir, `${i}.xlsx`), h = inf(d, i); await excel.generar({ datos: d, paginas: pags(), idioma: i, proyecto: 'P', fecha: 'f', versiones: {}, ruta }); const wb = new ExcelJS.Workbook(); await wb.xlsx.readFile(ruta);
-      const folha = (n) => { const l = []; wb.worksheets[n].eachRow((r, k) => { if (k > 1) l.push(r.values.slice(1)); }); return l; }, r = T[i].relatorio;
-      assert.deepStrictEqual(wb.worksheets.slice(0, 5).map((w) => w.name), [T[i].excel.resumen, r.titulos.problemas, r.titulos.testes, T[i].excel.limpos, T[i].excel.naoTestados]);
-      const val = (k) => folha(0).find((l) => l[0] === k)[1], cifras = [...seccao(h, 'resumen').matchAll(/<strong>(\d+)/g)].map((m) => +m[1]); assert.deepStrictEqual(cifras, [1, 1, 1]); assert.deepStrictEqual([T[i].secciones.confirmados, r.porValidar, r.titulos.naoTestados].map(val), cifras);
-      assert.deepStrictEqual(folha(1).map((l) => [l[0], l[2]]), [['G001', r.estados.confirmado], ['G002, G003', r.estados.validar]]); assert.ok(folha(2).some((l) => l[1] === r.provas.confirmados && l[2] === r.estados.confirmado)); assert.strictEqual(folha(4).length, 1);
-      assert.strictEqual(folha(3).length, (limposDe(h, i).match(/<li>/g) || []).length);
+      const ruta = path.join(dir, `${i}.xlsx`), h = inf(d, i), r = T[i].relatorio; await excel.generar({ datos: d, paginas: pags(), idioma: i, proyecto: 'P', fecha: 'f', versiones: {}, ruta }); const wb = new ExcelJS.Workbook(); await wb.xlsx.readFile(ruta);
+      const folha = (n) => { const w = wb.getWorksheet(n), k = w.getRow(1).values, l = []; w.eachRow((x, j) => { if (j > 1) l.push(Object.fromEntries(k.map((c, q) => [c, x.values[q]]).filter(Boolean))); }); return l; };
+      assert.deepStrictEqual(wb.worksheets.slice(0, 5).map((w) => w.name), [T[i].excel.resumen, r.folhas.confirmados, r.folhas.confirmar, r.folhas.criterios, r.folhas.testes]);
+      const resumo = {}; wb.worksheets[0].eachRow((x) => { if (!(x.values[1] in resumo)) resumo[x.values[1]] = x.values[2]; }); assert.deepStrictEqual([r.estados.confirmado, r.estados.validar, r.estados.alarme, r.grupos.criterios].map((k) => resumo[k]), cifras(h)); assert.deepStrictEqual(cifras(h), [1, 2, 1, 4]);
+      const B = folha(r.folhas.confirmados), C = folha(r.folhas.confirmar), fichas = arts(h).map((a) => [/<h\d[^>]*>([\s\S]*?)<\/h\d>/.exec(a)[1].replace(/<[^>]+>/g, ''), /<dd><strong[^>]*>([^<]+)/.exec(a)[1]]);
+      assert.deepStrictEqual([...B.map((x) => [`${x[r.ids]} · ${x[r.problema]}`, x[r.estado]]), ...C.map((x) => [`${x[r.ids]} · ${x[r.pergunta]}`, x[r.estado]])], fichas); assert.deepStrictEqual(B.map((x) => x[r.estado]), [r.estados.confirmado]); assert.ok(C.every((x) => x[r.estado] !== r.estados.confirmado && x[r.confirme] && x[r.afaste] && x[r.verificar]));
+      assert.strictEqual(folha(r.folhas.criterios).length, 4); for (const n of [r.folhas.confirmados, r.folhas.confirmar, r.folhas.criterios]) { const w = wb.getWorksheet(n), col = w.getRow(1).values.indexOf(r.decisao); assert.ok(col > 0, n); assert.ok(w.getRow(2).getCell(col).dataValidation, n); }
+      // Excel final: as decisões estão também nas folhas B, C e C4, não só na folha «Decisões»
+      const V = require('../site/validacao-nucleo'), e = V.vazio('a'), pd = { patrones: ps.map((p) => ({ id: p.id, uid: '', nombre: p.nombre || { es: 'x', pt: 'x' }, criterios: p.criterios, estado: p.estado })), criterios: d.criterios.map((c) => ({ id: c.id, nivel: c.nivel, nombre: c.nombre || { es: 'x', pt: 'x' } })) }; e.auditor = 'Ana';
+      V.decidir(e, pd.patrones[0], 'd', 'erro'); V.decidir(e, pd.patrones[1], 'd', 'nao'); V.decidir(e, pd.patrones[1], 'nota', 'visto no ecrã'); V.preencherExcel(wb, pd, [], e, i);
+      const linhaDe = (n, id) => folha(n).find((x) => x[r.ids] === id), hoje = V.decisaoDe(e, pd.patrones[1]).data; assert.match(hoje, /^\d{4}-\d{2}-\d{2}$/);
+      assert.deepStrictEqual([r.decisao, r.auditor, r.data, r.nota].map((k) => linhaDe(r.folhas.confirmar, 'G002')[k]), [V.T[i].d.nao, 'Ana', hoje, 'visto no ecrã']); assert.strictEqual(linhaDe(r.folhas.confirmados, 'G001')[r.decisao], V.T[i].d.erro);
+      assert.strictEqual(linhaDe(r.folhas.confirmar, 'G003')[r.decisao], V.T[i].d['']); assert.ok(!linhaDe(r.folhas.confirmar, 'G003')[r.auditor]); assert.ok(folha(r.folhas.criterios).every((x) => x[r.decisao] === V.T[i].estados.pendiente));
+      // Todas as ocorrências, uma a uma, com o mesmo código, nome, estado e número do Anexo 2; as descartadas também
+      const oc = folha(T[i].excel.ocurrencias); assert.strictEqual(oc.length, d.problemas.reduce((n, p) => n + p.ocurrencias.length, 0)); assert.deepStrictEqual(oc.filter((x) => x[r.ids] === 'G002').map((x) => x[r.numero]), [1, 2, 3]); assert.strictEqual(oc.find((x) => x[r.ids] === 'G003')[T[i].col.estado], r.estados.forte); assert.strictEqual(oc.find((x) => x[r.ids] === 'G005')[T[i].col.estado], T[i].estadosProblema.descartado);
     }
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
-test('evidência: pares de cores a corrigir, elementos comuns a todas as páginas e falha provável antes das duvidosas', () => {
+test('evidência: pares de cores a corrigir e elementos comuns a todas as páginas', () => {
   const m = (t, f, r) => `Element has insufficient color contrast of ${r} (foreground color: ${t}, background color: ${f}, font size: 10.5pt)`, oc = (msg, paginas) => ({ paginas, fuentes: [{ herramienta: 'axe', regla: 'axe:color-contrast', mensaje: msg }] });
-  const d = dados([pat(1, 'confirmado', ['1.4.3'], 'axe:color-contrast', [oc(m('#767cc6', '#f8f8f8', 3.61), [0, 1]), oc(m('#767cc6', '#f8f8f8', 3.61), [0]), oc(m('#aaaaaa', '#ffffff', 2.32), [1])], { paginas: [0, 1] }),
-    pat(2, 'validar', ['1.1.1'], 'axe:image-alt'), pat(3, 'validar', ['1.3.1'], 'playwright:titulo-visual', undefined, { sugerencias: ['probable-fallo'] })]);
-  const [a, b, c] = inf(d).match(/<article[\s\S]*?<\/article>/g).map(semDetalhe);
-  assert.match(a, /texto #767cc6 sobre #f8f8f8 \(3,61:1, 2 elementos\); texto #aaaaaa sobre #ffffff \(2,32:1, 1 elemento\)/); assert.match(a, /1 de 3 elementos repete-se em todas as páginas/);
-  assert.match(b, /G003/); assert.match(b, /Falha provável, por validar/); assert.match(c, /G002/); assert.doesNotMatch(c, /provável/);
+  const d = dados([pat(1, 'confirmado', ['1.4.3'], 'axe:color-contrast', [oc(m('#767cc6', '#f8f8f8', 3.61), [0, 1]), oc(m('#767cc6', '#f8f8f8', 3.61), [0]), oc(m('#aaaaaa', '#ffffff', 2.32), [1])], { paginas: [0, 1] })]);
+  const a = semDetalhe(arts(inf(d))[0]); assert.match(a, /#767cc6[^<]*#f8f8f8[^<]*3,61:1[^<]*2 elementos/); assert.match(a, /#aaaaaa[^<]*#ffffff[^<]*2,32:1/); assert.match(a, /1 de 3 elementos/);
 });
-test('evidência: o que a ferramenta observou aparece na língua do relatório; sem tradução, fica só no detalhe', () => {
-  const { observacoes } = require('../src/informe/observacoes'), f = (m, i = 'pt') => observacoes([{ fuentes: [{ regla: 'playwright:x', mensaje: m }] }], i);
-  assert.deepStrictEqual(f('Ancho del documento 325 px en un viewport de 320 px.'), ['O documento ocupa 325 px numa janela de 320 px.']); assert.deepStrictEqual(f('Texto nuevo.'), []); assert.deepStrictEqual(f('Texto nuevo.', 'es'), ['Texto nuevo.']);
-  assert.deepStrictEqual(observacoes([{ fuentes: [{ regla: 'axe:x', mensaje: 'Fix any' }] }], 'es'), []);
+test('evidência: o que a ferramenta observou aparece na língua do relatório; sem tradução, mostra-se o original identificado', () => {
+  const { observacoes } = require('../src/informe/observacoes'), f = (m, i = 'pt') => observacoes([{ fuentes: [{ regla: 'playwright:x', mensaje: m }] }], i).lista;
+  assert.deepStrictEqual(f('Ancho del documento 325 px en un viewport de 320 px.').map((x) => x.texto), ['A página ocupa 325 px num ecrã de 320 px.']); const o = f('Texto nuevo.'); assert.deepStrictEqual([o[0].texto, o[0].lingua], ['Texto nuevo.', 'es']); assert.ok(!f('Texto nuevo.', 'es')[0].lingua);
 });

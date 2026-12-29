@@ -72,7 +72,7 @@ async function executar({ pedido: p, trabalho, publicar, execucao, nvda, lotes, 
       Object.assign(ficha, { estado: 'concluida', resumen: res.resumen,
         falhadas: res.paginas.filter((x) => x.falha).map((x) => ({ url: p.html ? x.nombre : x.url, motivo: motivo(x.falha, 'pt') })),
         // Um formato que falhou não entra na ficha como se existisse
-        ficheiros: Object.fromEntries([...['html', 'pdf', 'xlsx'].map((x) => [x, `informe-${p.idioma}.${x}`]).filter(([, n]) => nomes.includes(n)), ['zip', 'relatorio.zip']]) });
+        ficheiros: Object.fromEntries([...[...['html', 'pdf', 'xlsx'].map((x) => [x, `informe-${p.idioma}.${x}`]), ['anexos', `informe-${p.idioma}-anexos.pdf`]].filter(([, n]) => nomes.includes(n)), ['zip', 'relatorio.zip']]) });
       const emFalta = ['pdf', 'xlsx'].filter((x) => !ficha.ficheiros[x]); if (emFalta.length) ficha.emFalta = emFalta;
     }
   }

@@ -50,6 +50,11 @@ const PWX = {
   'ayuda-coherente': def(['3.2.6'], 'Orden de la ayuda entre páginas', 'Ordem da ajuda entre páginas')
 };
 
+// tabindex="-1" não recebe Tab: só conta dentro de um componente em que as setas mudam de opção. Um contentor focável só para se deslocar
+// ou para receber o foco (main, separador aberto, região) também não dá teclado ao que está lá dentro
+const POR_SETAS = ['menuitem', 'menuitemcheckbox', 'menuitemradio', 'option', 'tab', 'treeitem', 'gridcell', 'radio', 'row', 'slider'].map((x) => `[role=${x}][tabindex]`).join(',');
+const COM_TAB = `[tabindex]:not([tabindex^="-"]),${POR_SETAS}`;
+const DONO = `a[href],button,summary,label,${POR_SETAS},[tabindex]:not([tabindex^="-"],main,section,article,[role=region],[role=main],[role=tabpanel],[role=group],[role=article],[role=document],[role=dialog])`;
 // Funções partilhadas, disponíveis em todas as páginas analisadas
 const UTIL = `${FONTE_COR}
 window.__u = {
@@ -57,7 +62,8 @@ window.__u = {
   // Sem o interior dos ícones: o texto do elemento tem de caber no que se guarda
   el: (e) => ({ xpath: window.__xp(e), html: e.outerHTML.replace(/<!--[\\s\\S]*?-->/g, '').replace(/(<svg\\b[^>]*>)[\\s\\S]*?<\\/svg>/gi, '$1</svg>').slice(0, 300) }),
   visible: (e) => { const r = e.getBoundingClientRect(); if (r.width < 2 || r.height < 2) return false; const s = getComputedStyle(e); return s.visibility !== 'hidden' && s.display !== 'none' && Number(s.opacity) > 0.05; },
-  foco: 'a[href],button,input:not([type=hidden]),select,textarea,summary,iframe,audio[controls],video[controls],[contenteditable=""],[contenteditable=true],[tabindex]',
+  foco: 'a[href],button,input:not([type=hidden]),select,textarea,summary,iframe,audio[controls],video[controls],[contenteditable=""],[contenteditable=true],${COM_TAB}',
+  dono: '${DONO}',
   nombre: (e) => { const t = (x) => (x || '').replace(/\\s+/g, ' ').trim(); const l = e.getAttribute('aria-labelledby'); return (l && t(l.split(/\\s+/).map((i) => (e.getRootNode().getElementById(i) || {}).textContent || '').join(' '))) || t(e.getAttribute('aria-label')) || (e.labels && t([...e.labels].map((x) => x.textContent).join(' '))) || (/^(INPUT)$/.test(e.tagName) && /^(submit|button|reset)$/.test(e.type) ? t(e.value) : '') || t(e.textContent) || t([...e.querySelectorAll('img[alt],svg title')].map((x) => x.getAttribute('alt') || x.textContent).join(' ')) || t(e.getAttribute('alt')) || t(e.getAttribute('title')) || t(e.getAttribute('placeholder')); },
   papel: (e) => e.getAttribute('role') || ({ A: 'link', BUTTON: 'button', SELECT: 'select', TEXTAREA: 'textarea', SUMMARY: 'summary', IFRAME: 'iframe' })[e.tagName] || (e.tagName === 'INPUT' ? 'input ' + e.type : e.tagName.toLowerCase()),
   // Textos cortados por um contentor sem deslocamento
@@ -82,7 +88,7 @@ async function oyentes(ctx, page) {
   for (const [id, tipos] of [...nodos].slice(0, MAX_OYENTES)) {
     try {
       const { object } = await cdp.send('DOM.resolveNode', { backendNodeId: id });
-      const d = await cdp.send('Runtime.callFunctionOn', { objectId: object.objectId, returnByValue: true, functionDeclaration: `function () { if (this.nodeType === 9) return { global: true }; if (this.nodeType !== 1) return null; if (this === document.body || this === document.documentElement) return { global: true }; const u = window.__u; if (!u.visible(this)) return null; const r = this.getBoundingClientRect(); return { ...u.el(this), teclado: this.matches(u.foco) || !!this.querySelector(u.foco) || !!this.closest('a[href],button,summary,label,[tabindex]') || this.tagName === 'LABEL', grande: r.width * r.height > innerWidth * innerHeight * 0.6 }; }` });
+      const d = await cdp.send('Runtime.callFunctionOn', { objectId: object.objectId, returnByValue: true, functionDeclaration: `function () { if (this.nodeType === 9) return { global: true }; if (this.nodeType !== 1) return null; if (this === document.body || this === document.documentElement) return { global: true }; const u = window.__u; if (!u.visible(this)) return null; const r = this.getBoundingClientRect(); return { ...u.el(this), teclado: this.matches(u.foco) || !!this.querySelector(u.foco) || !!this.closest(u.dono) || this.tagName === 'LABEL', grande: r.width * r.height > innerWidth * innerHeight * 0.6 }; }` });
       const v = d.result.value; if (!v) continue;
       if (v.global) tipos.forEach((t) => globales.add(t)); else out.push({ ...v, tipos: [...tipos] });
     } catch (e) { /* o nó já não existe */ }
@@ -96,8 +102,10 @@ const MEDIR = (e, T) => {
   // Uma ligação de salto que entra com transição só se mede no fim dela
   for (let a = e; a; a = T.pai(a)) for (const t of a.getAnimations ? a.getAnimations() : []) if (window.CSSTransition && t instanceof CSSTransition) try { t.finish(); } catch (x) { /* já acabou */ }
   const u = window.__u, d = T.desl(e), r = e.getBoundingClientRect(), s = getComputedStyle(e), x = r.left + d.x + scrollX, y = r.top + d.y + scrollY;
+  // Altura dentro do conteúdo: soma o que os contentores já se deslocaram
+  let yc = y; for (let a = T.pai(e); a; a = T.pai(a)) if (a !== document.scrollingElement && a !== document.body) yc += a.scrollTop;
   let op = 1, fijo = false; for (let a = e; a; a = T.pai(a)) { const c = getComputedStyle(a); op *= Number(c.opacity); if (/fixed|sticky/.test(c.position)) fijo = true; }
-  return { papel: u.papel(e), nombre: u.nombre(e).slice(0, 120), x: Math.round(x), y: Math.round(y), ancho: Math.round(r.width), alto: Math.round(r.height), tabindex: e.tabIndex, fijo,
+  return { papel: u.papel(e), nombre: u.nombre(e).slice(0, 120), x: Math.round(x), y: Math.round(y), yc: Math.round(yc), ancho: Math.round(r.width), alto: Math.round(r.height), tabindex: e.tabIndex, fijo,
     fuera: r.width >= 2 && r.height >= 2 && (r.left + d.x >= innerWidth || r.left + d.x + r.width <= 0),
     oculto: r.left + d.x >= innerWidth || r.width < 2 || r.height < 2 || s.visibility === 'hidden' || op < 0.05 || x + r.width <= 0 || y + r.height <= 0 };
 };
@@ -210,7 +218,7 @@ async function etapaPagina({ abrir, pagina, viewport, r, out }) {
       renovar();
       const o = await oyentes(ctx, page), corte = { truncado: o.corte }; if (o.corte) limites.push(`eventos: só foram vistos os primeiros ${MAX_OYENTES} elementos com eventos`); const con = (n, ...t) => t.some((x) => n.tipos.includes(x));
       const raton = o.nodos.filter((n) => !n.teclado && !n.grande && con(n, 'click', 'mousedown', 'pointerdown', 'mouseup'));
-      const puntero = await page.evaluate((ya) => { const u = window.__u; return [...document.querySelectorAll('body *')].filter((e) => { if (e.closest('svg') && e.tagName !== 'svg') return false; const s = getComputedStyle(e); return s.cursor === 'pointer' && (!e.parentElement || getComputedStyle(e.parentElement).cursor !== 'pointer') && u.visible(e) && !e.matches(u.foco) && !e.querySelector(u.foco) && !e.closest('a,button,label,summary,[tabindex],:disabled'); }).map(u.el).filter((x) => !ya.includes(x.xpath)); }, raton.map((x) => x.xpath));
+      const puntero = await page.evaluate((ya) => { const u = window.__u; return [...document.querySelectorAll('body *')].filter((e) => { if (e.closest('svg') && e.tagName !== 'svg') return false; const s = getComputedStyle(e); return s.cursor === 'pointer' && (!e.parentElement || getComputedStyle(e.parentElement).cursor !== 'pointer') && u.visible(e) && !e.matches(u.foco) && !e.querySelector(u.foco) && !e.closest('a,button,:disabled') && !e.closest(u.dono); }).map(u.el).filter((x) => !ya.includes(x.xpath)); }, raton.map((x) => x.xpath));
       decidir('solo-raton', [...raton.map((x) => ({ ...x, m: `Escucha ${x.tipos.filter((t) => /click|mouse|pointer/.test(t)).join(', ')} y no recibe el foco.` })), ...puntero.map((x) => ({ ...x, m: 'Tiene cursor de mano y no recibe el foco.' }))], (i) => i.m, true, corte);
       decidir('gesto', o.nodos.filter((n) => con(n, 'touchmove', 'gesturestart', 'gesturechange') && !n.grande), 'Escucha gestos: comprobar si hay una alternativa de un solo toque.', false, corte);
       decidir('accion-al-pulsar', o.nodos.filter((n) => con(n, 'mousedown', 'pointerdown', 'touchstart') && !con(n, 'click', 'mouseup', 'pointerup', 'touchend') && !n.grande), 'Actúa al pulsar y no al soltar: comprobar si la acción se puede cancelar.', false, corte);
@@ -232,7 +240,8 @@ async function etapaPagina({ abrir, pagina, viewport, r, out }) {
         await page.mouse.move(1, 1); await assentar(page, 60);
         const c = await page.evaluate((x) => { const e = window.__loc(x); if (!e) return null; e.scrollIntoView({ block: 'center', behavior: 'instant' }); const b = e.getBoundingClientRect(); return b.width ? { x: b.left + b.width / 2, y: b.top + b.height / 2 } : null; }, a.xpath);
         if (!c) continue; provados++;
-        const antes = new Set(await ver()); await page.mouse.move(c.x, c.y); await assentar(page, 350);
+        // Trazer o elemento à vista já pode mostrar coisas (um botão de topo): não é obra do rato
+        await assentar(page, 150); const antes = new Set(await ver()); await page.mouse.move(c.x, c.y); await assentar(page, 350);
         const novos = (await ver()).filter((x) => !antes.has(x)); if (!novos.length) continue;
         await page.keyboard.press('Escape'); await assentar(page, 200);
         const cerra = !(await ver()).includes(novos[0]);
@@ -256,7 +265,7 @@ async function etapaTeclado({ dados, r, out }) {
     const { p, saltos: s, erro } = await dados(), n = { focos: p.pasos.length, truncado: !!p.truncado };
     if (p.truncado) limites.push(`percurso de teclado: ${p.truncado}`);
     const saltos = [];
-    p.pasos.forEach((f, i) => { const a = p.pasos[i - 1]; if (f.tabindex > 0) saltos.push({ ...f, i, m: `tabindex="${f.tabindex}": altera el orden natural.` }); else if (a && !a.fijo && !f.fijo && !a.oculto && !f.oculto && f.y + f.alto < a.y - 40 && f.x <= a.x + 5) saltos.push({ ...f, i, m: `El foco retrocede: pasa de y=${a.y} px a y=${f.y} px sin cambiar de columna.` }); });
+    p.pasos.forEach((f, i) => { const a = p.pasos[i - 1]; if (f.tabindex > 0) saltos.push({ ...f, i, m: `tabindex="${f.tabindex}": altera el orden natural.` }); else if (a && !a.fijo && !f.fijo && !a.oculto && !f.oculto && f.y + f.alto < a.y - 40 && (f.yc ?? f.y) + f.alto < (a.yc ?? a.y) - 40 && f.x <= a.x + 5) saltos.push({ ...f, i, m: `El foco retrocede: pasa de y=${a.y} px a y=${f.y} px sin cambiar de columna.` }); });
     decidir('orden-foco', saltos, (i) => i.m, p.pasos.length > 0, n);
     decidir('foco-retirado', p.pasos.filter((f) => f.retirado), 'Recibe el foco con Tab y lo pierde de inmediato (por ejemplo, onfocus="blur()"): no se puede activar con teclado.', p.pasos.length > 0, n);
     decidir('foco-invisible', p.pasos.filter((f) => f.oculto && f.papel !== 'iframe').map((f) => (f.fuera && !f.retirado && !/^<a\b[^>]*\shref=["']?#/i.test(f.html || '') ? { ...f, veredicto: 'fallo' } : f)), (f) => (f.veredicto ? 'Recibe el foco con Tab estando fuera de la pantalla, y la página no lo trae a la vista.' : 'Recibe el foco y no se ve en pantalla.'), p.pasos.length > 0, n);

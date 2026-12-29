@@ -57,6 +57,22 @@ function migrarIds(anterior, patrones) {
   }));
 }
 
+// Sem nome, o NVDA lê a última parte do endereço da ligação («aviso-legal top»). Marca esses anúncios e guarda a prova no padrão
+// Mesma posição, destino, texto e contraste: o mesmo elemento, mesmo que mude uma classe
+const mesmoSitio = (o) => (o.xpath && o.html ? [o.xpath, (/^\s*<([\w-]+)/.exec(o.html) || [])[1], (/\shref\s*=\s*["']([^"']*)/i.exec(o.html) || [])[1], o.html.replace(/<[^>]*(>|$)/g, ' ').replace(/\s+/g, ' ').trim(), o.medida ? o.medida.p90 : ''].join('|') : null);
+const SEM_NOME = /(^|:)(link-name|QW-ACT-R12|enlace-sin-nombre-visible)$/;
+function pedacoDoEndereco(html, urlPagina) {
+  const h = /^\s*<a\b[^>]*?\shref\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(html || ''); if (!h) return null;
+  try { const u = new URL((h[1] ?? h[2]).replace(/&amp;/g, '&'), urlPagina), s = decodeURIComponent(u.pathname.split('/').filter(Boolean).pop() || '').replace(/\.\w+$/, ''); return s ? [s, u.hash.slice(1)].filter(Boolean).join(' ') : null; } catch (e) { return null; }
+}
+function marcarEnderecos(patrones, nvdaPaginas, paginas) {
+  for (const x of nvdaPaginas.filter((q) => !q.erro)) for (const g of patrones) if (/^(confirmado|validar)$/.test(g.estado) && g.reglas.some((r) => SEM_NOME.test(r.regla))) for (const o of g.ocurrencias) {
+    // Um elemento que aparece e desaparece pode ter escapado à regra nesta página, mas não ao NVDA
+    if (!o.paginas.includes(x.pagina) && !g.motivos.includes('texto-no-leido')) continue;
+    const s = pedacoDoEndereco(o.html, paginas[x.pagina].url || paginas[x.pagina].mostrar || 'http://x/'); if (!s) continue;
+    for (const f of [...x.lectura, ...x.tabulacion]) { const l = String(f.frase || '').split(/,\s*/); if (l.includes('link') && l.some((q) => q === s || (q.length > 12 && q.endsWith('...') && s.startsWith(q.slice(0, -3))))) { f.indicio = 'endereco'; f.xpath = o.xpath; (o.nvda = o.nvda || []).push({ pagina: x.pagina, frase: s }); g.nvdaEndereco = true; } }
+  }
+}
 function consolidar({ paginas, porPagina, sensibles, descartes, base, nvda }) {
   const registro = [];
   // O QualWeb pode trazer o XPath já resolvido (mesmo null); senão, resolve-se pelo seletor
@@ -93,6 +109,8 @@ function consolidar({ paginas, porPagina, sensibles, descartes, base, nvda }) {
   // 2. Decisión por resultado
   for (const r of registro) {
     const m = resolverCriterios(r.criteriosPropios || [], r.act);
+    // A técnica F30 serve a imagens e a áudio ou vídeo: numa imagem, 1.2.1 não se aplica
+    if (r.regla === 'qualweb:QW-WCAG-T8' && /^\s*<img\b/i.test(r.elemento.html || '')) m.criterios = m.criterios.filter((c) => c !== '1.2.1');
     r.criterios = m.criterios; r.viaCriterio = m.via;
     r.medida = r.elemento.xpath && CONTRASTE.has(r.regla) ? medidas[r.pagina][r.elemento.xpath] || null : null;
     if (!m.criterios.length) {
@@ -192,6 +210,7 @@ function consolidar({ paginas, porPagina, sensibles, descartes, base, nvda }) {
 
   // 5b. Patrones: el mismo problema repetido en varias páginas (cabecera, pie, componentes comunes) se revisa una sola vez
   const patrones = new Map();
+  const sitios = new Map(); // elemento (posição, destino, texto) → ocorrências já juntas, para não percorrer todas de cada vez
   for (const p of problemas) {
     const k = `${p.criterios.join(',')}|${p.grupo}|${p.estado}|${p.categoria || ''}|${p.sugerencias.slice().sort().join(',')}`;
     let g = patrones.get(k);
@@ -202,8 +221,13 @@ function consolidar({ paginas, porPagina, sensibles, descartes, base, nvda }) {
     const vezes = new Map();
     for (const o of p.ocurrencias) {
       const igual = (o.html || o.xpath || '').replace(/\s+/g, ' ').slice(0, 300), k = (vezes.get(igual) || 0) + 1; vezes.set(igual, k);
-      const firma = `${k}|${igual}`;
-      const u = g.ocurrencias.get(firma) || { ...o, paginas: [] };
+      let firma = `${k}|${igual}`; const sitio = mesmoSitio(o);
+      if (!g.ocurrencias.has(firma)) { const m = sitio && (sitios.get(`${g.clave}¦${sitio}`) || []).find((f) => !g.ocurrencias.get(f).paginas.includes(p.pagina)); if (m) firma = m; } else if (g.ocurrencias.get(firma).paginas.includes(p.pagina)) firma += '|b';
+      const u = g.ocurrencias.get(firma) || { ...o, fuentes: [...o.fuentes], paginas: [] };
+      if (u.paginas.length) for (const f of o.fuentes) if (!u.fuentes.some((q) => q.regla === f.regla && q.mensaje === f.mensaje)) u.fuentes.push(f);
+      // O mesmo elemento pode estar noutro sítio do código noutra página: a localização exata de cada uma fica guardada
+      if (u.paginas.length && ((o.xpath || o.selector) !== (u.xpath || u.selector) || o.html !== u.html)) (u.otras = u.otras || []).push({ pagina: p.pagina, xpath: o.xpath || o.selector || null, ...(o.html !== u.html ? { html: o.html } : {}) });
+      if (sitio && !g.ocurrencias.has(firma)) { const c = `${g.clave}¦${sitio}`; if (sitios.has(c)) sitios.get(c).push(firma); else sitios.set(c, [firma]); }
       u.paginas.push(p.pagina); g.ocurrencias.set(firma, u);
     }
   }
@@ -212,6 +236,10 @@ function consolidar({ paginas, porPagina, sensibles, descartes, base, nvda }) {
   // id (G001…) é só o rótulo visível; as decisões guardam-se por uid + huella
   const listaPatrones = [...patrones.values()].map((g, i) => ({ ...g, id: `G${String(++ng).padStart(3, '0')}`, uid: lu[i], huella: huellaDe(g.problemas.map((x) => porIdProblema.get(x))), motivos: [...g.motivos], reglas: [...g.reglas.values()], ocurrencias: [...g.ocurrencias.values()].sort((a, b) => b.paginas.length - a.paginas.length) }));
   for (const g of listaPatrones) for (const pid of g.problemas) porIdProblema.get(pid).patron = g.id;
+
+  // A leitura com NVDA entra antes das contagens: pode mudar a classe de uma ficha
+  const nvdaPaginas = nvda ? nvda.paginas.map((x) => ({ pagina: paginas.findIndex((p) => p.url === x.url || (p.mostrar && p.mostrar === x.url)), ...x, lectura: (x.lectura || []).map((f) => ({ ...f })), tabulacion: (x.tabulacion || []).map((f) => ({ ...f })) })).filter((x) => x.pagina >= 0) : [];
+  marcarEnderecos(listaPatrones, nvdaPaginas, paginas);
 
   // 5c. Motores que faltaram e avisos de cada página: uma falha nunca pode parecer um resultado limpo
   const avisosPagina = porPagina.map((pp) => ({ pagina: pp.indice, qualweb: falhaQualweb(pp, paginas[pp.indice]), navegador: falhaNavegador(pp), avisos: pp.nav.avisos || [], limites: pp.nav.limites || [] })).filter((a) => a.qualweb || a.navegador || a.avisos.length || a.limites.length);
@@ -223,6 +251,8 @@ function consolidar({ paginas, porPagina, sensibles, descartes, base, nvda }) {
   // 6. Estado de cada criterio (nunca «conforme»)
   const ejecucion = [...porPagina.flatMap((pp) => [...pp.qw.ejecucion, ...pp.nav.ejecucion]), ...ejecucionExtra];
   for (const e of ejecucion) e.criterios = resolverCriterios(e.criteriosPropios || [], e.act).criterios;
+  // A regra do texto alternativo só conta para 1.2.1 se encontrou áudio ou vídeo
+  for (const e of ejecucion) if (e.regla === 'qualweb:QW-WCAG-T8' && !registro.some((r) => r.regla === e.regla && r.pagina === e.pagina && r.criterios.includes('1.2.1'))) e.criterios = e.criterios.filter((c) => c !== '1.2.1');
   const conRecordatorio = new Set(registro.filter((r) => r.decision.estado === 'recordatorio').flatMap((r) => r.criterios));
   const criterios = CRITERIOS.map((c) => {
     const ps = problemas.filter((p) => p.criterios.includes(c.id));
@@ -260,7 +290,6 @@ function consolidar({ paginas, porPagina, sensibles, descartes, base, nvda }) {
   resumen.entradas = contarEntradas(listaPatrones); // o que o relatório mostra: o mesmo problema, separado por causa nos padrões, conta uma vez
   const lecturas = porPagina.filter((pp) => pp.nav.lectura).map((pp) => ({ pagina: pp.indice, ...pp.nav.lectura }));
   const deNav = (k) => porPagina.filter((pp) => pp.nav[k]).map((pp) => ({ pagina: pp.indice, ...pp.nav[k] }));
-  const nvdaPaginas = nvda ? nvda.paginas.map((x) => ({ pagina: paginas.findIndex((p) => p.url === x.url || (p.mostrar && p.mostrar === x.url)), ...x })).filter((x) => x.pagina >= 0) : [];
   if (nvda) resumen.nvda = { version: nvda.version, erro: nvda.erro, paginas: nvdaPaginas.filter((x) => !x.erro).length, indicios: nvdaPaginas.reduce((s, x) => s + [...x.lectura, ...x.tabulacion].filter((f) => f.indicio).length, 0) };
   return { avisosPagina, problemas, patrones: listaPatrones, criterios, registro, ejecucion, resumen, lecturas, teclados: deNav('teclado'), escalas: deNav('escala'), nvda: nvda ? { ...nvda, paginas: nvdaPaginas } : null };
 }

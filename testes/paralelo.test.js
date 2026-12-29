@@ -119,6 +119,10 @@ test('PDF e Excel correm ao mesmo tempo, com o browser recebido, e a falha de um
   assert.deepStrictEqual(await g(lento('pdf'), lento('xlsx')), []); assert.strictEqual(max, 2); assert.strictEqual(recebido, browser); assert.deepStrictEqual(ler(), { html: 'h', pdf: 'pdf', xlsx: 'xlsx' });
   assert.deepStrictEqual(await g(lento('pdf', true), lento('xlsx')), [{ formato: 'pdf', motivo: 'pdf caiu' }]); assert.deepStrictEqual(ler(), { 'anterior.pdf': 'antigo', html: 'h', xlsx: 'xlsx' });
   fs.rmSync(path.join(saida, 'informe-pt.anterior.pdf'));
+  // Relatório e anexos são um só formato: se a geração falhar a meio, não fica um novo ao lado de um antigo
+  const an = path.join(saida, 'informe-pt-anexos.pdf'), an0 = path.join(saida, 'informe-pt-anexos.anterior.pdf'); fs.writeFileSync(an, 'antigo');
+  assert.strictEqual((await g({ generar: async ({ rutaPdf, rutaAnexos }) => { fs.writeFileSync(rutaPdf, 'novo'); fs.writeFileSync(rutaAnexos, 'novo'); throw new Error('a meio'); } }, lento('xlsx'))).length, 1);
+  assert.ok(!fs.existsSync(an) && !fs.existsSync(path.join(saida, 'informe-pt.pdf'))); assert.strictEqual(fs.readFileSync(an0, 'utf8'), 'antigo'); for (const x of [an0, path.join(saida, 'informe-pt.anterior.pdf')]) fs.rmSync(x);
   assert.deepStrictEqual(await g(lento('pdf'), lento('xlsx', true)), [{ formato: 'xlsx', motivo: 'xlsx caiu' }]); assert.deepStrictEqual(ler(), { 'anterior.xlsx': 'antigo', html: 'h', pdf: 'pdf' });
   assert.deepStrictEqual((await g(lento('pdf'), lento('xlsx', true), { generar: () => { throw new Error('h'); } })).map((f) => f.formato), ['html', 'pdf', 'xlsx']);
 });

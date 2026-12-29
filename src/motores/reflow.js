@@ -22,6 +22,17 @@ const MEDIR = () => {
   // Texto cuja linha sai do ecrã, mesmo que a caixa do elemento não saia
   const linhas = (filtro, ignorar = contido) => { const l = new Map(), w = document.createTreeWalker(b, 4); let n; while ((n = w.nextNode())) { const e = n.parentElement; if (!n.textContent.trim() || l.has(e) || /^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE|OPTION)$/.test(e.tagName) || !e.checkVisibility({ visibilityProperty: true, opacityProperty: true })) continue; const g = document.createRange(); g.selectNodeContents(n); const r = [...g.getClientRects()].find((x) => x.width > 2 && x.height > 2 && filtro(x)); if (r && !ignorar(e, r)) l.set(e, r); } return l; };
 
+  const sai = (r) => r.right > vw + 3 || r.left < -3, inteiro = (r, faixa = 1) => r.left >= vw - faixa || r.right <= faixa;
+  const escondido = (e, r) => {
+    if (r.right <= 1 && parseFloat(cs(e).textIndent) < 0) return true;
+    for (let p = e; p && p !== b && p !== de; p = p.parentElement) {
+      const s = cs(p), q = p.getBoundingClientRect();
+      if (p !== e && /(auto|scroll|hidden|clip)/.test(s.overflowX) && (r.right > q.right + 3 || r.left < q.left - 3)) return true;
+      if ((/absolute|fixed/.test(s.position) || s.transform !== 'none' || (s.translate && s.translate !== 'none')) && inteiro(q, 16)) return true;
+    }
+    return false;
+  };
+  const proprios = 'img:not([alt=""]),video,canvas,iframe,object,embed,svg[role=img],svg[aria-label],button,input:not([type=hidden]),select,textarea,[role=button],[role=img]';
   if (out.desplaza > MARGEM) {
     const excecao = (e) => (e.tagName === 'TABLE' ? !/^(presentation|none)$/.test(e.getAttribute('role') || '') : e.matches('img,picture,video,iframe,canvas,svg,math,object,embed,[role=img],[role=application],[role=table],[role=grid],[role=treegrid],.leaflet-container,.gm-style,.mapboxgl-map,.maplibregl-map,.ol-viewport'));
     const exterior = (e) => { let x = null; for (let a = e; a && a !== b; a = a.parentElement) if (excecao(a)) x = a; return x; };
@@ -34,6 +45,9 @@ const MEDIR = () => {
       if (!ex.length || deslocamento() > MARGEM) {
         const f = fora().slice(0, 5); const l = f.length ? [] : [...linhas(passa)].slice(0, 5);
         out.fallos = [...f.map((e) => item(e, { derecha: Math.round(e.getBoundingClientRect().right) })), ...l.map(([e, r]) => item(e, { derecha: Math.round(r.right) }))];
+        // Só é falha provada se for preciso deslocar para ler texto ou usar um controlo. Um painel guardado de propósito fora do ecrã não conta
+        const guardado = (e, r) => contido(e) || escondido(e, r);
+        out.perdida = linhas(passa, guardado).size > 0 || [...b.querySelectorAll(proprios)].some((e) => { const r = e.getBoundingClientRect(); return r.width > 2 && r.height > 2 && passa(r) && !guardado(e, r) && !e.closest('[aria-hidden=true]') && e.checkVisibility({ visibilityProperty: true, opacityProperty: true }); });
         if (!out.fallos.length) out.fallos = [{ xpath: '/html[1]', html: '<html>' }];
       }
     } finally { for (const [e, s] of antes) if (s === null) { e.setAttribute('style', ''); e.removeAttribute('style'); } else e.setAttribute('style', s); }
@@ -44,17 +58,6 @@ const MEDIR = () => {
     //   leitores de ecrã: não se assinala. O mesmo para o text-indent negativo que esconde o texto de um logótipo;
     // - no fluxo normal não há sinal fiável que separe um menu escondido de conteúdo perdido: fica a validar, nunca como erro;
     // - o que um contentor próprio esconde ou desloca (carrosséis, tabelas com deslocamento) não é cortado pela página.
-    const sai = (r) => r.right > vw + 3 || r.left < -3, inteiro = (r, faixa = 1) => r.left >= vw - faixa || r.right <= faixa;
-    const escondido = (e, r) => {
-      if (r.right <= 1 && parseFloat(cs(e).textIndent) < 0) return true;
-      for (let p = e; p && p !== b && p !== de; p = p.parentElement) {
-        const s = cs(p), q = p.getBoundingClientRect();
-        if (p !== e && /(auto|scroll|hidden|clip)/.test(s.overflowX) && (r.right > q.right + 3 || r.left < q.left - 3)) return true;
-        if ((/absolute|fixed/.test(s.position) || s.transform !== 'none' || (s.translate && s.translate !== 'none')) && inteiro(q, 16)) return true;
-      }
-      return false;
-    };
-    const proprios = 'img:not([alt=""]),video,canvas,iframe,object,embed,svg[role=img],svg[aria-label],button,input:not([type=hidden]),select,textarea,[role=button],[role=img]';
     const l = linhas(sai, escondido);
     for (const e of b.querySelectorAll(proprios)) { const r = e.getBoundingClientRect(); if (r.width > 2 && r.height > 2 && sai(r) && !e.closest('[aria-hidden=true]') && e.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && !escondido(e, r)) l.set(e, r); }
     // Um resultado por bloco: sobe enquanto o pai também estiver inteiro fora
