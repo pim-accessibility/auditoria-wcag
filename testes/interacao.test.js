@@ -14,11 +14,19 @@ const PAGINAS = {
   '/envia': doc(`<form method="post" action="/recebe"><input id="q" placeholder="Pesquisar"></form><p class="t">Últimas notícias</p>${LIGACOES}<p>${'texto normal '.repeat(30)}</p><div id="ap">Apagar tudo</div>
     <script>q.addEventListener('input',()=>{q.disabled=true;fetch('/recebe',{method:'POST',body:'x'});q.form.submit();q.form.requestSubmit()});ap.addEventListener('click',()=>{fetch('/apagar',{method:'POST'});navigator.sendBeacon('/recebe','x');location='/fora'});addEventListener('keydown',(e)=>{if(e.key==='s'&&e.target===document.body)document.body.append('aberto'),q.focus()})</script>`, '.t{font-size:28px}'),
   '/age': doc(`<div id="m">Opções</div><script>m.addEventListener('click',()=>{fetch('/recebe',{method:'POST'});navigator.sendBeacon('/recebe','x');location='/fora'})</script>`),
+  '/canais': doc(`<div id="a">Abrir janela</div><div id="b">Abrir moldura</div><div id="c">Abrir ligação viva</div><div id="d">Abrir lista</div><div id="e">Añadir al carrito</div><input id="q" aria-label="Q"><iframe id="f" srcdoc="x"></iframe>
+    <script>const w=new WebSocket('ws://'+location.host+'/ws');a.addEventListener('click',()=>{open('/sai-janela')});b.addEventListener('click',()=>{f.src='/sai-moldura';new Image().src='/sai-imagem'});c.addEventListener('click',()=>{w.send('segredo');try{new WebSocket('ws://'+location.host+'/sai-ws')}catch(x){}});
+    d.addEventListener('click',()=>{fetch('/sai-lista?id=7')});e.addEventListener('click',()=>{fetch('/sai-carrinho')});q.addEventListener('input',()=>{fetch('/sai-sugestao?q='+q.value)})</script>`),
+  '/alternativa': doc(`<div><div id="m">Seguinte</div><button type="button" id="n">Avançar</button></div><div id="p" hidden><p>Diapositivo dois</p></div><script>const v=()=>{p.hidden=false};m.addEventListener('click',v);n.addEventListener('click',v)</script>`),
+  '/carrossel': doc(`<div id="m">Zona</div><ul id="l"></ul><script>m.addEventListener('click',()=>{});let i=0;setInterval(()=>{l.innerHTML='<li>Diapositivo '+(++i)+'</li>'},300)</script>`, '#l li{height:20px}'),
+  '/semtipo': doc(`<button id="m" aria-expanded="false">Menu</button><div id="p" hidden><a href="/x">Entrada</a></div><script>m.addEventListener('click',()=>{p.hidden=false})</script>`),
+  '/salto': doc(`<a class="s" href="#c">Saltar</a><a class="f" href="/z">Escondida</a><a href="/y">Normal</a><main id="c">x</main>`, '.s,.f{position:absolute;left:-999px}.s{transition:left .3s}.s:focus{left:0}'),
   '/foco': doc(`<style>.n:focus{outline:none}</style><button class="n" id="a">Sem indicador</button><button id="b">Com indicador</button><input class="n" id="c"><div style="margin-top:80px"><button class="n" id="d">Longe</button></div><i id="s" style="position:fixed;right:0;bottom:0"></i><script>d.onfocus=()=>{s.textContent='foco em d'}</script>`)
 };
 let srv, base, b; const pedidos = [];
 before(async () => {
-  srv = http.createServer((q, r) => { pedidos.push(`${q.method} ${q.url}`); r.setHeader('content-type', 'text/html'); r.end(PAGINAS[q.url] || doc('outra')); });
+  srv = http.createServer((q, r) => { q.on('error', () => {}); pedidos.push(`${q.method} ${q.url}`); r.setHeader('content-type', 'text/html'); r.end(PAGINAS[q.url] || doc('outra')); });
+  srv.on('upgrade', (q, s) => { pedidos.push(`WS ${q.url}`); s.on('error', () => {}); s.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${require('crypto').createHash('sha1').update(q.headers['sec-websocket-key'] + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64')}\r\n\r\n`); s.on('data', (d) => { if ((d[0] & 15) === 1) pedidos.push('WS mensagem'); }); });
   base = await new Promise((ok) => srv.listen(0, '127.0.0.1', () => ok(`http://127.0.0.1:${srv.address().port}`)));
   const c = chromeDisponivel(process.env.CHROME_PATH); b = await chromium.launch({ headless: true, ...(typeof c === 'string' ? { executablePath: c } : {}) });
 });
@@ -28,8 +36,8 @@ const abrir = async (p, viewport) => { const ctx = await b.newContext({ viewport
 async function correr(url) {
   const res = [], ejs = {}, avisos = [], limites = [], r = (regla, x) => ({ regla, ...x }), ej = (k, v, n) => { ejs[k] = v; };
   const decidir = (regla, l, m, ha = true) => { l.forEach((i) => res.push(r(regla, { veredicto: 'revisar', probable: !!i.probable, mensaje: m(i), elemento: i }))); ej(regla, l.length ? 'warning' : ha ? 'passed' : 'inapplicable'); };
-  const { oyentes, UTIL } = complementares; await interagir({ abrir, pagina: { url }, viewport: { width: 1000, height: 700 }, util: UTIL, oyentes, correr: limitador(4) }, { res, r, ej, decidir, avisos, limites });
-  assert.deepStrictEqual(avisos, []); return { ejs, de: (k) => res.filter((x) => x.regla === k) };
+  const { oyentes, UTIL } = complementares; await interagir({ abrir, pagina: { url }, viewport: { width: 1000, height: 700 }, util: UTIL, oyentes, correr: limitador(4) }, () => ({ res, r, ej, decidir, avisos, limites }));
+  assert.deepStrictEqual(avisos, []); return { ejs, limites, de: (k) => res.filter((x) => x.regla === k) };
 }
 test('menu só com o rato: falha provada, e o foco passa por trás do painel', { timeout: 60000 }, async () => {
   const { de, ejs } = await correr('/rato'); assert.deepStrictEqual(de('menu-raton').map((x) => x.veredicto), ['fallo']); assert.match(de('menu-raton')[0].mensaje, /Entrada um/);
@@ -40,7 +48,7 @@ test('página bem feita: menu com botão, salto, títulos e etiqueta não dão n
 });
 test('escrita, atalho, título visual e campo sem etiqueta: assinalados; o servidor não recebe nenhum envio', { timeout: 60000 }, async () => {
   pedidos.length = 0; const { de } = await correr('/envia');
-  assert.deepStrictEqual(de('escribir-cambia').map((x) => x.veredicto), ['fallo']); assert.match(de('escribir-cambia')[0].mensaje, /pierde el foco.*envío automático/);
+  assert.deepStrictEqual(de('escribir-cambia').map((x) => [x.veredicto, x.probable]), [['revisar', true]]); assert.match(de('escribir-cambia')[0].mensaje, /pierde el foco.*envío automático/);
   assert.strictEqual(de('atajo-global').length, 1); assert.match(de('titulo-visual')[0].mensaje, /28 px/); assert.strictEqual(de('titulo-visual').length, 1); assert.match(de('campo-sin-etiqueta')[0].mensaje, /Pesquisar/);
   await correr('/age'); // um clique que envia e navega
   assert.deepStrictEqual(pedidos.filter((p) => !/^GET \/(envia|age|favicon\.ico)$/.test(p)), []);
@@ -49,4 +57,20 @@ test('indicador de foco: prova só se nada muda no ecrã; o cursor de um campo c
   const { ctx, page } = await abrir({ url: '/foco' }, { width: 800, height: 600 }); await page.evaluate(localizador.FONTE); await page.keyboard.press('Shift');
   const v = {}; for (const id of 'abcd') v[id] = await indicadorFoco(page, await page.evaluate((i) => window.__xp(document.getElementById(i)), id)); await ctx.close();
   assert.deepStrictEqual([v.a.visible, v.a.probado, v.b.visible, v.c.visible, v.d.visible, v.d.probado], [false, true, true, true, false, false]);
+});
+test('nenhum canal sai: janela, moldura, imagem, WebSocket, fetch de leitura; e o que ficou por ver é declarado', { timeout: 90000 }, async () => {
+  pedidos.length = 0; const { limites, ejs } = await correr('/canais');
+  assert.deepStrictEqual(pedidos.filter((p) => /sai-|mensagem/.test(p)), []); assert.ok(pedidos.includes('WS /ws'), 'a ligação da própria página existe');
+  assert.ok(limites.some((l) => /menus: 1 controlo pediu/.test(l)), limites.join()); assert.ok(limites.some((l) => /por precaução/.test(l))); assert.ok(limites.some((l) => /^escrita: ao escrever/.test(l)));
+  assert.strictEqual(ejs['escribir-cambia'], 'warning'); assert.strictEqual(ejs['menu-raton'], 'warning');
+});
+test('menu só com o rato: não se dá por provado se há alternativa por teclado ou se a página muda sozinha', { timeout: 60000 }, async () => {
+  const [a, c, s] = await Promise.all(['/alternativa', '/carrossel', '/semtipo'].map(correr));
+  assert.deepStrictEqual(a.de('menu-raton').map((x) => x.veredicto), ['revisar']); assert.ok(c.de('menu-raton').every((x) => x.veredicto === 'revisar'));
+  assert.strictEqual(s.ejs['menu-raton'], 'passed', 'um <button> sem type, fora de um formulário, também se abre');
+});
+test('foco fora do ecrã: uma ligação de salto com transição não é falha; uma que nunca entra é', { timeout: 60000 }, async () => {
+  const teclado = require('../src/motores/teclado'), ctx = await b.newContext({ viewport: { width: 900, height: 600 } }), page = await ctx.newPage(); await ctx.addInitScript(`${localizador.FONTE}\n${carregar.FONTE_CALMA}`); await page.goto(`${base}/salto`);
+  await page.evaluate(complementares.UTIL); const p = await teclado.percorrer(page, { medir: complementares.MEDIR }); await ctx.close();
+  assert.deepStrictEqual(p.pasos.map((f) => [f.nombre, f.fuera]), [['Saltar', false], ['Escondida', true], ['Normal', false]]);
 });

@@ -101,6 +101,7 @@ function consolidar({ paginas, porPagina, sensibles, descartes, base, nvda }) {
     }
     // Desacuerdo: otra herramienta da correcto el mismo elemento en la misma regla ACT
     const otra = r.herramienta === 'qualweb' ? 'axe' : 'qualweb', desacuerdo = !!(r.act && r.elemento.xpath && correctos.has(`${r.pagina}|${r.elemento.xpath}|${r.act}|${otra}`));
+    if (desacuerdo) r.desacuerdo = true;
     const prueba = decidir(r, { completas, desacuerdo, contraste: CONTRASTE.has(r.regla) });
     if (prueba) { r.decision = prueba; continue; }
     const cat = sensibles.categorias.find((c) => c.reglas.includes(r.regla) && (!c.condicion || (c.condicion === 'sobre-imagen' && sinMedidaFiable(r.medida))));

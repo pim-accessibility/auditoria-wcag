@@ -167,8 +167,17 @@ test('contraste: alfa, opacidade, oklch e text-fill-color', async () => {
 });
 test('contraste: o pior decil conta fundos claros e escuros', async () => {
   // Texto cinzento sobre metade preto e metade branco: só o rácio por píxel vê o pior dos dois
-  const p = await com('<p style="color:#808080;width:400px;background:linear-gradient(90deg,#000 80%,#fff 80%)">texto</p>'); const m = await medirContraste(p, X('p[1]'));
+  const p = await com('<p style="color:#808080;width:400px;background:linear-gradient(90deg,#000 80%,#fff 80%)"><span style="display:inline-block;width:400px;text-align:justify;text-align-last:justify">texto de lado a lado</span></p>'); const m = await medirContraste(p, X('p[1]'));
   assert.ok(m.sobreImagen && Math.abs(m.p90 - 3.95) < 0.05 && Math.abs(m.mediana - 5.32) < 0.05, JSON.stringify(m));
+});
+test('contraste: só conta o fundo debaixo das letras, nos dois sentidos', async () => {
+  const f = (a, b) => `background:linear-gradient(90deg,${a} 50%,${b} 50%);width:800px;margin:0;color:#fff`;
+  const p = await com(`<h1 style="${f('#000', '#fff')}">Bem</h1><h1 style="${f('#fff', '#000')}">Mal</h1>`), [a, b] = [await medirContraste(p, X('h1[1]')), await medirContraste(p, X('h1[2]'))];
+  assert.deepStrictEqual([a.minima, a.zona, b.mediana, b.zona], [21, 'texto', 1, 'texto']);
+});
+test('contraste: sombra, texto tapado, controlo desativado e logótipo não se decidem', async () => {
+  const p = await com('<p style="text-shadow:0 0 3px #000">a</p><button disabled>b</button><p class="site-logo">c</p><div style="position:relative"><p>d</p><div style="position:absolute;inset:0;background:#eee"></div></div>');
+  for (const x of ['p[1]', 'button[1]', 'p[2]', 'div[1]/p[1]']) assert.strictEqual((await medirContraste(p, X(x))).inconclusa, true, x);
 });
 test('contraste: o que não se calcula com rigor sai inconcluso', async () => {
   const p = await com(`<div style="opacity:.5;background:#ff0"><p>a</p></div><p style="mix-blend-mode:multiply">b</p><p style="filter:blur(1px)">c</p><p style="background:linear-gradient(red,blue);-webkit-background-clip:text;color:transparent">d</p><p>e</p>`);

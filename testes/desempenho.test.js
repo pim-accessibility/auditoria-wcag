@@ -119,8 +119,8 @@ test('teclado: uma só passagem a 1366 serve todas as verificações, e a págin
   try {
     pedidos = []; const p = { indice: 0, url: `${base}/v1` }; await nav.verificar(p); const f = await nav.analizar(p, Promise.resolve({ resultados: [], correctos: [] }));
     assert.deepStrictEqual(vistas.sort(), [1366, 390]); assert.deepStrictEqual(f.avisos, []);
-    // Principal (a da verificação), 390, com movimento e as três da ampliação
-    assert.strictEqual(pedidos.filter((u) => u === '/v1').length, 6);
+    // Principal (a da verificação), 390, com movimento, as três da ampliação e as quatro da interação
+    assert.strictEqual(pedidos.filter((u) => u === '/v1').length, 10);
     assert.deepStrictEqual(regras(f).filter((r) => /trampa/.test(r)), ['playwright:trampa-teclado|passed', 'playwright:trampa-teclado|passed']);
     for (const r of ['foco-sin-indicador', 'orden-foco', 'foco-retirado', 'foco-invisible', 'cambio-al-foco', 'saltar-contenido']) assert.strictEqual(regras(f).filter((x) => x.startsWith(`playwright:${r}|`)).length, 1, r);
     assert.deepStrictEqual(f.resultados.filter((x) => x.codigoRegla === 'foco-retirado').map((x) => x.elemento.xpath), [X('a[3]')]);
@@ -162,7 +162,7 @@ test('página principal: se muda sozinha ou envelhece à espera do QualWeb, carr
   pedidos = []; const p = { indice: 0, url: `${base}/refresca` }; await nav.verificar(p); const f = await nav.analizar(p, depois(7000));
   assert.deepStrictEqual(f.avisos, []); assert.deepStrictEqual(regras(f).filter((r) => /reflow-320|barras/.test(r)), ['playwright:reflow-320|failed', 'playwright:barras-fijas-320x256|passed']);
   assert.deepStrictEqual(f.teclado.pasos.map((x) => x.xpath), [X('a[1]'), X('a[2]')]); assert.strictEqual(f.teclado.cambio, null);
-  pedidos = []; const v = { indice: 0, url: `${base}/v1` }; await nav.verificar(v); await nav.analizar(v, depois(11000)); assert.strictEqual(visitas('/v1'), 7, 'uma carga a mais: a principal passou da idade máxima');
+  pedidos = []; const v = { indice: 0, url: `${base}/v1` }; await nav.verificar(v); await nav.analizar(v, depois(11000)); assert.strictEqual(visitas('/v1'), 11, 'uma carga a mais: a principal passou da idade máxima');
 });
 test('página principal: colar o valor de prueba não altera a página que o teclado e o reflow medem', { timeout: 60000 }, async () => {
   const f = await nav.analizar({ indice: 0, url: `${base}/cola` }, { resultados: [], correctos: [] });

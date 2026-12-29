@@ -274,7 +274,7 @@ test('código de saída: 1 se falharem todos os formatos pedidos', () => {
   for (const [f, c] of [['pdf', 1], ['html,pdf', 0], ['pdf,xlsx', 0]]) { const r = sair(['--regenerar', path.join(dir, 'resultados.json'), '--formatos', f]); assert.strictEqual(r.status, c, f); assert.match(r.stderr, /ficheiro PDF/); }
 });
 test('cor definida sem a outra (T31): nunca confirma, mesmo com contraste baixo medido no elemento; o contraste, sim', () => {
-  const sensibles = require('../config/reglas-sensibles.json'), xpath = '/html[1]/body[1]/b[1]', el = { xpath, html: '<b>x</b>' }, medidas = { [xpath]: { sobreImagen: false, minimo: 4.5, p90: 3.88, mediana: 3.88 } };
+  const sensibles = require('../config/reglas-sensibles.json'), xpath = '/html[1]/body[1]/b[1]', el = { xpath, html: '<b>x</b>' }, medidas = { [xpath]: { sobreImagen: false, minimo: 4.5, p90: 3.88, minima: 3.88, mediana: 3.88, zona: 'texto' } };
   const d = cons([pp(0, { nav: [res(0, 'axe', 'color-contrast', ['1.4.3'], el)], qw: [res(0, 'qualweb', 'QW-WCAG-T31', ['1.4.3'], el)], medidas })], { sensibles });
   const est = (r) => d.registro.find((x) => x.regla === r).decision.estado; assert.strictEqual(est('axe:color-contrast'), 'confirmado'); assert.strictEqual(est('qualweb:QW-WCAG-T31'), 'descartado', 'já está no contraste');
   const so = cons([pp(0, { qw: [res(0, 'qualweb', 'QW-WCAG-T31', ['1.4.3'], el)], medidas })], { sensibles }); assert.strictEqual(so.registro[0].decision.estado, 'validar');
@@ -284,7 +284,7 @@ test('cor definida sem a outra (T31): nunca confirma, mesmo com contraste baixo 
 const umaDecisao = (r, o = {}) => cons([pp(0, { nav: r.herramienta === 'qualweb' ? [] : [r], qw: r.herramienta === 'qualweb' ? [r] : [], ...o })], { sensibles: SENS }).registro.find((x) => x.regla === r.regla).decision;
 test('contraste sobre imagem: a medição prova a falha ou o cumprimento; entre os dois, decide uma pessoa', () => {
   const x = '/html[1]/p[1]', r = res(0, 'axe', 'color-contrast', ['1.4.3'], { xpath: x }, { veredicto: 'revisar' }), com = (m) => umaDecisao(r, { medidas: { [x]: { sobreImagen: true, minimo: 4.5, ...m } } });
-  assert.deepStrictEqual([com({ p90: 2, mediana: 3 }).estado, com({ p90: 4.5, mediana: 6 }).estado, com({ p90: 2, mediana: 4.5 }).estado, com({ inconclusa: true, p90: null, mediana: null }).estado], ['confirmado', 'descartado', 'validar', 'validar']);
+  assert.deepStrictEqual([com({ p90: 2, minima: 1, mediana: 3, zona: 'texto' }).estado, com({ p90: 4.5, minima: 4.5, mediana: 6, zona: 'texto' }).estado, com({ p90: 2, minima: 1, mediana: 4.5, zona: 'texto' }).estado, com({ inconclusa: true, p90: null, mediana: null }).estado], ['confirmado', 'descartado', 'validar', 'validar']);
 });
 test('nome ausente: confirma com o axe, não com uma etiqueta oculta nem com desacordo; o QualWeb só acompanha', () => {
   const el = { xpath: '/html[1]/a[1]' }, a = (extra) => res(0, 'axe', 'link-name', ['2.4.4', '4.1.2'], el, { act: 'c487ae', ...extra });
@@ -308,4 +308,12 @@ test('texto alternativo: só fica por validar o que parece nome de ficheiro ou e
 test('texto só para leitores de ecrã cortado a 320 px: descartado; qualquer outro texto, por validar', () => {
   const f = (h) => umaDecisao(res(0, 'playwright', 'reflow-320', ['1.4.10'], { html: h }, { veredicto: 'revisar' })).estado;
   assert.deepStrictEqual([f('<span class="sr-only">Menu</span>'), f('<span class="a visually-hidden b">Menu</span>'), f('<span class="nav">sr-only</span>'), f('<span class="sr-only-x">M</span>')], ['descartado', 'descartado', 'validar', 'validar']);
+});
+test('decisão: uma medição antiga (caixa toda) ou com píxeis abaixo do mínimo nunca prova nem descarta; um defeito real não vira lembrete', () => {
+  const { decidir } = require('../src/decisao'), ctx = { completas: new Set(['0|playwright:saltar-bloques']), desacuerdo: false, contraste: true };
+  const c = (medida) => decidir({ regla: 'axe:color-contrast', veredicto: 'revisar', pagina: 0, elemento: { html: '<p>' }, medida: { minimo: 4.5, sobreImagen: true, ...medida } }, ctx);
+  assert.strictEqual(c({ p90: 2, mediana: 2 }), null); assert.strictEqual(c({ p90: 9, mediana: 9 }), null); assert.strictEqual(c({ p90: 9, mediana: 9, minima: 4, zona: 'texto' }), null);
+  assert.strictEqual(c({ p90: 9, mediana: 9, minima: 5, zona: 'texto' }).estado, 'descartado'); assert.strictEqual(c({ p90: 2, mediana: 2, minima: 1, zona: 'texto' }).estado, 'confirmado');
+  const t23 = (codigoResultado) => decidir({ regla: 'qualweb:QW-WCAG-T23', veredicto: 'fallo', codigoResultado, pagina: 0, elemento: {} }, { ...ctx, contraste: false });
+  assert.strictEqual(t23('F1'), null, 'a ligação aponta para um destino que não existe'); assert.strictEqual(t23('F5').motivo, 'tecnica-no-usada');
 });

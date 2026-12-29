@@ -100,7 +100,8 @@ jobs:
     needs: pedido
     if: needs.pedido.outputs.pdfs == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # Acima da soma dos prazos dos passos: um passo que se esgote ainda deixa publicar o que já há
+    timeout-minutes: 35
     # Se falhar, o relatório das páginas sai na mesma e a ficha diz que os PDF não foram validados
     continue-on-error: true
     permissions:
@@ -136,16 +137,27 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - id: recolher
         name: Transferir os PDF
+        timeout-minutes: 10
+        continue-on-error: true
         run: node scripts/github/pdfs.js "$RUNNER_TEMP/pedido.json" "$RUNNER_TEMP/pdfs"
       - name: Validar os PDF
-        if: steps.recolher.outputs.total != '0'
+        if: steps.recolher.outcome == 'success' && steps.recolher.outputs.total != '0'
+        timeout-minutes: 16
         working-directory: validador-pdf
         env:
           LINGUA: ${{ steps.recolher.outputs.lingua }}
+          VERAPDF: verapdf/cli@sha256:63368707c56282f201d51c04b6697e0f25ba80fae48a855955cecb31512f2d88 # v1.30.4
         run: |
           pip install -q -r requirements.txt
-          docker pull -q verapdf/cli
-          python -m validador validar "$RUNNER_TEMP/pdfs/pdf" --docker --idioma "$LINGUA" --relatorios "$RUNNER_TEMP/pdfs/relatorios" --aprovadas "$RUNNER_TEMP/aprovadas"
+          # Versão fixa, com a etiqueta que o validador usa
+          docker pull -q "$VERAPDF"
+          docker tag "$VERAPDF" verapdf/cli
+          # O validador termina com erro quando encontra falhas: o que conta é haver resultados
+          for p in "$RUNNER_TEMP"/pdfs/partes/*; do
+            timeout 13m python -m validador validar "$p" --docker --idioma "$LINGUA" --relatorios "$RUNNER_TEMP/pdfs/relatorios/$(basename "$p")" --aprovadas "$RUNNER_TEMP/aprovadas" > "$RUNNER_TEMP/validador-$(basename "$p").txt" 2>&1 &
+          done
+          wait
+          tail -n 3 "$RUNNER_TEMP"/validador-*.txt
       # Também depois de uma falha: a lista dos PDF encontrados fica gravada. Os próprios PDF não se publicam
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
@@ -154,6 +166,7 @@ jobs:
           path: |
             ${{ runner.temp }}/pdfs
             !${{ runner.temp }}/pdfs/pdf
+            !${{ runner.temp }}/pdfs/partes
           retention-days: 7
 
   # Cada lote analisa parte das páginas noutra máquina. Os pedidos pequenos sem NVDA não têm lotes: a fase «relatorio» faz tudo

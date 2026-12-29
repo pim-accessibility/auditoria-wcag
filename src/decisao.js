@@ -32,12 +32,13 @@ const descartar = (motivo, justificacion) => ({ estado: 'descartado', motivo, ju
 /** «completas»: conjunto de «página|regla» das verificações próprias que correram até ao fim. «desacuerdo»: outra ferramenta aprova o mesmo elemento */
 function decidir(r, { completas, desacuerdo, contraste }) {
   const rec = RECORDATORIOS.get(r.regla);
-  if (rec && (!rec.veredicto || rec.veredicto === r.veredicto) && !(rec.salvo && SALVO[rec.salvo](r)) && (!rec.sustituta || completas.has(`${r.pagina}|${rec.sustituta}`))) return { estado: 'recordatorio', motivo: 'solo-recordatorio' };
+  if (rec && (!rec.veredicto || rec.veredicto === r.veredicto) && !(rec.salvoCodigos && rec.salvoCodigos.includes(r.codigoResultado)) && !(rec.salvo && SALVO[rec.salvo](r)) && (!rec.sustituta || completas.has(`${r.pagina}|${rec.sustituta}`))) return { estado: 'recordatorio', motivo: r.veredicto === 'fallo' ? 'tecnica-no-usada' : 'solo-recordatorio' };
 
   const m = r.medida;
-  if (contraste && m && !m.inconclusa && typeof m.p90 === 'number') {
-    // p90: 90 % dos píxeis do fundo têm pelo menos este contraste
-    if (m.p90 >= m.minimo) return m.sobreImagen || r.veredicto === 'revisar' || r.regla === FUNDO_TEXTO ? descartar('medicion-cumple', TXT.cumple) : null;
+  // Só decide a medição feita debaixo das letras; a das versões antigas via a caixa toda e continua a ser só uma sugestão
+  if (contraste && m && !m.inconclusa && m.zona === 'texto') {
+    // Só se descarta se até o pior píxel debaixo do texto atingir o mínimo
+    if (m.minima >= m.minimo) return m.sobreImagen || r.veredicto === 'revisar' || r.regla === FUNDO_TEXTO ? descartar('medicion-cumple', TXT.cumple) : null;
     // Falha provada: também a mediana fica abaixo. Entre as duas, parte do fundo passa e outra não: decide uma pessoa
     if (r.regla !== FUNDO_TEXTO && m.mediana < m.minimo) return { estado: 'confirmado', motivo: 'medicion-prueba' };
     return null;
@@ -63,7 +64,7 @@ function rematar(registro) {
   for (const r of registro) {
     if (r.decision.estado !== 'validar' || !r.elemento.xpath) continue;
     const tem = (m) => r.criterios.some((c) => m.has(`${chave(r)}|${c}`));
-    if (CORROBORAN.has(r.regla) && r.veredicto === 'fallo' && r.decision.motivo !== 'desacuerdo' && tem(conf)) r.decision = { estado: 'confirmado', motivo: 'nombre-ausente' };
+    if (CORROBORAN.has(r.regla) && r.veredicto === 'fallo' && !r.desacuerdo && tem(conf)) r.decision = { estado: 'confirmado', motivo: 'nombre-ausente' };
     else if (CUBIERTAS.has(r.regla) && tem(directos)) r.decision = descartar('ya-tratado', TXT.cubierto);
   }
 }

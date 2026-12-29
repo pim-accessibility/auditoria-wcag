@@ -34,7 +34,9 @@ async function analisarLote({ pedido: p, lote, pasta }) {
 function juntarPdfs({ pedido: p, pasta, publicar, ficha }) {
   const ler = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { return null; } };
   const recolha = pasta ? ler(path.join(pasta, 'recolha.json')) : null, feitos = pasta && fs.existsSync(path.join(pasta, 'relatorios')) ? listar(path.join(pasta, 'relatorios')).filter((n) => /(^|\/)resultados\.json$/.test(n)).sort() : [];
-  const resultados = feitos.length ? ler(path.join(pasta, 'relatorios', feitos[feitos.length - 1])) : null, nome = `pdfs-${p.idioma}.html`;
+  // Um ficheiro por cada parte validada; um PDF de uma parte que falhou fica como «por analisar»
+  const lidos = feitos.map((n) => ler(path.join(pasta, 'relatorios', n))).filter((x) => x && Array.isArray(x.documentos));
+  const resultados = lidos.length ? { ...lidos[0], documentos: lidos.flatMap((x) => x.documentos).sort((a, z) => (a.nome < z.nome ? -1 : 1)), verapdf_versao: lidos.map((x) => x.verapdf_versao).find(Boolean) || '', verapdf_erro: lidos.map((x) => x.verapdf_erro).find(Boolean) || '' } : null, nome = `pdfs-${p.idioma}.html`;
   ficha.pdfs = relatorioPdfs.resumir(recolha, resultados);
   fs.writeFileSync(path.join(publicar, nome), relatorioPdfs.gerar({ recolha, resultados, idioma: p.idioma, projeto: p.projeto, data: new Date().toISOString().slice(0, 16).replace('T', ' ') }));
   return nome;

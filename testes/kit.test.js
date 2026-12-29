@@ -17,8 +17,8 @@ const MANUAL = {
     <div class="fixo">Texto numa caixa de altura fixa</div><div id="so">Só rato</div><p>Carregue no botão verde à direita.</p><div class="g"></div>
     <a class="t" href="/d">Ajuda<span class="dica">Dica que aparece</span></a><input class="fraco" aria-label="Nome"><button tabindex="3">Terceiro</button><div class="f"><span>um</span><span>dois</span></div>
     <a href="/perde" onfocus="this.blur()">Perde o foco</a><a href="/z">Depois</a><video src="v.mp4" controls></video><div id="gesto" style="width:50px;height:50px">x</div></main>
-    <script>so.addEventListener('click',()=>{});document.addEventListener('keydown',()=>{});gesto.addEventListener('touchmove',()=>{});window.addEventListener('devicemotion',()=>{})</script></body></html>`,
-  '/limpa': `<!doctype html><html lang="pt"><head><title>Limpa</title><style>body{font:1rem sans-serif}</style></head><body>${NAV([['b', 'Contas'], ['a', 'Início'], ['c', 'Fale connosco']])}<main><h1>Horário de atendimento</h1><p>Abrimos às nove horas.</p></main></body></html>`
+    <script>so.addEventListener('click',()=>{});document.addEventListener('keydown',(e)=>{if(e.key==='s')so.classList.toggle('aberto')});gesto.addEventListener('touchmove',()=>{});window.addEventListener('devicemotion',()=>{})</script></body></html>`,
+  '/limpa': `<!doctype html><html lang="pt"><head><title>Limpa</title><style>body{font:1rem sans-serif}</style></head><body>${NAV([['b', 'Contas'], ['a', 'Início'], ['c', 'Fale connosco']])}<main><h1>Horário de atendimento</h1><p>Abrimos às nove horas.</p></main><script>document.addEventListener('keydown',()=>{})</script></body></html>`
 };
 let srv, base, tmp;
 before(async () => {
@@ -53,12 +53,12 @@ test('auditoria: mantém o relatório quando uma página está bloqueada', { tim
   const r = JSON.parse(fs.readFileSync(path.join(tmp, 't1', 'resultados.json')));
   const estado = (id) => r.criterios.find((c) => c.id === id).estado;
   for (const id of ['1.4.3', '1.4.10', '3.1.1']) assert.strictEqual(estado(id), 'con-errores', id);
-  assert.strictEqual(estado('1.1.1'), 'por-validar');
+  assert.strictEqual(estado('1.1.1'), 'con-errores'); // <img> sem alt: o axe prova-o e nada o desmente
   assert.notStrictEqual(estado('2.1.2'), 'con-errores'); // foco dentro de um iframe não é armadilha
   assert.deepStrictEqual(r.lecturas[0].indicios.map((i) => i.indicio).sort(), ['nome-generico', 'sem-nome', 'sem-nome', 'sem-nome']);
   assert.strictEqual(r.lecturas[0].frases.at(-1).frase, 'end of document');
   const h = fs.readFileSync(path.join(pub, 'informe-pt.html'), 'utf8');
-  assert.match(h, /Páginas não analisadas/); assert.match(h, /Leitor de ecrã<\/h3>/); assert.doesNotMatch(h, /Teste <b>/);
+  assert.match(h, /Páginas não analisadas/); assert.match(h, /Leitor de ecrã<\/h\d>/); assert.doesNotMatch(h, /Teste <b>/);
   const val = JSON.parse(fs.readFileSync(path.join(pub, 'validacao.json'))); assert.strictEqual(val.criterios.length, 55); assert.ok(val.patrones.length && val.patrones.every((g) => h.includes(`id="t-${g.id}"`) && g.nombre.pt));
   for (const n of Object.values(f.ficheiros)) assert.ok(fs.statSync(path.join(pub, n)).size > 5000, n);
 });
@@ -79,11 +79,11 @@ test('complementares: assinala cada caso, não inventa casos e nunca confirma', 
   for (const x of novas) { assert.ok(casos.has(x), `falta ${x}`); assert.ok(!limpa.has(x), `falso alarme ${x}`); }
   assert.ok(r.problemas.some((p) => p.clave === 'navegacion-coherente') && r.problemas.some((p) => p.clave === 'identificacion-coherente'));
   assert.ok(r.registro.filter((x) => novas.includes(x.codigoRegla)).every((x) => x.decision.estado === 'validar'));
-  assert.deepStrictEqual(r.criterios.filter((c) => c.estado === 'no-testado').map((c) => c.id), ['2.3.1', '3.2.6', '3.3.7', '1.2.4', '3.3.3', '3.3.4', '4.1.3']); // 3.2.6: sem ligações de ajuda nas páginas de teste; os outros: a regra só pede verificação manual, não avalia
+  assert.deepStrictEqual(r.criterios.filter((c) => c.estado === 'no-testado').map((c) => c.id), ['2.3.1', '3.2.6', '3.3.1', '3.3.7', '1.2.4', '3.3.3', '3.3.4', '4.1.3']); // 3.2.6: sem ligações de ajuda nas páginas de teste; 3.3.1: só há um lembrete; os outros: a regra só pede verificação manual, não avalia
   assert.strictEqual(r.escalas[0].vistas.length, 4); assert.ok(r.teclados[0].pasos.length >= 9); assert.ok(r.teclados[0].pasos.some((p) => p.nombre === 'Depois'));
   assert.strictEqual(r.resumen.nvda.paginas, 1); assert.strictEqual(r.resumen.nvda.indicios, 1);
   assert.ok(fs.existsSync(path.join(pub, 'evidencias', 'p01-9002.jpg')));
-  const h = fs.readFileSync(path.join(pub, 'informe-es.html'), 'utf8'); for (const x of ['id="resumen"', 'id="problemas"', 'id="testes"', 'id="sem-problemas"', 'Teclado', 'Ampliación', 'Lector de pantalla']) assert.ok(h.includes(x), x); assert.doesNotMatch(h, /undefined/);
+  const h = fs.readFileSync(path.join(pub, 'informe-es.html'), 'utf8'); for (const x of ['id="resumen"', 'id="problemas"', 'id="criterios"', 'id="validacion"', 'id="conclusion"', 'Teclado', 'Ampliación', 'Lector de pantalla']) assert.ok(h.includes(x), x); assert.doesNotMatch(h, /undefined/);
 });
 test('nvda: deteta o fim da página, os indícios e a janela errada', async () => {
   const { recolher, lerPagina } = require('../scripts/nvda/ler'); const { indicio: iN } = require('../src/motores/nvda');
@@ -147,7 +147,7 @@ test('ficheiro HTML: percurso completo do pedido ao relatório, no formato de se
   const f = await executar({ pedido, trabalho: path.join(tmp, 't-html'), publicar: pub, nvda: nv });
   assert.strictEqual(f.estado, 'concluida', f.erro); assert.deepStrictEqual(f.urls, [final]); assert.strictEqual(f.resumen.paginas, 1); assert.ok(f.resumen.entradas.confirmado > 0); assert.strictEqual(f.resumen.nvda.paginas, 1);
   assert.deepStrictEqual(Object.keys(f.ficheiros), ['html', 'pdf', 'xlsx', 'zip']);
-  const h = fs.readFileSync(path.join(pub, 'informe-pt.html'), 'utf8'); for (const x of ['Problemas identificados', 'Testes manuais', 'Critérios não testados']) assert.ok(h.includes(x), x);
+  const h = fs.readFileSync(path.join(pub, 'informe-pt.html'), 'utf8'); for (const x of ['Identificação', 'Resumo executivo', 'Problemas</h2>', 'Critérios WCAG', 'Validação humana', 'Conclusão']) assert.ok(h.includes(x), x);
   assert.ok(h.includes(final)); assert.doesNotMatch(h, /127\.0\.0\.1/); assert.match(h, /Análise limitada em/); // x.png não veio com o ficheiro
   assert.deepStrictEqual(fs.readdirSync(pub).filter((x) => /\.html$/.test(x)), ['informe-pt.html']); assert.ok(!fs.readFileSync(path.join(pub, 'ficha.json'), 'utf8').includes('Texto fraco'));
   assert.strictEqual(JSON.parse(fs.readFileSync(path.join(pub, 'validacao.json'), 'utf8')).paginas[0].url, null);

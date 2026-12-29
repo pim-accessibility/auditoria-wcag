@@ -49,10 +49,20 @@ const INFO = (e) => {
     if (/text/.test(c.backgroundClip || c.webkitBackgroundClip || '')) motivo = motivo || 'background-clip: text';
     if (o < 1) { opacidad *= o; if (camino.slice(0, i + 1).some(comFundo) || pila.some((x) => a.contains(x) && !e.contains(x) && (comFundo(x) || /^(IMG|VIDEO|CANVAS|svg)$/.test(x.tagName)))) motivo = motivo || 'grupo con opacidad y fondo propio'; }
   });
+  if (s.textShadow !== 'none' || parseFloat(s.webkitTextStrokeWidth) > 0) motivo = motivo || 'sombra o contorno de texto';
+  // La 1.4.3 exime a los controles desactivados y a los logotipos
+  if (e.closest(':disabled,[aria-disabled=true]') || (e.closest('label') && e.closest('label').control && e.closest('label').control.disabled)) motivo = motivo || 'control desactivado';
+  if (e.closest('[class*=logo i],[id*=logo i]')) motivo = motivo || 'posible logotipo';
   const css = s.webkitTextFillColor || s.color, cor = window.__cor(css);
+  // Líneas de texto del propio elemento (o de los descendientes del mismo color): solo cuenta el fondo que hay debajo de las letras
+  const nodos = (x, hijos) => { const w = document.createTreeWalker(x, 4), l = []; for (let n = w.nextNode(); n; n = w.nextNode()) if (n.textContent.trim() && (hijos ? (getComputedStyle(n.parentElement).webkitTextFillColor || getComputedStyle(n.parentElement).color) === css : n.parentNode === x)) l.push(n); return l; };
+  const propios = nodos(e, false), lineas = [];
+  for (const n of propios.length ? propios : nodos(e, true)) { const g = document.createRange(), t = n.textContent; g.setStart(n, t.length - t.trimStart().length); g.setEnd(n, t.trimEnd().length); for (const q of g.getClientRects()) if (q.width >= 1 && q.height >= 1) lineas.push({ x: q.left - r.left, y: q.top - r.top, w: q.width, h: q.height }); }
+  // Otro elemento (un aviso, un panel) puede tapar el texto: lo fotografiado no sería su fondo
+  if (lineas.slice(0, 5).some((q) => { const t = document.elementFromPoint(r.left + q.x + q.w / 2, r.top + q.y + q.h / 2); return t && t !== e && !e.contains(t) && !t.contains(e); })) motivo = motivo || 'texto tapado por otro elemento';
   if (e.namespaceURI !== 'http://www.w3.org/1999/xhtml') motivo = motivo || 'texto SVG';
   if (!cor) motivo = motivo || 'color no interpretable'; else if (cor.a * opacidad < 0.02) motivo = motivo || 'texto transparente';
-  return { motivo, cor, opacidad: opacidad, color: css, grande: fs >= 24 || (fs >= 18.66 && fw >= 700), sobreImagen: sobre };
+  return { motivo, cor, opacidad: opacidad, color: css, grande: fs >= 24 || (fs >= 18.66 && fw >= 700), sobreImagen: sobre, lineas };
 };
 // Texto oculto para fotografiar solo el fondo real; se guarda el atributo style exacto de cada nodo
 const OCULTAR = (e) => { const l = window.__estilos = []; for (const n of [e, ...e.querySelectorAll('*')]) { if (!n.style) continue; l.push([n, n.getAttribute('style')]); for (const [k, v] of [['transition', 'none'], ['color', 'transparent'], ['-webkit-text-fill-color', 'transparent'], ['text-shadow', 'none']]) n.style.setProperty(k, v, 'important'); } };
@@ -73,14 +83,22 @@ async function medirContraste(page, xpath) {
     try { await el.evaluate(OCULTAR); png = PNG.sync.read(await page.screenshot({ clip: caja, animations: 'disabled' })); }
     finally { await el.evaluate(REPONER); }
     const { pre, a } = info.cor, o = info.opacidad, resto = 1 - a * o, R = [];
+    // Máscara con las líneas de texto, en píxeles de la captura
+    const ex = png.width / caja.width, ey = png.height / caja.height, dentro = new Uint8Array(png.width * png.height); let hay = false;
+    for (const q of info.lineas) {
+      const x0 = Math.max(0, Math.floor((b.x + q.x - x) * ex)), x1 = Math.min(png.width, Math.ceil((b.x + q.x + q.w - x) * ex)), y0 = Math.max(0, Math.floor((b.y + q.y - y) * ey)), y1 = Math.min(png.height, Math.ceil((b.y + q.y + q.h - y) * ey));
+      for (let j = y0; j < y1; j++) for (let k = x0; k < x1; k++) { dentro[j * png.width + k] = 1; hay = true; }
+    }
     for (let i = 0; i < png.data.length; i += 4) {
+      if (hay && !dentro[i / 4]) continue;
       const [r, g, z] = [png.data[i], png.data[i + 1], png.data[i + 2]];
       R.push(razon(lum(pre[0] * o + r * resto, pre[1] * o + g * resto, pre[2] * o + z * resto), lum(r, g, z)));
     }
     R.sort((p, q) => p - q);
     const p = (q) => +R[Math.min(R.length - 1, Math.floor(R.length * q))].toFixed(2);
     // p90: el 90 % de los píxeles del fondo tiene al menos este contraste
-    return { ...base, p90: p(0.1), mediana: p(0.5) };
+    // «zona: texto»: solo así la medición sirve de prueba; «minima» es el peor píxel debajo del texto
+    return { ...base, p90: p(0.1), mediana: p(0.5), minima: p(0), ...(hay ? { zona: 'texto' } : {}) };
   } finally { await el.dispose().catch(() => {}); }
 }
 

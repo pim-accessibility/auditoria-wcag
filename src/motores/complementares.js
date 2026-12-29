@@ -54,7 +54,8 @@ const PWX = {
 const UTIL = `${FONTE_COR}
 window.__u = {
   html: (e, n) => e.outerHTML.slice(0, n || 300),
-  el: (e) => ({ xpath: window.__xp(e), html: e.outerHTML.slice(0, 300) }),
+  // Sem o interior dos ícones: o texto do elemento tem de caber no que se guarda
+  el: (e) => ({ xpath: window.__xp(e), html: e.outerHTML.replace(/<!--[\\s\\S]*?-->/g, '').replace(/(<svg\\b[^>]*>)[\\s\\S]*?<\\/svg>/gi, '$1</svg>').slice(0, 300) }),
   visible: (e) => { const r = e.getBoundingClientRect(); if (r.width < 2 || r.height < 2) return false; const s = getComputedStyle(e); return s.visibility !== 'hidden' && s.display !== 'none' && Number(s.opacity) > 0.05; },
   foco: 'a[href],button,input:not([type=hidden]),select,textarea,summary,iframe,audio[controls],video[controls],[contenteditable=""],[contenteditable=true],[tabindex]',
   nombre: (e) => { const t = (x) => (x || '').replace(/\\s+/g, ' ').trim(); const l = e.getAttribute('aria-labelledby'); return (l && t(l.split(/\\s+/).map((i) => (e.getRootNode().getElementById(i) || {}).textContent || '').join(' '))) || t(e.getAttribute('aria-label')) || (e.labels && t([...e.labels].map((x) => x.textContent).join(' '))) || (/^(INPUT)$/.test(e.tagName) && /^(submit|button|reset)$/.test(e.type) ? t(e.value) : '') || t(e.textContent) || t([...e.querySelectorAll('img[alt],svg title')].map((x) => x.getAttribute('alt') || x.textContent).join(' ')) || t(e.getAttribute('alt')) || t(e.getAttribute('title')) || t(e.getAttribute('placeholder')); },
@@ -92,6 +93,8 @@ async function oyentes(ctx, page) {
 
 // Corre na página em cada paragem do foco (ver teclado.js)
 const MEDIR = (e, T) => {
+  // Uma ligação de salto que entra com transição só se mede no fim dela
+  for (let a = e; a; a = T.pai(a)) for (const t of a.getAnimations ? a.getAnimations() : []) if (window.CSSTransition && t instanceof CSSTransition) try { t.finish(); } catch (x) { /* já acabou */ }
   const u = window.__u, d = T.desl(e), r = e.getBoundingClientRect(), s = getComputedStyle(e), x = r.left + d.x + scrollX, y = r.top + d.y + scrollY;
   let op = 1, fijo = false; for (let a = e; a; a = T.pai(a)) { const c = getComputedStyle(a); op *= Number(c.opacity); if (/fixed|sticky/.test(c.position)) fijo = true; }
   return { papel: u.papel(e), nombre: u.nombre(e).slice(0, 120), x: Math.round(x), y: Math.round(y), ancho: Math.round(r.width), alto: Math.round(r.height), tabindex: e.tabIndex, fijo,
@@ -124,13 +127,13 @@ async function analizar({ abrir, pagina, viewport, r, ej: ejFora, avisos: avisos
   const out = { teclado: null, escala: null, navegacion: null, capturas: [] };
   // Uma etapa que não chega ao fim deixa um aviso e não perde as outras
   const salvar = (nombre, x) => x.catch((e) => { const c = caderno(r); c.avisos.push(`${nombre}: ${curto(e)}`); return c; });
-  const interacao = caderno(r);
   const partes = await Promise.all([
     salvar('página', correr(() => etapaPagina({ abrir, pagina, viewport, r, out }))),
     salvar('teclado', Promise.resolve(recorrido).then((x) => etapaTeclado({ dados: x ? async () => x : () => correr(() => percorrerTeclado(abrir, pagina, viewport)), r, out }))),
     salvar('ampliação', Promise.resolve(depois).then(() => etapaAmpliacao({ abrir, pagina, r, out, correr }))),
-    Promise.resolve(depois).then(() => interagir({ abrir, pagina, viewport, util: UTIL, oyentes, correr }, { ...interacao, r })).then(() => interacao)
+    Promise.resolve(depois).then(() => interagir({ abrir, pagina, viewport, util: UTIL, oyentes, correr }, () => ({ ...caderno(r), r })))
   ]);
+  partes.push(...partes.pop()); // a interação devolve um registo por cada parte, sempre pela mesma ordem
   for (const c of partes) { c.ejs.forEach((x) => ejFora(...x)); avisosFora.push(...c.avisos); limitesFora.push(...c.limites); }
   return { resultados: partes.flatMap((c) => c.res), ...out };
 }
@@ -256,7 +259,7 @@ async function etapaTeclado({ dados, r, out }) {
     p.pasos.forEach((f, i) => { const a = p.pasos[i - 1]; if (f.tabindex > 0) saltos.push({ ...f, i, m: `tabindex="${f.tabindex}": altera el orden natural.` }); else if (a && !a.fijo && !f.fijo && !a.oculto && !f.oculto && f.y + f.alto < a.y - 40 && f.x <= a.x + 5) saltos.push({ ...f, i, m: `El foco retrocede: pasa de y=${a.y} px a y=${f.y} px sin cambiar de columna.` }); });
     decidir('orden-foco', saltos, (i) => i.m, p.pasos.length > 0, n);
     decidir('foco-retirado', p.pasos.filter((f) => f.retirado), 'Recibe el foco con Tab y lo pierde de inmediato (por ejemplo, onfocus="blur()"): no se puede activar con teclado.', p.pasos.length > 0, n);
-    decidir('foco-invisible', p.pasos.filter((f) => f.oculto && f.papel !== 'iframe').map((f) => (f.fuera && !f.retirado ? { ...f, veredicto: 'fallo' } : f)), (f) => (f.veredicto ? 'Recibe el foco con Tab estando fuera de la pantalla, y la página no lo trae a la vista.' : 'Recibe el foco y no se ve en pantalla.'), p.pasos.length > 0, n);
+    decidir('foco-invisible', p.pasos.filter((f) => f.oculto && f.papel !== 'iframe').map((f) => (f.fuera && !f.retirado && !/^<a\b[^>]*\shref=["']?#/i.test(f.html || '') ? { ...f, veredicto: 'fallo' } : f)), (f) => (f.veredicto ? 'Recibe el foco con Tab estando fuera de la pantalla, y la página no lo trae a la vista.' : 'Recibe el foco y no se ve en pantalla.'), p.pasos.length > 0, n);
     const u = p.pasos[p.pasos.length - 1];
     if (p.cambio) res.push(r('cambio-al-foco', { veredicto: 'revisar', mensaje: p.cambio === 'url' ? 'La página cambió de dirección al avanzar con Tab.' : 'Se abrió una ventana al avanzar con Tab.', elemento: p.causa ? p.causa : u ? { xpath: u.xpath, html: u.html } : { xpath: '/html[1]', html: '<html>' } }));
     ej('cambio-al-foco', p.cambio || p.truncado ? 'warning' : p.pasos.length ? 'passed' : 'inapplicable', {});

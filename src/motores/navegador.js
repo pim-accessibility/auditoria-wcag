@@ -217,7 +217,7 @@ async function crear({ chrome, viewport, leitor = true, limite: correr = limitad
           const tieneTexto = (e) => [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
           for (const e of document.querySelectorAll('body *')) {
             if (out.length > MAX) break;
-            if (!tieneTexto(e) || /^(SCRIPT|STYLE|NOSCRIPT|OPTION|TITLE)$/.test(e.tagName)) continue;
+            if (!tieneTexto(e) || /^(SCRIPT|STYLE|NOSCRIPT|OPTION|TITLE)$/.test(e.tagName) || e.closest(':disabled,[aria-disabled=true]')) continue;
             const r = e.getBoundingClientRect();
             // También cuenta la opacidad de los antepasados: las diapositivas ocultas de un carrusel no son texto visible
             if (r.width < 2 || r.height < 2 || !e.checkVisibility({ visibilityProperty: true, opacityProperty: true })) continue;

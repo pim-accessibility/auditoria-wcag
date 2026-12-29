@@ -50,14 +50,22 @@ A página não pede nem guarda palavras-passe ou tokens: o pedido é criado com 
 
 | Teste | Como | Onde aparece |
 | --- | --- | --- |
-| Regras automáticas | QualWeb e axe-core | «Problemas identificados» |
-| Teclado | Percurso com Tab: ordem, nomes, foco visível, foco tapado, armadilhas e elementos só para rato | «Testes manuais»; percurso completo no Excel |
-| Font scaling | Zoom a 200 %, só texto a 200 % (1.4.4) e espaçamento do texto (1.4.12) | «Testes manuais», com ligação para as capturas |
-| NVDA | Leitura contínua, títulos e Tab com o NVDA real, em Windows | «Testes manuais»; transcrição no Excel |
-| Leitor virtual | Simulador, em todas as auditorias | «Testes manuais»; transcrição no Excel |
-| 55 critérios A e AA | Estado de cada um e o que verificar manualmente | Últimas secções do relatório; como verificar cada um, no Excel |
+| Regras automáticas | QualWeb e axe-core | «Problemas» |
+| Teclado | Percurso com Tab: ordem, nomes, foco visível, foco tapado, armadilhas e elementos só para rato | «Validação humana»; percurso completo no Excel |
+| Font scaling | Zoom a 200 %, só texto a 200 % (1.4.4) e espaçamento do texto (1.4.12) | «Validação humana», com ligação para as capturas |
+| NVDA | Leitura contínua, títulos e Tab com o NVDA real, em Windows | «Validação humana»; transcrição no Excel |
+| Leitor virtual | Simulador, em todas as auditorias | «Validação humana»; transcrição no Excel |
+| 55 critérios A e AA | Estado de cada um e o que verificar manualmente | «Critérios WCAG» e «Validação humana» |
+| Interação | Abre menus, percorre-os com Tab e escreve uma letra nos campos de pesquisa, sem enviar nada | «Problemas» |
+| PDF ligados | veraPDF e regras próprias do [validador-pdf](https://github.com/pim-accessibility/validador-pdf), só no GitHub | Relatório próprio, à parte |
 
-**Nenhuma ferramenta valida sozinha os 55 critérios.** As verificações próprias só assinalam casos «a validar», como armadilhas de teclado (2.1.2) e colar bloqueado em campos de autenticação (3.3.8). A exceção é o reflow (1.4.10): se a página se desloca na horizontal a 320 px por causa de conteúdo sem exceção no critério, é um **erro confirmado**. Tabelas de dados, imagens, vídeos, mapas e outros conteúdos que podem ter exceção ficam «a validar». O tamanho dos alvos (regra `target-size` do axe, 2.5.8) também fica «a validar». O kit não envia formulários nem carrega em botões, por isso erros de formulário, diálogos e mensagens de estado precisam de teste manual.
+**Nenhuma ferramenta valida sozinha os 55 critérios.** Uma falha só fica com **prova automática** quando foi medida na página ou detetada por uma regra que não deixa dúvidas: contraste medido debaixo das letras, nome acessível ausente, deslocamento horizontal a 320 px, conteúdo que só abre com o rato sem outro acesso por teclado, e foco fora do ecrã ou sem nenhuma mudança visível. O resto fica «por validar», por exemplo campos que mudam o foco ao escrever, armadilhas de teclado, tamanho dos alvos e tabelas que se deslocam na horizontal.
+
+**Interação sem envios.** A ferramenta clica em controlos que abrem conteúdo e escreve uma letra em até três campos de texto. Nas cargas em que interage, depois de a página abrir bloqueia todos os pedidos ao servidor, mesmo os de leitura, e não a deixa navegar nem abrir janelas. O que um menu só fosse buscar ao servidor não se vê, e o relatório diz-o. Não toca em controlos com nomes como «Apagar», «Sair», «Comprar» ou «Aceitar», nem em formulários com palavra-passe. Erros de formulário e mensagens de estado continuam a precisar de teste manual.
+
+### PDF ligados nas páginas
+
+No GitHub, os PDF ligados nas páginas são transferidos e validados numa tarefa à parte, ao mesmo tempo que as páginas. Têm relatório próprio (`pdfs-es.html` ou `pdfs-pt.html`). Um PDF reconhece-se pelo conteúdo, mesmo que o endereço não acabe em `.pdf`. Limites: 200 ligações, 150 PDF, 30 MB por ficheiro, 400 MB no total, 8 minutos para transferir e 13 para validar. O que ficar de fora aparece no relatório. Se esta tarefa falhar, o relatório das páginas sai na mesma. Desativa-se no formulário.
 
 ## Testes manuais e relatório final
 
@@ -88,7 +96,7 @@ Corre num Windows do GitHub através do [Guidepup](https://github.com/guidepup/g
 
 ## Leitor de ecrã virtual
 
-Percorre cada página com o [Guidepup Virtual Screen Reader](https://github.com/guidepup/virtual-screen-reader) e recolhe os indícios (elementos sem nome e ligações com texto genérico), que aparecem no relatório em «Testes manuais», e a transcrição, que fica no Excel. Os títulos e as regiões ficam em `resultados.json`. É um simulador: os indícios não alteram o estado dos critérios nem substituem o teste com NVDA ou VoiceOver. Desativa-se no formulário ou com `--sem-leitor`.
+Percorre cada página com o [Guidepup Virtual Screen Reader](https://github.com/guidepup/virtual-screen-reader) e recolhe os indícios (elementos sem nome e ligações com texto genérico), que aparecem no relatório em «Validação humana», e a transcrição, que fica no Excel. Os títulos e as regiões ficam em `resultados.json`. É um simulador: os indícios não alteram o estado dos critérios nem substituem o teste com NVDA ou VoiceOver. Desativa-se no formulário ou com `--sem-leitor`.
 
 ## Instalação no computador (uma única vez)
 
@@ -205,9 +213,9 @@ Na pasta de saída:
 
 | Ficheiro | Conteúdo |
 | --- | --- |
-| `informe-es.html` (ou `informe-pt.html`) | Relatório principal, em cinco secções: resumo, problemas identificados, testes manuais (teclado, ampliação e leitor de ecrã), critérios sem problemas identificados e critérios não testados. As secções sem resultados não aparecem |
-| `informe-es.pdf` | O mesmo relatório impresso (PDF com etiquetas) |
-| `informe-es.xlsx` | Primeiro as mesmas cinco secções do relatório, com os mesmos números; depois o detalhe técnico: Estado dos 55 critérios, Problemas por página, Ocorrências, Descartados, Boas práticas, Registo completo, Regras executadas e Versões. As colunas de severidade, estado de trabalho e validação do auditor têm listas para preencher |
+| `informe-es.html` (ou `informe-pt.html`) | Relatório principal: identificação, resumo executivo, problemas (com localização, evidência e recomendação), critérios, validação humana e conclusão. O detalhe técnico de cada problema abre-se a pedido |
+| `informe-es.pdf` | O mesmo relatório impresso (PDF com etiquetas), sem o detalhe técnico |
+| `informe-es.xlsx` | Primeiro o resumo, os problemas, os testes e os critérios, com os mesmos números do relatório; depois o detalhe técnico: Estado dos 55 critérios, Problemas por página, Ocorrências, Descartados, Boas práticas, Registo completo, Regras executadas e Versões. As colunas de severidade, estado de trabalho e validação do auditor têm listas para preencher |
 | `resultados.json` | Todos os dados, para integrações e para `--regenerar` |
 | `evidencias/` | Capturas de ecrã dos problemas e `indice.json` |
 
@@ -220,19 +228,25 @@ Cada resultado bruto fica no **Registo completo** com a ferramenta, a versão, a
 ## Como se decide o estado de cada resultado
 
 1. **Critério:** o da regra; se a regra não tem critério, o da regra axe com o mesmo ID ACT; se continua sem critério, vai para «Boas práticas». Regras só AAA e só 4.1.1 (obsoleto) ficam fora do âmbito A/AA. As regras atómicas do QualWeb são substituídas pela regra composta.
-2. **Regra sensível** (`config/reglas-sensibles.json`): fica sempre **A validar**, com a evidência e, no contraste sobre imagem, a medição em píxeis como sugestão.
-3. **Descarte configurado** (`config/descartes.json`): fica **Descartado**, com a justificação.
-4. **Aviso ou resultado incompleto** da ferramenta, técnica WCAG suficiente não aplicada ou boa prática do QualWeb: **A validar**.
-5. **Desacordo:** uma ferramenta falha e a outra dá o mesmo elemento como correto na mesma regra ACT: **A validar**.
-6. **Contraste:** se a medição em píxeis contradiz a falha ou é inconclusiva: **A validar**.
-7. **Restantes falhas:** **Erro confirmado**.
+2. **Lembrete** (`config/decision.json`): a ferramenta só pede uma verificação manual, sem apontar nenhum defeito. Não é um problema; fica no registo e o critério continua em revisão manual.
+3. **Prova já recolhida** (`src/decisao.js`):
+   - Contraste medido em píxeis: **Falha com prova automática** se a mediana, debaixo das letras, ficar abaixo do mínimo; **Descartado** se todo o fundo debaixo das letras o atingir e a regra não conseguia decidir; entre os dois, **A validar**. Texto com sombra, tapado, desativado ou de logótipo fica **A validar**.
+   - Nome acessível ausente segundo o axe, sem desacordo do QualWeb: **Falha com prova automática**.
+   - Regra indireta num elemento que outra regra já trata no mesmo critério: **Descartado**.
+4. **Regra sensível** (`config/reglas-sensibles.json`): sem prova direta, fica **A validar**.
+5. **Descarte configurado** (`config/descartes.json`): fica **Descartado**, com a justificação.
+6. **Aviso ou resultado incompleto** da ferramenta, técnica WCAG suficiente não aplicada ou boa prática do QualWeb: **A validar**. Se a medição apontar para um erro, aparece como «Falha provável».
+7. **Desacordo:** uma ferramenta falha e a outra dá o mesmo elemento como correto na mesma regra ACT: **A validar**.
+8. **Contraste:** se a medição em píxeis contradiz a falha ou é inconclusiva: **A validar**.
+9. **Restantes falhas:** **Falha com prova automática**.
 
 Os resultados iguais (mesma página, mesmo elemento, mesmo critério, mesma regra ACT ou regra, mesmo estado) fundem-se num problema com várias fontes.
 
 ## Configuração
 
 - `config/criterios.json`: os 55 critérios com nome, impacto e recomendação em es e pt, cobertura e severidade proposta. Os nomes devem ser revistos com as traduções autorizadas antes de um relatório formal.
-- `config/reglas-sensibles.json`: categorias de regras que exigem sempre validação manual (contraste sobre imagem, foco, finalidade das ligações, nomes acessíveis, componentes interativos e exceções do critério que a ferramenta não verifica).
+- `config/reglas-sensibles.json`: categorias de regras que exigem validação manual, salvo prova direta (contraste sobre imagem, foco, finalidade das ligações, nomes acessíveis, componentes interativos e exceções do critério que a ferramenta não verifica).
+- `config/decision.json`: lembretes que não contam como problema e regras cuja falha se pode provar.
 - `config/descartes.json`: descartes automáticos com justificação.
 
 ## Testes
@@ -241,7 +255,8 @@ Os resultados iguais (mesma página, mesmo elemento, mesmo critério, mesma regr
 
 ## Limitações
 
-- Avalia o estado da página depois de carregar. Erros de formulário, diálogos abertos e passos de compra precisam de recorridos próprios (fora deste MVP).
+- Avalia a página depois de carregar e os menus que consegue abrir (até oito). Erros de formulário e passos de compra precisam de teste manual.
+- Uma mudança na regra de decisão muda o identificador do problema: ao regenerar uma auditoria antiga, as decisões manuais já tomadas ficam «a reconfirmar».
 - O QualWeb está mapeado para a WCAG 2.1. Os critérios novos da 2.2 vêm das verificações Playwright e do axe, ou ficam para validação manual.
 - O VoiceOver não está incluído.
 - Alguns sites bloqueiam servidores na cloud. Essas páginas aparecem como «não analisadas», com o motivo, e nunca como resultados.

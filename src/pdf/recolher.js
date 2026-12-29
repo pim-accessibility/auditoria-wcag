@@ -4,7 +4,7 @@
 const fs = require('fs'); const path = require('path');
 const carregar = require('../carregar');
 
-const LIMITES = { candidatos: 200, pdfs: 150, bytes: 30 * 1024 * 1024, total: 400 * 1024 * 1024, prazo: 45000, simultaneos: 4 };
+const LIMITES = { candidatos: 200, pdfs: 150, bytes: 30 * 1024 * 1024, total: 400 * 1024 * 1024, prazo: 45000, duracao: 8 * 60000, simultaneos: 4 };
 const PISTA_URL = /\.pdf(?:$|[?#])|\/(?:files?|downloads?|descargas?|transferencias?|attachments?|adjuntos?|anexos?|documentos?|documents?)(?:\/|$|\?)|[?&](?:file|download|attachment|doc)=/i;
 const PISTA_TEXTO = /\bpdf\b|descargar|descarregar|transferir|download/i, OUTRO = /\.(?:jpe?g|png|gif|svg|webp|zip|rar|docx?|xlsx?|pptx?|odt|ods|mp[34]|css|js|xml|ics|epub)(?:$|[?#])/i;
 
@@ -43,28 +43,42 @@ async function transferir(url, limites, cookies) {
 }
 
 /** paginas: [url]; contexto: contexto do browser; pasta: onde ficam os PDF. Devolve { pdfs, falhas, paginasFalhadas, limites, lingua } */
-async function recolher({ urls, contexto, pasta, limites: l = {}, progresso = () => {} }) {
-  const lim = { ...LIMITES, ...l }, porPagina = [], paginasFalhadas = [], avisos = [], linguas = [];
+async function recolher({ urls, contexto, pasta, limites: l = {}, progresso = () => {}, gravar = () => {} }) {
+  const lim = { ...LIMITES, ...l }, porPagina = [], paginasFalhadas = [], avisos = [], linguas = [], inicio = Date.now(), resta = () => lim.duracao - (Date.now() - inicio);
   fs.mkdirSync(pasta, { recursive: true });
   for (const url of urls) {
+    if (resta() <= lim.duracao / 3) { paginasFalhadas.push({ url, motivo: 'sem-tempo' }); continue; } // guarda tempo para as transferências
     const page = await contexto.newPage();
     try { await carregar.carregar(page, { url }); const d = await page.evaluate(LER); porPagina.push({ url, ligacoes: d.ligacoes }); if (d.lingua) linguas.push(d.lingua); } catch (e) { paginasFalhadas.push({ url, motivo: carregar.motivo(e, 'pt') || carregar.curto(e) }); } finally { await page.close().catch(() => {}); }
   }
   let lista = candidatos(porPagina); if (lista.length > lim.candidatos) { avisos.push({ tipo: 'candidatos', vistos: lim.candidatos, total: lista.length }); lista = lista.slice(0, lim.candidatos); }
-  const res = new Array(lista.length); let i = 0, total = 0, bons = 0, cortados = 0;
+  const res = new Array(lista.length); let i = 0, total = 0, bons = 0, cortados = 0, atrasados = 0;
   const trabalhar = async () => {
     while (i < lista.length) {
-      const k = i++; if (bons >= lim.pdfs || total >= lim.total) { cortados++; continue; }
-      const r = await transferir(lista[k].url, lim); res[k] = r;
+      const k = i++; if (resta() <= 0) { atrasados++; continue; }
+      if (bons >= lim.pdfs || total >= lim.total) { cortados++; continue; }
+      const r = await transferir(lista[k].url, { ...lim, prazo: Math.max(1000, Math.min(lim.prazo, resta())) }); res[k] = r;
       if (r.bytes) { if (bons >= lim.pdfs) { cortados++; res[k] = null; } else { bons++; total += r.bytes.length; } }
       if (r.bytes && res[k]) { r.nome = `pdf-${String(k + 1).padStart(3, '0')}.pdf`; r.n = r.bytes.length; fs.writeFileSync(path.join(pasta, r.nome), r.bytes); delete r.bytes; }
-      progresso(k + 1, lista.length);
+      progresso(k + 1, lista.length); gravar(juntar());
     }
   };
+  // O que já se sabe em cada momento: grava-se a cada transferência, para uma interrupção não perder tudo
+  const juntar = () => {
+    const pdfs = [], falhas = [], limites = [...avisos];
+    lista.forEach((c, k) => {
+      const r = res[k]; if (r && r.nome) pdfs.push({ ...c, ficheiro: r.nome, bytes: r.n, ...(r.nomeServidor ? { nome: r.nomeServidor } : {}) });
+      // «talvez»: a ligação não respondeu e nada garante que fosse um PDF. Também se declara
+      else if (r && r.erro) falhas.push({ ...c, motivo: r.erro, ...(/\.pdf(?:$|\?)/i.test(c.url) || /pdf/i.test(r.tipo || '') || r.erro === 'grande' ? {} : { talvez: true }) });
+    });
+    if (cortados) limites.push({ tipo: 'pdfs', vistos: bons, porVer: cortados });
+    if (atrasados) limites.push({ tipo: 'tempo', porVer: atrasados });
+    const faltam = lista.length - res.filter((x) => x !== undefined).length - cortados - atrasados; if (faltam > 0) limites.push({ tipo: 'interrompida', porVer: faltam });
+    return { pdfs, falhas, paginasFalhadas, limites, lingua: linguas[0] || '' };
+  };
+  gravar(juntar());
   await Promise.all(Array.from({ length: lim.simultaneos }, trabalhar));
-  if (cortados) avisos.push({ tipo: 'pdfs', vistos: bons, porVer: cortados });
-  const pdfs = [], falhas = []; lista.forEach((c, k) => { const r = res[k]; if (r && r.nome) pdfs.push({ ...c, ficheiro: r.nome, bytes: r.n, ...(r.nomeServidor ? { nome: r.nomeServidor } : {}) }); else if (r && r.erro && (/\.pdf(?:$|\?)/i.test(c.url) || /pdf/i.test(r.tipo || '') || r.erro === 'grande')) falhas.push({ ...c, motivo: r.erro }); });
-  return { pdfs, falhas, paginasFalhadas, limites: avisos, lingua: linguas[0] || '' };
+  const fim = juntar(); gravar(fim); return fim;
 }
 
 module.exports = { recolher, candidatos, transferir, LIMITES };

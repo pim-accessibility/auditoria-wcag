@@ -9,6 +9,7 @@ async function generar({ rutaHtml, rutaPdf, chrome, titulo, navegador }) {
   try {
     p = await b.newPage();
     await p.goto('file://' + rutaHtml, { waitUntil: 'load' });
+    await p.evaluate(() => document.querySelectorAll('details[data-imprimir]').forEach((d) => { d.open = true; }));
     await p.pdf({ path: rutaPdf, format: 'A4', printBackground: true, margin: { top: '16mm', bottom: '16mm', left: '14mm', right: '14mm' }, displayHeaderFooter: true,
       headerTemplate: '<span></span>', footerTemplate: `<div style="font-size:8px;width:100%;text-align:center;color:#444">${titulo.replace(/[<>&]/g, '')} · <span class="pageNumber"></span>/<span class="totalPages"></span></div>`, tagged: true, outline: true });
   } finally { if (!seu) await b.close(); else if (p) await p.close().catch(() => {}); }
