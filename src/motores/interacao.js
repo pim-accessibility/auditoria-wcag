@@ -152,7 +152,9 @@ async function atalhos({ abrir, pagina, viewport, util, oyentes }, { r, res, ej 
     if (!escuta.length) { ej('atajo-global', 'inapplicable', { eventos: 0 }); return; }
     const contar = () => page.evaluate(() => { const n = window.__i.mut || 0; window.__i.mut = 0; const a = document.activeElement; return { mut: n, foco: a && a !== document.body ? window.__xp(a) : null, envio: window.__i.sinais.envio, y: Math.round(scrollY) }; });
     await page.evaluate(() => { if (document.activeElement) document.activeElement.blur(); new MutationObserver((l) => { window.__i.mut = (window.__i.mut || 0) + l.length; }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style', 'hidden', 'aria-expanded', 'open'] }); });
-    await page.waitForTimeout(700); const calma = await contar(), nav0 = estado.navegou;
+    // Espera que as animações de entrada (faixas de cookies, carrosséis que param) acabem
+    let calma = null; for (let i = 0; i < 6; i++) { await page.waitForTimeout(700); calma = await contar(); if (!calma.mut) break; }
+    const nav0 = estado.navegou;
     for (const t of 'abcdefghijklmnopqrstuvwxyz0123456789/?.') await page.keyboard.press(t);
     await page.waitForTimeout(700); const d = await contar(), mudou = d.foco !== calma.foco || d.envio > calma.envio || d.y !== calma.y || estado.navegou > nav0 || (!calma.mut && d.mut > 0);
     if (mudou || calma.mut) res.push(r('atajo-global', { veredicto: 'revisar', probable: mudou, mensaje: mudou ? 'Al pulsar letras, números y símbolos sueltos, sin ningún campo activo, la página cambia. Comprobar qué tecla actúa y si se puede desactivar.' : `Eventos globales: ${escuta.join(', ')}. La página se mueve sola y no se pudo comprobar si alguna tecla suelta activa una acción.`, elemento: { xpath: '/html[1]', html: '<html>' } }));

@@ -6,12 +6,16 @@ const { buscar: buscarEvidencia } = require('../evidencias');
 const TEXTOS = require('./textos');
 const { titulo, correcao, entradas } = require('./titulos');
 const { descrever } = require('./elemento');
+const { observacoes } = require('./observacoes');
 const { POR_ID } = require('../mapeo');
 const GUIA = require('../../config/guia.json');
 
-const MAX_ELEMENTOS = 3, MAX_INDICIOS = 5;
+const MAX_ELEMENTOS = 3, MAX_INDICIOS = 5, MAX_CORES = 5, MAX_TECNICOS = 5;
+const PESO = { alta: 3, media: 2, baja: 1 };
 // Regras que correm nos testes de teclado e de ampliação
 const DE_TECLADO = new Set(['trampa-teclado', 'foco-sin-indicador', 'foco-tapado', 'solo-raton', 'orden-foco', 'foco-invisible', 'foco-retirado', 'cambio-al-foco', 'saltar-contenido', 'atajo-global'].map((r) => `playwright:${r}`));
+// Provas de interação: mostram-se no teste de teclado, mas uma auditoria antiga, que não as tinha, não fica incompleta por isso
+const TAMBEM_TECLADO = new Set([...DE_TECLADO, 'playwright:menu-raton', 'playwright:menu-foco-detras']);
 const DE_AMPLIACAO = new Set(['reflow-320', 'barras-fijas-320x256', 'zoom-200', 'texto-200', 'espaciado-texto'].map((r) => `playwright:${r}`));
 
 // O que faltou em cada critério
@@ -31,14 +35,25 @@ function modelo({ datos, paginas, idioma, evidencias: ev = {} }) {
   const medida = (e) => { const c = e.ocs.map((o) => o.medida).filter((m) => m && !m.inconclusa && typeof m.p90 === 'number').map((m) => m.p90); return [c.length ? r.contraste(Math.min(...c), Math.max(...c)) : '', e.ocs.some((o) => o.medida && o.medida.inconclusa) ? (c.length ? r.contrasteParte : r.contrasteInconcluso) : ''].filter(Boolean); };
   // Só elementos concretos: a página inteira não mostra o problema. A mesma captura não se repete noutro problema
   const usadas = new Set(), captura = (e) => { for (const o of e.ocs) { const k = `${o.paginas[0]}|${o.xpath}`; if (!/\/body\[1\]\/|>>>/.test(o.xpath || '') || usadas.has(k)) continue; const f = buscarEvidencia(ev, o.paginas[0], o.grupo, o.xpath); if (f) { usadas.add(k); return { archivo: f, texto: r.captura(e.nome, nomPag(o.paginas[0])) }; } } return null; };
+  // Pares de cores que falham: é o que se corrige, uma vez, na folha de estilos
+  const cores = (e) => {
+    const m = new Map(); for (const o of e.ocs) for (const f of o.fuentes || []) { const x = /contrast of ([\d.]+) \(foreground color: (#\w+), background color: (#\w+)/.exec(f.mensaje || ''); if (x && e.regras.has('axe:color-contrast')) { const k = `${x[2]}|${x[3]}`, a = m.get(k) || { texto: x[2], fundo: x[3], razon: x[1], n: 0 }; a.n++; m.set(k, a); break; } }
+    const l = [...m.values()].sort((a, b) => b.n - a.n); return l.length ? [r.cores(l.slice(0, MAX_CORES).map(r.par).join('; '), l.length - MAX_CORES)] : [];
+  };
+  // Elementos que se repetem em todas as páginas: cabeçalho, menus e rodapé, corrigem-se num só sítio
+  const comuns = (e) => { const n = e.ocs.filter((o) => new Set(o.paginas).size === analisadas.length).length; return analisadas.length > 1 && n && e.ocs.length > 1 ? r.comuns(n, e.ocs.length) : ''; };
+  // Detalhe técnico, para quem corrige: o texto original das ferramentas não se traduz
+  const tecnico = (e) => ({ regras: [...e.regras], motivos: [...new Set(e.gs.flatMap((g) => g.motivos || []))].map((x) => t.motivos[x]).filter(Boolean), total: e.ocs.length,
+    casos: e.ocs.slice(0, MAX_TECNICOS).map((o) => { const f = (o.fuentes || [])[0] || {}; return { paginas: emPaginas([...new Set(o.paginas)]), local: o.xpath || o.selector || '', html: (o.html || '').replace(/\s+/g, ' ').slice(0, 300), mensagem: String(f.mensaje || '').replace(/\s+/g, ' ').slice(0, 400), lingua: /^playwright:/.test(f.regla || '') ? 'es' : 'en' }; }) });
   const problemas = entradas(datos.patrones || [], idioma).map((e) => {
     const c0 = POR_ID[e.criterios[0]], conf = e.estado === 'confirmado', ss = [...new Set(e.gs.flatMap((g) => g.sugerencias || []))];
     const sugestoes = ss.length && (ss.length > 1 || e.gs.some((g) => !(g.sugerencias || []).length)) ? [r.sugestoesDiferentes] : ss.map((s) => t.sugerencias[s]);
     return { ids: e.gs.map((g) => g.id), nome: e.nome, estado: e.estado, regras: e.regras, criterios: e.criterios.map((c) => `${c} ${POR_ID[c].nombre[idioma]} (${POR_ID[c].nivel})`),
-      paginas: emPaginas(e.paginas), elementos: elementos(e.ocs), que: conf ? [`${e.nome}. ${c0.impacto[idioma]}`] : e.criterios.map((c) => GUIA[c][idioma]), notas: [...medida(e), ...(conf ? [] : sugestoes)],
+      paginas: emPaginas(e.paginas), elementos: elementos(e.ocs), que: conf ? [`${e.nome}. ${c0.impacto[idioma]}`] : e.criterios.map((c) => GUIA[c][idioma]), severidade: e.criterios.map((c) => POR_ID[c].severidad).sort((a, b) => PESO[b] - PESO[a])[0], provavel: !conf && ss.length === 1 && ss[0] === 'probable-fallo', comuns: comuns(e), tecnico: tecnico(e), notas: [...medida(e), ...cores(e), ...(e.ocs.some(entrePaginas) ? [] : observacoes(e.ocs, idioma)), ...(conf ? [] : sugestoes)],
       fazer: `${conf ? '' : `${r.seConfirmar} `}${correcao(e.gs[0], idioma) || c0.recomendacion[idioma]}`, captura: captura(e) };
   });
-  const confirmados = problemas.filter((p) => p.estado === 'confirmado'), validar = problemas.filter((p) => p.estado === 'validar');
+  const ordenar = (l) => l.map((p, i) => [p, i]).sort((a, b) => (b[0].provavel - a[0].provavel) || (PESO[b[0].severidade] - PESO[a[0].severidade]) || (a[1] - b[1])).map((x) => x[0]);
+  const confirmados = ordenar(problemas.filter((p) => p.estado === 'confirmado')), validar = ordenar(problemas.filter((p) => p.estado === 'validar'));
 
   // ---------- testes de teclado, ampliação e leitor de ecrã: resultado e só o que se encontrou
   // Achado: { estado, texto, id?, anuncio? }. O que não vem de um problema já classificado é sempre «por validar»
@@ -49,13 +64,15 @@ function modelo({ datos, paginas, idioma, evidencias: ev = {} }) {
   const unir = (...l) => [...new Set(l.flat())].sort((a, b) => a - b);
   // Uma parte por fazer nunca se apresenta como resultado limpo
   const prova = (nome, feitas, parciais, achados, notas = [], mais = null) => {
-    const faltam = analisadas.filter((i) => !feitas.includes(i)), falhas = [...(feitas.length && faltam.length ? [r.naoFeitoEm(nomes(faltam))] : []), ...(parciais.length ? [r.cortadoEm(nomes(parciais))] : [])];
+    const faltam = analisadas.filter((i) => !feitas.includes(i)), falhas = [...(feitas.length && faltam.length ? [r.naoFeitoEm(emPaginas(faltam))] : []), ...(parciais.length ? [r.cortadoEm(emPaginas(parciais))] : [])];
     const nc = achados.filter((a) => a.estado === 'confirmado').length, estado = nc ? 'confirmados' : achados.length ? 'indicios' : !feitas.length ? 'naoFeito' : falhas.length ? 'incompleto' : 'limpo';
     return { nome, estado, resultado: r.provas[estado], achados, mais, falhas, notas, vistas: [] };
   };
+  // A mesma observação em várias páginas diz-se uma vez
+  const juntarPaginas = (l) => { const m = new Map(); for (const [p, x] of l) m.set(x, [...(m.get(x) || []), p]); return [...m].map(([x, ps]) => indicio(`${emPaginas(ps)}: ${x}`)); };
   const teclados = datos.teclados || [], execT = execucao(DE_TECLADO), execA = execucao(DE_AMPLIACAO);
-  const teclado = prova(r.teclado, execT.feitas, unir(execT.parciais, teclados.filter((k) => k.cortado).map((k) => k.pagina)), [...deRegras(DE_TECLADO),
-    ...teclados.flatMap((k) => { const n = k.pasos.filter((f) => f.aviso === 'sem-nome').length; return [k.pasos.length ? '' : r.semFoco, k.cambio && !problemas.some((p) => p.regras.has('playwright:cambio-al-foco')) ? t.extra.cambio : '', n ? r.focoSemNome(n) : ''].filter(Boolean).map((x) => indicio(`${nomPag(k.pagina)}: ${x}`)); })]);
+  const teclado = prova(r.teclado, execT.feitas, unir(execT.parciais, teclados.filter((k) => k.cortado).map((k) => k.pagina)), [...deRegras(TAMBEM_TECLADO),
+    ...juntarPaginas(teclados.flatMap((k) => { const n = k.pasos.filter((f) => f.aviso === 'sem-nome').length; return [k.pasos.length ? '' : r.semFoco, k.cambio && !problemas.some((p) => p.regras.has('playwright:cambio-al-foco')) ? t.extra.cambio : '', n ? r.focoSemNome(n) : ''].filter(Boolean).map((x) => [k.pagina, x]); }))]);
   const escalas = (datos.escalas || []).filter((e) => e.vistas.length), desborda = new Map();
   for (const e of escalas) for (const v of e.vistas) if (v.id !== 'base' && v.desborda) desborda.set(v.id, [...(desborda.get(v.id) || []), `${nomPag(e.pagina)} (${v.desborda} px)`]);
   const ampliacao = prova(r.ampliacao, execA.feitas, execA.parciais, [...deRegras(DE_AMPLIACAO), ...[...desborda].map(([v, l]) => indicio(r.desborda(t.extra.vistas[v], l.join(', '))))]);
@@ -80,7 +97,10 @@ function modelo({ datos, paginas, idioma, evidencias: ev = {} }) {
   for (const [motivo, l] of motivos) semProblemas.push({ titulo: r.semProblemas.incompleto, motivo, criterios: l });
   const naoTestados = criterios.filter((c) => c.estado === 'no-testado').map(nome);
   const limitadas = (datos.avisosPagina || []).filter((a) => (a.limites || []).length).map((a) => a.pagina);
-  return { t, r, problemas, confirmados, validar, provas: [teclado, ampliacao, leitor], semProblemas, naoTestados, analisadas, limitadas: datos.resumen.incompleta || !limitadas.length ? '' : r.limitada(nomes(limitadas)) };
+  // Critérios que pedem uma pessoa: por validar, por rever ou não testados, com o modo de os verificar
+  const humanos = criterios.filter((c) => ['por-validar', 'revision-pendiente', 'no-testado'].includes(c.estado)).map((c) => ({ nome: nome(c), estado: t.estadosCriterio[c.estado], como: GUIA[c.id][idioma] }));
+  const comFalhas = criterios.filter((c) => c.estado === 'con-errores').map(nome), porValidar = criterios.filter((c) => c.estado === 'por-validar').map(nome);
+  return { humanos, comFalhas, porValidar, t, r, problemas, confirmados, validar, provas: [teclado, ampliacao, leitor], semProblemas, naoTestados, analisadas, limitadas: datos.resumen.incompleta || !limitadas.length ? '' : r.limitada(emPaginas(limitadas)) };
 }
 
 module.exports = { modelo, faltanTexto };

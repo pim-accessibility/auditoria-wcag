@@ -120,12 +120,21 @@
     return `<div class="mensagem erro"><p><strong>Auditoria incompleta.</strong> Não aparecerem erros não é um resultado limpo. O detalhe está no início do relatório.</p><ul>${itens}</ul></div>`;
   }
 
+  // PDF ligados nas páginas: resultados à parte dos das páginas
+  function blocoPdfs(a, base) {
+    const p = a.pdfs; if (!p) return '';
+    const texto = p.estado === 'erro' ? '<p class="mensagem erro">A validação dos PDF não terminou. Os resultados das páginas não são afetados.</p>'
+      : p.estado === 'sem-pdf' ? '<p>Não foi encontrado nenhum PDF ligado nestas páginas.</p>'
+      : `<dl class="resumo"><div><dt>PDF analisados</dt><dd>${p.total}</dd></div><div><dt>PDF com falhas</dt><dd>${p.comFalhas || 0}</dd></div></dl>${p.estado === 'incompleta' ? '<p class="mensagem erro">Uma parte não foi analisada. O motivo está no relatório dos PDF.</p>' : ''}`;
+    return `<h3>PDF ligados nas páginas</h3>${texto}${a.ficheiros && a.ficheiros.pdfs && p.estado !== 'sem-pdf' ? `<p><a class="botao secundario" href="${base}${esc(a.ficheiros.pdfs)}">Abrir o relatório dos PDF</a></p>` : ''}`;
+  }
+
   // ---------- resultado: números, transferências e relatório na própria página
   function mostrar(a, focar) {
     const base = `relatorios/${a.id}/`, s = a.resumen;
     const cab = `<p><strong>${esc(a.projeto)}</strong> · ${esc(data(a.criada))}</p>`;
     if (a.estado !== 'concluida') {
-      $('#resultado').innerHTML = `${cab}<p class="mensagem erro">A auditoria não foi concluída. ${esc(a.erro)}</p>${a.execucao ? `<p><a href="${esc(a.execucao)}">Ver o registo da execução</a></p>` : ''}`;
+      $('#resultado').innerHTML = `${cab}<p class="mensagem erro">A auditoria não foi concluída. ${esc(a.erro)}</p>${a.execucao ? `<p><a href="${esc(a.execucao)}">Ver o registo da execução</a></p>` : ''}${blocoPdfs(a, base)}`;
     } else {
       const f = a.ficheiros, nome = `auditoria-${a.id}`;
       $('#resultado').innerHTML = `${cab}
@@ -137,6 +146,7 @@
         ${s.nvda && !s.nvda.paginas ? '<p class="mensagem erro">O NVDA não conseguiu ler as páginas. O motivo está na secção NVDA do relatório.</p>' : ''}
         <details><summary>Estado dos 55 critérios</summary><ul>${Object.entries(s.criterios).map(([k, v]) => `<li>${esc(CRITERIOS[k] || k)}: ${v}</li>`).join('')}</ul></details>
         <p>Nenhum critério é marcado como conforme: a decisão final é do auditor.</p>
+        ${blocoPdfs(a, base)}
         <h3>Testes manuais</h3><p>Faça os testes manuais, aponte os erros e gere o relatório final com tudo junto.</p><p><a class="botao" href="validar.html?auditoria=${a.id}">Fazer os testes manuais</a></p>
         <h3>Transferir o relatório automático em ${LINGUAS[a.idioma]}</h3>
         <ul class="acoes">
@@ -276,7 +286,7 @@
   function pedir(entrada, nome) {
     const pedido = [...crypto.getRandomValues(new Uint8Array(8))].map((b) => b.toString(16).padStart(2, '0')).join('');
     const projeto = $('#projeto').value.replace(/\s+/g, ' ').trim() || nome;
-    const dados = { ...entrada, projeto, idioma: $('input[name="idioma"]:checked').value, leitor: $('#leitor').checked, nvda: $('#nvda').checked, pedido };
+    const dados = { ...entrada, projeto, idioma: $('input[name="idioma"]:checked').value, leitor: $('#leitor').checked, nvda: $('#nvda').checked, pdfs: $('#pdfs').checked, pedido };
     const titulo = `[Auditoria] ${projeto}`;
     const corpo = `Pedido de auditoria WCAG 2.2 A/AA. Carregue em «Create» para começar.\n\n\`\`\`json\n${JSON.stringify(dados, null, 1)}\n\`\`\`\n`;
     const abrir = (texto) => `${GH}/issues/new?title=${encodeURIComponent(titulo)}&body=${encodeURIComponent(texto)}`;

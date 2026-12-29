@@ -26,10 +26,14 @@ on:
         description: Ler as páginas com o NVDA (Windows)
         type: boolean
         default: true
+      pdfs:
+        description: Validar os PDF ligados nas páginas
+        type: boolean
+        default: true
 
 permissions: {}
 
-# Fases: pedido → análise por lotes (em paralelo com o NVDA) → relatório (junta tudo) → guardar → página
+# Fases: pedido → análise por lotes (em paralelo com o NVDA e os PDF) → relatório (junta tudo) → guardar → página
 jobs:
   pedido:
     # Só pedidos de quem tem acesso ao repositório: um visitante pode abrir issues, mas não gasta execuções nem publica relatórios
@@ -42,6 +46,7 @@ jobs:
       contents: read
     outputs:
       nvda: ${{ steps.ler.outputs.nvda }}
+      pdfs: ${{ steps.ler.outputs.pdfs }}
       lotes: ${{ steps.ler.outputs.lotes }}
     steps:
       - uses: actions/checkout@v7
@@ -88,6 +93,67 @@ jobs:
         with:
           name: nvda
           path: pedido/nvda.json
+          retention-days: 7
+
+  # PDF ligados nas páginas: transferidos e validados à parte, com relatório próprio
+  pdf:
+    needs: pedido
+    if: needs.pedido.outputs.pdfs == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # Se falhar, o relatório das páginas sai na mesma e a ficha diz que os PDF não foram validados
+    continue-on-error: true
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: pim-accessibility/validador-pdf
+          ref: 00b1a295c072154329709bf20f31237493624e81
+          path: validador-pdf
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - uses: actions/download-artifact@v8
+        with:
+          name: pedido
+          path: ${{ runner.temp }}
+      - run: npm ci
+      - id: playwright
+        run: node -p '"versao=" + require("./package-lock.json").packages["node_modules/playwright"].version' >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v5
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright.outputs.versao }}
+      - run: npx playwright install --with-deps chromium
+      - id: recolher
+        name: Transferir os PDF
+        run: node scripts/github/pdfs.js "$RUNNER_TEMP/pedido.json" "$RUNNER_TEMP/pdfs"
+      - name: Validar os PDF
+        if: steps.recolher.outputs.total != '0'
+        working-directory: validador-pdf
+        env:
+          LINGUA: ${{ steps.recolher.outputs.lingua }}
+        run: |
+          pip install -q -r requirements.txt
+          docker pull -q verapdf/cli
+          python -m validador validar "$RUNNER_TEMP/pdfs/pdf" --docker --idioma "$LINGUA" --relatorios "$RUNNER_TEMP/pdfs/relatorios" --aprovadas "$RUNNER_TEMP/aprovadas"
+      # Também depois de uma falha: a lista dos PDF encontrados fica gravada. Os próprios PDF não se publicam
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: pdfs
+          path: |
+            ${{ runner.temp }}/pdfs
+            !${{ runner.temp }}/pdfs/pdf
           retention-days: 7
 
   # Cada lote analisa parte das páginas noutra máquina. Os pedidos pequenos sem NVDA não têm lotes: a fase «relatorio» faz tudo
@@ -139,7 +205,7 @@ jobs:
           overwrite: true
 
   relatorio:
-    needs: [pedido, nvda, analisar]
+    needs: [pedido, nvda, pdf, analisar]
     if: ${{ !cancelled() && needs.pedido.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
@@ -164,6 +230,12 @@ jobs:
           name: nvda
           path: ${{ runner.temp }}
       - uses: actions/download-artifact@v8
+        if: needs.pedido.outputs.pdfs == 'true'
+        continue-on-error: true
+        with:
+          name: pdfs
+          path: ${{ runner.temp }}/pdfs
+      - uses: actions/download-artifact@v8
         if: needs.pedido.outputs.lotes != '[]'
         continue-on-error: true
         with:
@@ -180,7 +252,7 @@ jobs:
       - name: Juntar os lotes e gerar os relatórios
         env:
           URL_EXECUCAO: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: node scripts/github/executar.js "$RUNNER_TEMP/pedido.json" "$RUNNER_TEMP/trabalho" "$RUNNER_TEMP/publicar" "$RUNNER_TEMP/nvda.json" "$RUNNER_TEMP/lotes"
+        run: node scripts/github/executar.js "$RUNNER_TEMP/pedido.json" "$RUNNER_TEMP/trabalho" "$RUNNER_TEMP/publicar" "$RUNNER_TEMP/nvda.json" "$RUNNER_TEMP/lotes" "$RUNNER_TEMP/pdfs"
       - uses: actions/upload-artifact@v7
         with:
           name: publicar

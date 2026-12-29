@@ -15,7 +15,7 @@ jobs:
       matrix:
         os: [ubuntu-latest]
         # «rapido» junta os ficheiros que não usam browser; os outros são um ficheiro cada
-        grupo: [rapido, motores, desempenho, cancelar, kit, interface]
+        grupo: [rapido, motores, desempenho, cancelar, kit, interface, interacao, pdfs]
         # Uma só máquina macOS corre todos os testes, e Intel: as arm64 (macos-latest) estão muitas vezes esgotadas e o GitHub cancela o trabalho
         include:
           - os: macos-15-intel

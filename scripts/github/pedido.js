@@ -32,7 +32,7 @@ function validar(bruto) {
   if (urls.length > MAX_URLS) throw new Error(`Indique no máximo ${MAX_URLS} endereços por auditoria.`);
   const projeto = String(bruto.projeto || '').replace(/[\r\n\u0000-\u001f]+/g, ' ').trim().slice(0, 120) || (html ? html.nome : new URL(urls[0]).hostname);
   const pedido = /^[a-z0-9]{6,40}$/.test(bruto.pedido || '') ? bruto.pedido : null;
-  return { urls, ...(html ? { html } : {}), projeto, idioma: bruto.idioma === 'pt' ? 'pt' : 'es', leitor: String(bruto.leitor) !== 'false', nvda: String(bruto.nvda) !== 'false', pedido };
+  return { urls, ...(html ? { html } : {}), projeto, idioma: bruto.idioma === 'pt' ? 'pt' : 'es', leitor: String(bruto.leitor) !== 'false', nvda: String(bruto.nvda) !== 'false', pdfs: !html && String(bruto.pdfs) !== 'false', pedido };
 }
 
 function daIssue(corpo) {
@@ -67,6 +67,6 @@ if (require.main === module) {
   p.lotes = numeroDeLotes(p); p.inicio = new Date().toISOString();
   fs.writeFileSync(saida, JSON.stringify(p, null, 1));
   console.log(JSON.stringify({ ...p, html: p.html && p.html.nome }, null, 1)); // o registo é público: sem o conteúdo do ficheiro
-  if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `nvda=${!p.erro && p.nvda}\nlotes=${JSON.stringify(Array.from({ length: p.lotes }, (_, i) => i + 1))}\n`);
+  if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `nvda=${!p.erro && p.nvda}\npdfs=${!p.erro && !!p.pdfs}\nlotes=${JSON.stringify(Array.from({ length: p.lotes }, (_, i) => i + 1))}\n`);
 }
 module.exports = { gravarHtml, validar, daIssue, doEvento, novoId, numeroDeLotes };

@@ -49,3 +49,10 @@ test('pedido, duração e ritmo das consultas', () => {
   assert.deepStrictEqual([5000, 65000, 3700000, NaN].map(A.duracao), ['5 s', '1 min', '1 h 1 min', '—']);
   assert.strictEqual(A.intervalo({ ativas: true, restantes: 60, renova: 3600000, agora: 0 }), 62069); assert.strictEqual(A.intervalo({ ativas: true, restantes: 0, renova: 100000, agora: 0 }), 102000); assert.strictEqual(A.intervalo({ ativas: false, agora: 0 }), 300000);
 });
+test('PDF: contam como uma tarefa, mostram-se em espera e uma falha não esconde o resto', () => {
+  const run = { status: 'in_progress', created_at: '2026-12-29T16:00:00Z' }, j = (name, status, conclusion = null) => ({ name, status, conclusion, steps: [] });
+  const x = A.daExecucao(run, [j('pedido', 'completed', 'success'), j('nvda', 'completed', 'skipped'), j('pdf', 'in_progress'), j('analisar (1)', 'completed', 'success'), j('analisar (2)', 'completed', 'success')], 4);
+  assert.strictEqual(x.estado, 'executar'); assert.match(x.detalhe, /Falta validar os PDF/); assert.deepStrictEqual([x.progresso.feitas, x.progresso.total], [5, 9]);
+  const f = (pdfs) => A.daFicha({ id: '20261229-1609-7f7cf2', criada: '2026-12-29T16:23:48.492Z', estado: 'concluida', urls: ['a'], resumen: { paginas: 1 }, pdfs });
+  assert.strictEqual(f({ estado: 'concluida' }).estado, 'concluida'); assert.strictEqual(f({ estado: 'sem-pdf' }).estado, 'concluida'); assert.match(f({ estado: 'erro' }).detalhe, /PDF não foram validados/); assert.match(f({ estado: 'incompleta', porAnalisar: 2 }).detalhe, /2 PDF por analisar/);
+});

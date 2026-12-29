@@ -22,18 +22,18 @@
   // Auditoria a decorrer, ou terminada no GitHub mas ainda sem ficha publicada. total: número de páginas, ou null se não se sabe
   function daExecucao(run, jobs, total) {
     const j = jobs || [], de = (re) => j.find((x) => re.test(x.name));
-    const pedido = de(/^pedido$/), nvda = de(/^nvda$/), relatorio = de(/^relatorio$/), guardar = de(/^guardar$/), pagina = de(/^pagina\b/);
+    const pedido = de(/^pedido$/), nvda = de(/^nvda$/), pdf = de(/^pdf$/), relatorio = de(/^relatorio$/), guardar = de(/^guardar$/), pagina = de(/^pagina\b/);
     const lotes = j.map((x) => ({ x, k: +(/^analisar \((\d+)\)$/.exec(x.name) || [])[1] })).filter((l) => l.k);
     const n = total && lotes.length ? lotes.length : 0;
     // O relatório analisa as páginas quando o pedido não tem lotes
     const soma = (f) => (n ? lotes.filter((l) => f(l.x)).reduce((s, l) => s + noLote(total, l.k, n), 0) : f(relatorio) ? total : 0);
     const paginas = total ? { feitas: soma((x) => terminou(x) && x.conclusion === 'success'), total } : null;
-    // Tarefas previstas: ler o pedido, cada página, a leitura do NVDA (se pedida), o relatório, guardá-lo e publicá-lo
+    // Tarefas previstas: ler o pedido, cada página, a leitura do NVDA e os PDF (se pedidos), o relatório, guardá-lo e publicá-lo
     let progresso = null;
     if (terminou(pedido)) {
-      const comNvda = nvda && nvda.conclusion !== 'skipped', unidades = total || lotes.length;
-      const feitas = 1 + (total ? soma(terminou) : lotes.filter((l) => terminou(l.x)).length) + (comNvda && terminou(nvda) ? 1 : 0) + [relatorio, guardar, pagina].filter(correu).length;
-      const previstas = 1 + unidades + (comNvda ? 1 : 0) + 3;
+      const comNvda = nvda && nvda.conclusion !== 'skipped', comPdf = pdf && pdf.conclusion !== 'skipped', unidades = total || lotes.length;
+      const feitas = 1 + (total ? soma(terminou) : lotes.filter((l) => terminou(l.x)).length) + (comNvda && terminou(nvda) ? 1 : 0) + (comPdf && terminou(pdf) ? 1 : 0) + [relatorio, guardar, pagina].filter(correu).length;
+      const previstas = 1 + unidades + (comNvda ? 1 : 0) + (comPdf ? 1 : 0) + 3;
       progresso = { feitas, total: previstas, percentagem: Math.floor((100 * feitas) / previstas) };
     }
     const base = { inicio: run.run_started_at || run.created_at, fim: null, paginas, progresso, detalhe: '',
@@ -50,6 +50,7 @@
     const passo = (x) => (x.steps || []).some((s) => s.name === 'Analisar o lote' && s.status !== 'queued' && s.status !== 'pending');
     if (lotes.some((l) => !terminou(l.x))) return lotes.some((l) => terminou(l.x) || passo(l.x)) ? com('analisar') : com('iniciar', 'A preparar as máquinas');
     if (lotes.length && nvda && !terminou(nvda)) return com('executar', 'Páginas analisadas. Falta a leitura com o NVDA');
+    if (lotes.length && pdf && !terminou(pdf)) return com('executar', 'Páginas analisadas. Falta validar os PDF');
     return com(lotes.length ? 'relatorio' : 'iniciar');
   }
 
@@ -70,6 +71,7 @@
       if (s.incompleta.avisos) motivos.push(plural(s.incompleta.avisos, 'aviso de análise', 'avisos de análise'));
     }
     if (s.nvda && s.nvda.paginas < feitas) motivos.push(`o NVDA leu ${s.nvda.paginas} de ${plural(feitas, 'página', 'páginas')}`);
+    if (f.pdfs && f.pdfs.estado === 'erro') motivos.push('os PDF não foram validados'); else if (f.pdfs && f.pdfs.estado === 'incompleta') motivos.push(f.pdfs.porAnalisar ? `${f.pdfs.porAnalisar} PDF por analisar` : 'análise parcial dos PDF');
     if ((f.emFalta || []).length) motivos.push(`sem ${f.emFalta.map((x) => ({ pdf: 'PDF', xlsx: 'Excel' }[x] || x)).join(' nem ')}`);
     return { ...base, paginas: { feitas, total }, estado: motivos.length || s.incompleta ? 'com-erros' : 'concluida', detalhe: motivos.join('; ') };
   }

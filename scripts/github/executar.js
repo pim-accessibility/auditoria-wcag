@@ -1,7 +1,7 @@
 'use strict';
 // Fases da auditoria no GitHub:
 //   executar.js lote <pedido.json> <k> <pasta>                                 analisa o lote k (uma máquina por lote)
-//   executar.js <pedido.json> <trabalho> <publicar> [nvda.json] [pasta dos lotes]   junta os lotes, ou faz tudo se o pedido não tiver lotes
+//   executar.js <pedido.json> <trabalho> <publicar> [nvda.json] [pasta dos lotes] [pasta dos PDF]   junta os lotes, ou faz tudo se o pedido não tiver lotes
 // Corre a auditoria do pedido e prepara a pasta a publicar: relatórios, capturas, ZIP e ficha.json.
 // Uma auditoria falhada também é publicada, com o motivo, para a página nunca ficar à espera sem resposta.
 const fs = require('fs');
@@ -10,6 +10,7 @@ const { spawn } = require('child_process');
 const JSZip = require('jszip');
 const { motivo } = require('../../src/carregar');
 const { gravarHtml } = require('./pedido');
+const relatorioPdfs = require('../../src/pdf/relatorio');
 
 function correr(args) {
   return new Promise((ok) => {
@@ -29,9 +30,20 @@ async function analisarLote({ pedido: p, lote, pasta }) {
   if (r.codigo !== 0) throw new Error(r.erro || 'A análise do lote terminou com um erro.');
 }
 
-async function executar({ pedido: p, trabalho, publicar, execucao, nvda, lotes }) {
+// Relatório dos PDF, à parte do das páginas. Se a validação falhou, o relatório e a ficha dizem-no. Devolve o nome do ficheiro
+function juntarPdfs({ pedido: p, pasta, publicar, ficha }) {
+  const ler = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { return null; } };
+  const recolha = pasta ? ler(path.join(pasta, 'recolha.json')) : null, feitos = pasta && fs.existsSync(path.join(pasta, 'relatorios')) ? listar(path.join(pasta, 'relatorios')).filter((n) => /(^|\/)resultados\.json$/.test(n)).sort() : [];
+  const resultados = feitos.length ? ler(path.join(pasta, 'relatorios', feitos[feitos.length - 1])) : null, nome = `pdfs-${p.idioma}.html`;
+  ficha.pdfs = relatorioPdfs.resumir(recolha, resultados);
+  fs.writeFileSync(path.join(publicar, nome), relatorioPdfs.gerar({ recolha, resultados, idioma: p.idioma, projeto: p.projeto, data: new Date().toISOString().slice(0, 16).replace('T', ' ') }));
+  return nome;
+}
+
+async function executar({ pedido: p, trabalho, publicar, execucao, nvda, lotes, pdfs }) {
   fs.mkdirSync(publicar, { recursive: true });
   const ficha = { id: p.id, pedido: p.pedido || null, issue: p.issue || null, projeto: p.projeto, ...(p.inicio ? { inicio: p.inicio } : {}), criada: new Date().toISOString(), idioma: p.idioma, urls: p.html ? [p.html.nome] : p.urls, estado: 'erro', execucao: execucao || null };
+  let nomePdfs = null; if (p.pdfs && !p.erro) try { nomePdfs = juntarPdfs({ pedido: p, pasta: pdfs, publicar, ficha }); } catch (e) { ficha.pdfs = { estado: 'erro' }; console.error('PDF:', e.message); } // nunca impede o relatório das páginas
   if (p.erro) ficha.erro = p.erro;
   else {
     const args = [...(p.lotes ? ['--juntar', lotes, '--idioma', p.idioma, '--projeto', p.projeto] : argsAnalise(p)), ...(p.html ? ['--html', gravarHtml(p.html, `${trabalho}-html`)] : []), '--saida', trabalho];
@@ -52,6 +64,7 @@ async function executar({ pedido: p, trabalho, publicar, execucao, nvda, lotes }
         fs.mkdirSync(path.dirname(para), { recursive: true }); fs.copyFileSync(de, para);
         zip.file(n, fs.readFileSync(de), { compression: /\.(jpg|xlsx)$/.test(n) ? 'STORE' : 'DEFLATE' }); // imagens e Excel já vêm comprimidos
       }
+      if (nomePdfs) zip.file(nomePdfs, fs.readFileSync(path.join(publicar, nomePdfs)));
       fs.copyFileSync(path.join(trabalho, 'validacao.json'), path.join(publicar, 'validacao.json'));
       fs.writeFileSync(path.join(publicar, 'relatorio.zip'), await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' }));
       Object.assign(ficha, { estado: 'concluida', resumen: res.resumen,
@@ -61,6 +74,7 @@ async function executar({ pedido: p, trabalho, publicar, execucao, nvda, lotes }
       const emFalta = ['pdf', 'xlsx'].filter((x) => !ficha.ficheiros[x]); if (emFalta.length) ficha.emFalta = emFalta;
     }
   }
+  if (nomePdfs) ficha.ficheiros = { ...ficha.ficheiros, pdfs: nomePdfs };
   ficha.terminada = new Date().toISOString();
   fs.writeFileSync(path.join(publicar, 'ficha.json'), JSON.stringify(ficha, null, 1));
   return ficha;
@@ -69,7 +83,7 @@ async function executar({ pedido: p, trabalho, publicar, execucao, nvda, lotes }
 if (require.main === module) {
   const a = process.argv.slice(2), ler = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
   (a[0] === 'lote' ? analisarLote({ pedido: ler(a[1]), lote: a[2], pasta: a[3] })
-    : executar({ pedido: ler(a[0]), trabalho: a[1], publicar: a[2], nvda: a[3], lotes: a[4], execucao: process.env.URL_EXECUCAO })
+    : executar({ pedido: ler(a[0]), trabalho: a[1], publicar: a[2], nvda: a[3], lotes: a[4], pdfs: a[5], execucao: process.env.URL_EXECUCAO })
       .then((f) => console.log(`\n${f.estado}${f.erro ? `: ${f.erro}` : ''}`))).catch((e) => { console.error(e); process.exit(1); });
 }
 module.exports = { executar, analisarLote };
