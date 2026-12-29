@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="estilos.css">
 <script src="validacao-nucleo.js" defer></script>
 <script src="ficheiro-html.js" defer></script>
+<script src="acompanhar.js" defer></script>
 <script src="app.js" defer></script>
 </head>
 <body>
@@ -102,7 +103,10 @@
   </section>
 
   <section aria-labelledby="t-historico">
-    <h2 id="t-historico">Auditorias anteriores</h2>
+    <h2 id="t-historico">Auditorias</h2>
+    <p class="ajuda">O estado atualiza-se sozinho. A percentagem conta tarefas terminadas, não tempo. As páginas são analisadas em grupos e contam quando o grupo termina.</p>
+    <p id="verificado" class="ajuda"></p>
+    <p id="anuncio-estado" class="visualmente-oculto" role="status"></p>
     <p id="remocao" class="fase" role="status"></p>
     <div id="historico"><p>A carregar…</p></div>
   </section>

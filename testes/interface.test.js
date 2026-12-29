@@ -87,8 +87,8 @@ async function verificar(page, nome, falhas) {
   for (const e of [[], ['hover'], ['focus', 'focus-visible'], ['hover', 'focus', 'focus-visible']]) for (const x of await contrastes(page, e)) falhas.push(`${nome} · ${x}`);
   const largo = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth); if (largo > 0) falhas.push(`${nome} · deslocamento horizontal de ${largo} px`);
 }
-async function aberta(largura, endereco, pronto) {
-  const ctx = await browser.newContext({ viewport: { width: largura, height: 800 } }); const page = await ctx.newPage();
+async function aberta(largura, endereco, pronto, api) {
+  const ctx = await browser.newContext({ viewport: { width: largura, height: 800 } }); await ctx.route('https://api.github.com/**', (r) => r.fulfill(api ? api(r.request().url()) : { json: { workflow_runs: [] } })); const page = await ctx.newPage();
   const erros = []; page.on('pageerror', (e) => erros.push(e.message)); await page.goto(endereco); await page.waitForSelector(pronto); return { ctx, page, erros };
 }
 
@@ -191,4 +191,29 @@ test('interface local, ficheiro HTML: recusa o que não é HTML e inicia a audit
     await page.setInputFiles('#ficheiro', HTML_BOM); await page.waitForFunction(() => /válido: pagina\.html/.test(document.querySelector('#info-ficheiro').textContent));
     fs.writeFileSync(pode, ''); await page.click('#iniciar'); await anuncio(page, 'concluída'); assert.match(await page.textContent('#resultado'), /HTML pagina\.html/); assert.deepStrictEqual(erros, []);
   } finally { fs.rmSync(pode, { force: true }); await ctx.close(); }
+});
+
+test('página pública: a tabela acompanha uma auditoria a decorrer sem recarregar, sem perder o foco e sem inventar progresso', { timeout: 60000 }, async () => {
+  const agora = Date.now(), iso = (s) => new Date(agora + s * 1000).toISOString(), falhas = [];
+  const run = { id: 77, display_title: '[Auditoria] Câmara <b>', event: 'issues', status: 'in_progress', conclusion: null, created_at: iso(-125), run_started_at: iso(-125), updated_at: iso(0), html_url: 'https://github.com/a/b/actions/runs/77' };
+  const issue = { title: run.display_title, created_at: iso(-128), body: `x\n\`\`\`json\n${JSON.stringify({ urls: ['https://a.pt/1', 'https://a.pt/2', 'https://a.pt/3', 'https://a.pt/4'] })}\n\`\`\`` };
+  const j = (name, status, conclusion, passo) => ({ name, status, conclusion, started_at: iso(-60), completed_at: conclusion && iso(-5), steps: passo ? [{ name: passo, status: 'in_progress', started_at: iso(-30) }] : [] });
+  let jobs = [j('pedido', 'completed', 'success'), j('nvda', 'in_progress'), j('analisar (1)', 'completed', 'success'), j('analisar (2)', 'in_progress', null, 'Analisar o lote')], limite = false;
+  const api = (u) => (limite ? { status: 403, headers: { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': String(Math.floor(Date.now() / 1000) + 600), 'access-control-expose-headers': '*' }, json: {} } : { json: /jobs/.test(u) ? { jobs } : /issues/.test(u) ? [issue] : /runs\?/.test(u) ? { workflow_runs: [run] } : run });
+  for (const l of LARGURAS) {
+    jobs = jobs.slice(0, 4); limite = false; jobs[3] = j('analisar (2)', 'in_progress', null, 'Analisar o lote');
+    const { ctx, page, erros } = await aberta(l, srv.url, '#historico progress', api);
+    const celulas = () => page.evaluate(() => [...document.querySelector('#historico tbody tr').children].map((c) => c.innerText.trim()));
+    let c = await celulas(); assert.match(c[0], /Câmara <b>/); assert.strictEqual(c[1], 'A analisar páginas'); assert.match(c[2], /33 %\s*\(3 de 9 tarefas\)/); assert.strictEqual(c[3], '2 de 4'); assert.match(c[5], /^2 min$/);
+    await verificar(page, `pública a decorrer ${l}`, falhas);
+    // A espera de um minuto salta-se com um relógio adiantado
+    const avancar = () => page.evaluate(() => { const d = Date.now; const t = d() + 400000; window.__soma = (window.__soma || 0) + 400000; Date.now = () => d() + 400000; return t; });
+    await page.focus('#historico tbody tr a'); jobs[3] = j('analisar (2)', 'completed', 'success'); await avancar();
+    await page.waitForFunction(() => /Em execução/.test(document.querySelector('#historico tbody tr').innerText), null, { timeout: 12000 });
+    c = await celulas(); assert.strictEqual(c[3], '4 de 4'); assert.match(c[2], /55 %\s*\(5 de 9 tarefas\)/); assert.match(await page.textContent('#anuncio-estado'), /Câmara <b>: Em execução/);
+    assert.strictEqual(await page.evaluate(() => document.activeElement.dataset.foco), 'gr77', 'o foco fica na mesma ligação');
+    limite = true; await avancar(); await page.waitForFunction(() => /limite de consultas/.test(document.querySelector('#verificado').textContent), null, { timeout: 12000 });
+    assert.match((await celulas())[1], /Em execução/); assert.deepStrictEqual(erros, []); await ctx.close();
+  }
+  assert.deepStrictEqual(falhas, []);
 });

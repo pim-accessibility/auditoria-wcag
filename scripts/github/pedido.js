@@ -64,7 +64,7 @@ if (require.main === module) {
     const m = /"pedido"\s*:\s*"([a-z0-9]{6,40})"/.exec((ev.issue && ev.issue.body) || '');
     p = { id, erro: e.message, urls: [], projeto: 'Pedido inválido', idioma: 'es', pedido: m ? m[1] : null, issue: ev.issue ? ev.issue.number : null };
   }
-  p.lotes = numeroDeLotes(p);
+  p.lotes = numeroDeLotes(p); p.inicio = new Date().toISOString();
   fs.writeFileSync(saida, JSON.stringify(p, null, 1));
   console.log(JSON.stringify({ ...p, html: p.html && p.html.nome }, null, 1)); // o registo é público: sem o conteúdo do ficheiro
   if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `nvda=${!p.erro && p.nvda}\nlotes=${JSON.stringify(Array.from({ length: p.lotes }, (_, i) => i + 1))}\n`);

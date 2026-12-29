@@ -22,15 +22,94 @@
     return auditorias;
   }
   const seguro = (id) => /^[\w-]+$/.test(id);
+  // Linhas: primeiro o que está a decorrer, depois o que já foi publicado
+  const hora = (iso) => (iso ? new Date(iso).toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '—');
+  const quando = (iso) => (iso ? data(iso) : '—');
+  function linhas() {
+    const l = execucoes.filter((x) => !publicada(x.run)).map((x) => ({ chave: `r${x.run.id}`, nome: x.run.display_title.replace(/^\[Auditoria\]\s*/, ''), urls: x.urls, ligacao: x.run.html_url, ...Acompanhar.daExecucao(x.run, x.jobs, x.urls ? x.urls.length : null) }));
+    const p = memoria.ler();
+    if (p && !$('#sec-espera').hidden && !auditorias.some((a) => a.pedido === p.pedido) && !execucoes.some((x) => daEspera(x.run, p))) l.unshift({ chave: `p${p.pedido}`, nome: p.projeto, urls: p.urls || null, estado: 'aguardar', detalhe: 'Falta confirmar o pedido no GitHub', inicio: null, fim: null, atualizada: new Date(p.criado).toISOString(), paginas: null, progresso: null });
+    return [...l, ...auditorias.filter((a) => seguro(a.id)).map((a) => ({ chave: a.id, a, nome: a.projeto, urls: a.urls, ...Acompanhar.daFicha(a) }))];
+  }
+  const decorre = (x) => !Acompanhar.FINAIS.includes(x.estado);
+  const textoDuracao = (x) => (x.inicio ? Acompanhar.duracao((x.fim ? Date.parse(x.fim) : Date.now()) - Date.parse(x.inicio)) : '—');
+  const progresso = (x) => {
+    if (x.progresso) return `<progress max="${x.progresso.total}" value="${x.progresso.feitas}" aria-label="Progresso de ${esc(x.nome)}"></progress>${x.progresso.percentagem} % <span class="sec">(${x.progresso.feitas} de ${x.progresso.total} tarefas)</span>`;
+    return x.estado === 'concluida' || x.estado === 'com-erros' ? '100 %' : '—';
+  };
+  const linha = (x) => { const s = x.a && x.a.resumen && (x.a.resumen.entradas || x.a.resumen.patrones); // os mesmos números do relatório
+    return `<tr><th scope="row">${x.a ? `<a href="?auditoria=${x.a.id}" data-foco="v${x.chave}">${esc(x.nome)}</a>` : esc(x.nome)}</th>
+        <td><span class="estado estado-${x.estado}">${Acompanhar.ESTADOS[x.estado]}</span>${x.detalhe ? `<br><span class="sec">${esc(x.detalhe)}</span>` : ''}</td><td>${progresso(x)}</td><td>${x.paginas ? `${x.paginas.feitas} de ${x.paginas.total}` : '—'}</td>
+        <td>${esc(quando(x.inicio))}</td><td data-duracao="${x.chave}">${textoDuracao(x)}</td><td>${decorre(x) ? hora(x.atualizada) : esc(quando(x.atualizada))}</td><td class="enderecos">${x.urls ? x.urls.map(esc).join('<br>') : '—'}</td>
+        <td>${s ? s.confirmado : '—'}</td><td>${s ? s.validar : '—'}</td>
+        <td>${x.a ? `<button type="button" class="botao secundario pequeno" data-foco="b${x.chave}" data-remover="${x.a.id}">Remover<span class="visualmente-oculto"> ${esc(x.nome)}, ${esc(data(x.a.criada))}</span></button>` : x.ligacao ? `<a href="${esc(x.ligacao)}" data-foco="g${x.chave}">Ver a execução<span class="visualmente-oculto"> de ${esc(x.nome)}, no GitHub</span></a>` : '—'}</td></tr>`; };
+  const CABECALHO = ['Projeto', 'Estado', 'Progresso', 'Páginas analisadas', 'Início', 'Duração', 'Última atualização', 'Endereços', 'Erros confirmados', 'A validar', 'Ação'];
+  let desenhado = '', vistos = null;
   function desenhar() {
-    const lista = auditorias.filter((a) => seguro(a.id));
-    $('#historico').innerHTML = !lista.length ? '<p>Ainda não há auditorias.</p>' : `<div class="tabela" role="region" aria-labelledby="cap-historico" tabindex="0"><table>
-      <caption id="cap-historico">Auditorias guardadas (${lista.length}), da mais recente para a mais antiga</caption>
-      <thead><tr><th scope="col">Projeto</th><th scope="col">Data</th><th scope="col">Endereços</th><th scope="col">Estado</th><th scope="col">Erros confirmados</th><th scope="col">A validar</th><th scope="col">Ação</th></tr></thead>
-      <tbody>${lista.map((a) => `<tr><th scope="row"><a href="?auditoria=${a.id}">${esc(a.projeto)}</a></th><td>${esc(data(a.criada))}</td><td>${a.urls.map(esc).join('<br>')}</td>
-        <td class="estado estado-${a.estado === 'concluida' ? 'concluida' : 'erro'}">${a.estado === 'concluida' ? (a.resumen && a.resumen.incompleta ? 'Concluída, com análises em falta' : 'Concluída') : 'Não concluída'}</td><td>${a.resumen ? a.resumen.patrones.confirmado : '—'}</td><td>${a.resumen ? a.resumen.patrones.validar : '—'}</td>
-        <td><button type="button" class="botao secundario pequeno" data-remover="${a.id}">Remover<span class="visualmente-oculto"> ${esc(a.projeto)}, ${esc(data(a.criada))}</span></button></td></tr>`).join('')}</tbody></table></div>
-      <button type="button" class="botao secundario" data-remover="todas">Remover todas</button>`;
+    const l = linhas(), n = auditorias.filter((a) => seguro(a.id)).length, corpo = l.map(linha).join(''), sem = l.length - n;
+    const legenda = `${n} ${n === 1 ? 'auditoria guardada' : 'auditorias guardadas'}${sem ? ` e ${sem} sem relatório publicado` : ''}, da mais recente para a mais antiga`;
+    const novo = JSON.stringify([legenda, corpo, n]);
+    if (novo !== desenhado) {
+      desenhado = novo; const h = $('#historico'), foco = h.contains(document.activeElement) ? document.activeElement.dataset.foco || document.activeElement.id : null;
+      if (!l.length) h.innerHTML = '<p>Ainda não há auditorias.</p>';
+      else {
+        // A tabela mantém-se e só o corpo muda, para não perder o deslocamento nem o foco de quem a está a ler
+        if (!h.querySelector('table')) h.innerHTML = `<div class="tabela" id="regiao-historico" role="region" aria-labelledby="cap-historico" tabindex="0"><table class="acompanhamento"><caption id="cap-historico"></caption><thead><tr>${CABECALHO.map((c) => `<th scope="col">${c}</th>`).join('')}</tr></thead><tbody></tbody></table></div><button type="button" class="botao secundario" id="remover-todas" data-remover="todas">Remover todas</button>`;
+        h.querySelector('caption').textContent = legenda; h.querySelector('tbody').innerHTML = corpo; $('#remover-todas').hidden = !n;
+        if (foco && !h.contains(document.activeElement)) { const e = [...h.querySelectorAll('[data-foco]')].find((x) => x.dataset.foco === foco); (e || $('#regiao-historico')).focus({ preventScroll: true }); }
+      }
+    }
+    // Só se anunciam as mudanças de estado, não cada contagem
+    const agora = new Map(l.map((x) => [x.a && x.a.execucao ? `r${(/(\d+)$/.exec(x.a.execucao) || [])[1]}` : x.chave, x]));
+    if (vistos) { const m = [...agora].filter(([k, x]) => vistos.has(k) ? vistos.get(k) !== x.estado : decorre(x)).map(([, x]) => `${x.nome}: ${Acompanhar.ESTADOS[x.estado]}`); if (m.length) $('#anuncio-estado').textContent = m.join('. '); }
+    vistos = new Map([...agora].map(([k, x]) => [k, x.estado]));
+  }
+  // A duração do que está a decorrer avança sem consultar nada
+  setInterval(() => { if (document.hidden) return; for (const x of linhas().filter((y) => decorre(y) && y.inicio)) { const c = document.querySelector(`[data-duracao="${x.chave}"]`); if (c) { const t = textoDuracao(x); if (c.textContent !== t) c.textContent = t; } } }, 5000);
+
+  // ---------- execuções no GitHub: API pública, 60 consultas por hora sem sessão
+  let execucoes = [], quota = { restantes: null, renova: 0 }, listadas = 0, proxima = 0, aConsultar = false;
+  const publicada = (run) => auditorias.some((a) => new RegExp(`/actions/runs/${run.id}$`).test(a.execucao || ''));
+  const daEspera = (run, p) => run.display_title === p.titulo && Date.parse(run.created_at) > p.criado - 120000;
+  async function api(caminho) {
+    const r = await fetch(`https://api.github.com/repos/${repo}/${caminho}`, { cache: 'no-store' }), c = (n) => r.headers.get(n);
+    if (c('x-ratelimit-remaining') !== null) quota = { restantes: +c('x-ratelimit-remaining'), renova: +c('x-ratelimit-reset') * 1000 };
+    if (!r.ok) throw new Error(`GitHub: erro ${r.status}`);
+    return r.json();
+  }
+  const aDecorrer = () => execucoes.filter((x) => x.run.status !== 'completed');
+  async function consultar() {
+    if (aConsultar) return; aConsultar = true; let falha = null, consultas = 1;
+    try {
+      const p = memoria.ler(), espera = p && !$('#sec-espera').hidden && !execucoes.some((x) => daEspera(x.run, p));
+      if (!listadas || espera || Date.now() - listadas > 290000) {
+        const runs = (await api('actions/workflows/auditar.yml/runs?per_page=20')).workflow_runs, antes = execucoes; listadas = Date.now();
+        // Interessa o que decorre, o que acabou há pouco sem estar publicado e o que falhou nos últimos sete dias. «skipped» é um pedido de outro tipo
+        execucoes = runs.filter((r) => r.conclusion !== 'skipped' && !publicada(r) && (r.status !== 'completed' || Date.now() - Date.parse(r.updated_at) < (r.conclusion === 'success' ? 1800000 : 7 * 86400000))).map((run) => ({ jobs: null, urls: null, ...antes.find((x) => x.run.id === run.id), run }));
+        const novas = execucoes.filter((x) => !x.urls && !x.procurada && x.run.event === 'issues');
+        if (novas.length) { const issues = await api('issues?state=all&per_page=30'); for (const x of novas) { x.procurada = true; const i = Acompanhar.issueDe(x.run, issues), d = i && Acompanhar.lerPedido(i.body); if (d && d.urls.length) x.urls = d.urls; } }
+      }
+      const ativas = aDecorrer().slice(0, 3); consultas = Math.max(1, ativas.length);
+      for (const x of ativas) {
+        x.jobs = (await api(`actions/runs/${x.run.id}/jobs?per_page=50`)).jobs;
+        // Tudo terminado: a execução tem de ser lida outra vez para se saber como acabou
+        if (x.jobs.length > 1 && x.jobs.every((j) => j.status === 'completed')) x.run = await api(`actions/runs/${x.run.id}`);
+        else if (x.jobs.some((j) => j.status === 'in_progress')) x.run = { ...x.run, status: 'in_progress' };
+      }
+    } catch (e) { falha = e; } finally { aConsultar = false; }
+    const espera = memoria.ler() && !$('#sec-espera').hidden;
+    const ms = Acompanhar.intervalo({ ativas: aDecorrer().length > 0 || espera, consultas, ...quota, agora: Date.now() }); proxima = Date.now() + ms;
+    $('#verificado').textContent = falha ? `Não foi possível ver o estado no GitHub${quota.restantes === 0 ? ': foi atingido o limite de consultas por hora' : ''}. Nova tentativa às ${hora(new Date(proxima).toISOString())}.` : `Estado verificado às ${hora(new Date().toISOString())}. Próxima verificação às ${hora(new Date(proxima).toISOString())}.`;
+    desenhar();
+  }
+  let relida = 0;
+  async function ciclo() {
+    if (!document.hidden) {
+      if (Date.now() >= proxima) await consultar().catch(() => {});
+      // Terminada mas por publicar: o índice é um ficheiro da própria página e não gasta consultas
+      if (execucoes.some((x) => x.run.status === 'completed' && x.run.conclusion === 'success' && !publicada(x.run)) && Date.now() - relida > 15000) { relida = Date.now(); try { await carregar(); desenhar(); } catch (e) { /* falha de rede passageira */ } }
+    }
+    setTimeout(ciclo, 5000);
   }
 
   // Motores que faltaram ou avisos: as páginas seguem a ordem dos endereços do pedido
@@ -111,31 +190,27 @@
   }
 
   // ---------- espera pelo relatório
-  let relogio = null, voltas = 0;
+  let relogio = null;
   const estado = (t) => { const e = $('#espera-estado'); if (e.textContent !== t) e.textContent = t; };
-  function pararEspera() { clearTimeout(relogio); relogio = null; memoria.gravar(null); $('#sec-espera').hidden = true; }
+  function pararEspera() { clearTimeout(relogio); relogio = null; memoria.gravar(null); $('#sec-espera').hidden = true; desenhar(); }
   function esperar(p, focar) {
-    clearTimeout(relogio); voltas = 0;
+    clearTimeout(relogio); proxima = Math.min(proxima, Date.now() + 20000);
     $('#espera-projeto').textContent = p.projeto;
     $('#espera-pedido').href = p.ligacao; $('#espera-pedido').textContent = `${p.copiar ? 'Abrir' : 'Abrir de novo'} o pedido no GitHub (novo separador)`;
     $('#espera-copiar').hidden = !p.copiar; $('#copiar-manual').hidden = true; $('#copiado').textContent = ''; $('#texto-pedido').value = p.copiar || ''; $('#espera-execucoes').href = `${GH}/actions/workflows/auditar.yml`;
     $('#sec-espera').hidden = false;
     estado('À espera que confirme o pedido no GitHub.');
     if (focar) $('#t-espera').focus();
+    desenhar();
     const ver = async () => {
       try {
         await carregar();
         const a = auditorias.find((x) => x.pedido === p.pedido);
         if (a) { pararEspera(); desenhar(); history.replaceState(null, '', `?auditoria=${a.id}`); mostrar(a, true); return; }
-        // O estado da execução vem da API pública do GitHub (60 pedidos por hora sem sessão): só de 90 em 90 segundos
-        if (voltas++ % 6 === 1) {
-          const r = await fetch(`https://api.github.com/repos/${repo}/actions/workflows/auditar.yml/runs?per_page=20`);
-          if (r.ok) {
-            const e = (await r.json()).workflow_runs.find((x) => x.display_title === p.titulo && Date.parse(x.created_at) > p.criado - 120000);
-            if (e && e.status !== 'completed') estado('A auditoria está em curso. Demora alguns minutos; pode fechar esta página e voltar.');
-            else if (e && e.conclusion === 'success') estado('Auditoria terminada. A publicar o relatório.');
-            else if (e) estado('A execução falhou no GitHub. Abra a execução para ver o motivo.');
-          }
+        const e = execucoes.find((x) => daEspera(x.run, p));
+        if (e) {
+          const x = Acompanhar.daExecucao(e.run, e.jobs, e.urls ? e.urls.length : null);
+          estado(x.estado === 'falhou' ? `${x.detalhe}. Abra a execução para ver o motivo.` : `${Acompanhar.ESTADOS[x.estado]}.${x.detalhe ? ` ${x.detalhe}.` : ''} Pode fechar esta página e voltar.`);
         }
       } catch (e) { /* falha de rede passageira: volta a tentar */ }
       relogio = setTimeout(ver, 15000);
@@ -208,7 +283,7 @@
     let ligacao = abrir(corpo), copiar = null;
     // O identificador segue também no texto provisório: se for enviado sem colar o pedido, a página recebe o motivo em vez de esperar
     if (entrada.html && ligacao.length > MAX_LIGACAO) { copiar = corpo; ligacao = abrir(`Substitua este texto pelo pedido que copiou na página de auditoria.\n\n<!-- "pedido": "${pedido}" -->\n`); }
-    const p = { pedido, projeto, titulo, ligacao, criado: Date.now(), ...(copiar ? { copiar } : {}) };
+    const p = { pedido, projeto, titulo, ligacao, criado: Date.now(), urls: entrada.html ? [entrada.html.nome] : entrada.urls, ...(copiar ? { copiar } : {}) };
     memoria.gravar(p); esperar(p, true);
     if (copiar) estado('À espera que copie o pedido e o confirme no GitHub.'); else window.open(ligacao, '_blank', 'noopener');
   }
@@ -236,4 +311,5 @@
   else if (id) { $('#resultado').innerHTML = '<p class="mensagem">Esta auditoria não existe ou ainda está a ser publicada. Recarregue a página daqui a um minuto.</p>'; $('#sec-resultado').hidden = false; }
   const p = memoria.ler();
   if (p && Date.now() - p.criado < 6 * 3600000) esperar(p, false); else memoria.gravar(null);
+  ciclo();
 })();

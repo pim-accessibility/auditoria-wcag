@@ -31,7 +31,7 @@ async function analisarLote({ pedido: p, lote, pasta }) {
 
 async function executar({ pedido: p, trabalho, publicar, execucao, nvda, lotes }) {
   fs.mkdirSync(publicar, { recursive: true });
-  const ficha = { id: p.id, pedido: p.pedido || null, issue: p.issue || null, projeto: p.projeto, criada: new Date().toISOString(), idioma: p.idioma, urls: p.html ? [p.html.nome] : p.urls, estado: 'erro', execucao: execucao || null };
+  const ficha = { id: p.id, pedido: p.pedido || null, issue: p.issue || null, projeto: p.projeto, ...(p.inicio ? { inicio: p.inicio } : {}), criada: new Date().toISOString(), idioma: p.idioma, urls: p.html ? [p.html.nome] : p.urls, estado: 'erro', execucao: execucao || null };
   if (p.erro) ficha.erro = p.erro;
   else {
     const args = [...(p.lotes ? ['--juntar', lotes, '--idioma', p.idioma, '--projeto', p.projeto] : argsAnalise(p)), ...(p.html ? ['--html', gravarHtml(p.html, `${trabalho}-html`)] : []), '--saida', trabalho];
@@ -61,6 +61,7 @@ async function executar({ pedido: p, trabalho, publicar, execucao, nvda, lotes }
       const emFalta = ['pdf', 'xlsx'].filter((x) => !ficha.ficheiros[x]); if (emFalta.length) ficha.emFalta = emFalta;
     }
   }
+  ficha.terminada = new Date().toISOString();
   fs.writeFileSync(path.join(publicar, 'ficha.json'), JSON.stringify(ficha, null, 1));
   return ficha;
 }
