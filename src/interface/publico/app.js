@@ -121,7 +121,9 @@
       ${s && s.paginasFalhadas ? `<p class="mensagem erro">Páginas não analisadas: ${s.paginasFalhadas}. O motivo está no início do relatório.</p>` : ''}
       ${a.validacao ? `<h3>Testes manuais</h3><p>Faça os testes manuais, aponte os erros e gere o relatório final com tudo junto.</p><p><a class="botao" href="validar.html?auditoria=${encodeURIComponent(a.id)}">Fazer os testes manuais</a></p>` : ''}
       ${linguas}
-      ${(() => { const l = [a.idioma, 'es', 'pt'].find((x) => ((a.relatorios || {})[x] || {}).html); return l ? `<h3>Relatório</h3><iframe class="moldura" title="Relatório de ${esc(a.projeto)} em ${LINGUAS[l]}" src="${base}${a.relatorios[l].html}"></iframe>` : ''; })()}
+      ${(() => { // O relatório do auditor; as auditorias antigas só têm o automático
+        const l = [a.idioma, 'es', 'pt'].find((x) => ((a.relatorios || {})[x] || {}).html); if (!l) return ''; const r = a.relatorios[l], nome = r.auditor ? 'Rever e criar o relatório final' : 'Relatório automático';
+        return `<h3>${nome}</h3><iframe class="moldura" title="${nome}: ${esc(a.projeto)}, em ${LINGUAS[l]}" src="${base}${r.auditor || r.html}"></iframe>`; })()}
       ${a.ultimaRegeneracao && a.ultimaRegeneracao.estado === 'erro' ? `<p class="mensagem erro">A última regeneração falhou: ${esc(a.ultimaRegeneracao.erro || '')}</p>` : ''}
       <p class="ajuda">Voltar a gerar usa os resultados guardados e a configuração atual de regras sensíveis e descartes; não repete a análise.</p>
       <p class="sec">Pasta da auditoria: ${esc(a.pasta)}</p>`;

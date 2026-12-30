@@ -109,6 +109,14 @@ test('interface local: axe e contraste, com resultado, erros e diálogo', { time
   }
   assert.deepStrictEqual(falhas, []);
 });
+test('interface local: mostra o relatório do auditor; sem ele, o automático', { timeout: 60000 }, async () => {
+  const f = path.join(dados, HIST.id, 'informe-es-auditor.html'), { ctx, page, erros } = await aberta(1366, url, '#historico table');
+  const ver = async () => { await page.click('[data-ver]'); await page.waitForSelector('#resultado .moldura'); return page.getAttribute('.moldura', 'src'); };
+  try {
+    assert.match(await ver(), /informe-es\.html$/); fs.writeFileSync(f, RELATORIO); await page.reload(); await page.waitForSelector('[data-ver]');
+    assert.match(await ver(), /informe-es-auditor\.html$/); assert.strictEqual(await page.locator('#resultado a[href$="informe-es.html"]').count(), 1, 'o automático continua à mão'); assert.deepStrictEqual(erros, []);
+  } finally { fs.rmSync(f, { force: true }); await ctx.close(); }
+});
 test('checklist: axe e contraste', { timeout: 180000 }, async () => {
   const falhas = [];
   for (const l of LARGURAS) for (const q of ['', `?auditoria=${HIST.id}`]) {
