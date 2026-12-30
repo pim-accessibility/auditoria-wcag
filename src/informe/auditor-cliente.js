@@ -234,6 +234,7 @@ ${comEl && elementos ? `<div class="anexo vercod"><h3>${esc(d.anexo('C', d.aElem
   $('#novo').addEventListener('paste', (ev) => { const f = [...(ev.clipboardData || {}).files || []].find((x) => /^image\//.test(x.type)); if (f) { ev.preventDefault(); aLer = porImagem(f); } });
   document.addEventListener('click', (ev) => {
     const lk = ev.target.closest('#falta a'); if (lk && ['#auditor', '#data', '#metodo'].includes(lk.getAttribute('href'))) { ev.preventDefault(); $(lk.getAttribute('href')).focus(); return; }
+    const li = ev.target.closest('.lista a[data-id]'); if (li && !ev.ctrlKey && !ev.metaKey && !ev.shiftKey) { ev.preventDefault(); ir(li.dataset.id); return; } // também quando é o problema já aberto
     const b = ev.target.closest('button[data-a]'); if (!b) return; const q = b.dataset.a, p = daFicha(b), c = doCrit(b), l = visiveis(), i = l.findIndex((x) => x.id === atual);
     if (q === 'ant') ir(l[(i + l.length - 1) % l.length].id); else if (q === 'seg') ir(l[(i + 1) % l.length].id);
     else if (q === 'pend') { const r = [...l.slice(i + 1), ...l.slice(0, i)].find((x) => !ler(x).d); ir(r ? r.id : ler(porId.get(atual)).d ? 'criterios' : atual); }
