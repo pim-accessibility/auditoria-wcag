@@ -94,8 +94,15 @@ a.botao.secundario:hover { color: var(--primaria-escura); }
 dialog { width: min(34rem, calc(100vw - 2rem)); max-height: calc(100vh - 2rem); overflow: auto; border: 2px solid var(--linha); border-radius: 4px; padding: 1rem 1.25rem; color: var(--texto); background: var(--fundo); }
 dialog::backdrop { background: rgba(0, 0, 0, .5); }
 dialog h2 { margin: 0 0 .5rem; padding: 0; border: 0; }
-#historico td.enderecos { overflow-wrap: anywhere; } #historico td:last-child { white-space: nowrap; }
-.acompanhamento { min-width: 84rem; }
+ul.enderecos { overflow-wrap: anywhere; } #historico td:last-child { white-space: nowrap; }
+table.acompanhamento { min-width: 0; }
 .acompanhamento progress { display: block; width: 8rem; height: 1rem; }
-#historico td.enderecos { min-width: 18rem; }
-.acompanhamento td:nth-child(2) { min-width: 11rem; }
+/* Em ecrãs estreitos, um bloco por auditoria em vez de deslocar para o lado */
+@media (max-width: 60em) {
+  .acompanhamento, .acompanhamento caption, .acompanhamento tbody, .acompanhamento tbody tr, .acompanhamento tbody th, .acompanhamento tbody td { display: block; }
+  .acompanhamento thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .acompanhamento tbody tr { border: 1px solid var(--linha); margin: 0 0 .75rem; padding: .4rem .5rem; }
+  .acompanhamento tbody th, .acompanhamento tbody td { border: 0; padding: .15rem 0; overflow-wrap: anywhere; }
+  .acompanhamento .botao { width: auto; }
+  .acompanhamento tbody td::before { content: attr(data-r) ": "; font-weight: 600; }
+}

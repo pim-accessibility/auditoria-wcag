@@ -22,14 +22,18 @@
     return auditorias;
   }
   const seguro = (id) => /^[\w-]+$/.test(id);
+  // Auditorias que se pediu para remover: { id: { t: quando, run: execução } }. Fica no navegador, para não voltarem a aparecer ao recarregar
+  let aRemover = {}; try { const x = JSON.parse(localStorage.getItem('auditorias-a-remover')); if (x && typeof x === 'object' && !Array.isArray(x)) aRemover = Object.fromEntries(Object.entries(x).filter(([id, y]) => seguro(id) && y && y.t > 0)); } catch (e) { /* sem armazenamento */ }
+  const gravarRemocao = () => { try { localStorage.setItem('auditorias-a-remover', JSON.stringify(aRemover)); } catch (e) { /* só se perde ao recarregar */ } };
+  const naTabela = () => auditorias.filter((a) => seguro(a.id) && !aRemover[a.id]);
   // Linhas: primeiro o que está a decorrer, depois o que já foi publicado
   const hora = (iso) => (iso ? new Date(iso).toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '—');
   const quando = (iso) => (iso ? data(iso) : '—');
   function linhas() {
-    const l = execucoes.filter((x) => !publicada(x.run)).map((x) => ({ chave: `r${x.run.id}`, nome: x.run.display_title.replace(/^\[Auditoria\]\s*/, ''), urls: x.urls, ligacao: x.run.html_url, ...Acompanhar.daExecucao(x.run, x.jobs, x.urls ? x.urls.length : null) }));
+    const l = execucoes.filter((x) => !publicada(x.run) && !Object.values(aRemover).some((y) => y.run === x.run.id)).map((x) => ({ chave: `r${x.run.id}`, nome: x.run.display_title.replace(/^\[Auditoria\]\s*/, ''), urls: x.urls, ligacao: x.run.html_url, ...Acompanhar.daExecucao(x.run, x.jobs, x.urls ? x.urls.length : null) }));
     const p = memoria.ler();
     if (p && !$('#sec-espera').hidden && !auditorias.some((a) => a.pedido === p.pedido) && !execucoes.some((x) => daEspera(x.run, p))) l.unshift({ chave: `p${p.pedido}`, nome: p.projeto, urls: p.urls || null, estado: 'aguardar', detalhe: 'Falta confirmar o pedido no GitHub', inicio: null, fim: null, atualizada: new Date(p.criado).toISOString(), paginas: null, progresso: null });
-    return [...l, ...auditorias.filter((a) => seguro(a.id)).map((a) => ({ chave: a.id, a, nome: a.projeto, urls: a.urls, ...Acompanhar.daFicha(a) }))];
+    return [...l, ...naTabela().map((a) => ({ chave: a.id, a, nome: a.projeto, urls: a.urls, ...Acompanhar.daFicha(a) }))];
   }
   const decorre = (x) => !Acompanhar.FINAIS.includes(x.estado);
   const textoDuracao = (x) => (x.inicio ? Acompanhar.duracao((x.fim ? Date.parse(x.fim) : Date.now()) - Date.parse(x.inicio)) : '—');
@@ -37,16 +41,17 @@
     if (x.progresso) return `<progress max="${x.progresso.total}" value="${x.progresso.feitas}" aria-label="Progresso de ${esc(x.nome)}"></progress>${x.progresso.percentagem} % <span class="sec">(${x.progresso.feitas} de ${x.progresso.total} tarefas)</span>`;
     return x.estado === 'concluida' || x.estado === 'com-erros' ? '100 %' : '—';
   };
-  const linha = (x) => { const s = x.a && x.a.resumen && (x.a.resumen.entradas || x.a.resumen.patrones); // os mesmos números do relatório
-    return `<tr><th scope="row">${x.a ? `<a href="?auditoria=${x.a.id}" data-foco="v${x.chave}">${esc(x.nome)}</a>` : esc(x.nome)}</th>
-        <td><span class="estado estado-${x.estado}">${Acompanhar.ESTADOS[x.estado]}</span>${x.detalhe ? `<br><span class="sec">${esc(x.detalhe)}</span>` : ''}</td><td>${progresso(x)}</td><td>${x.paginas ? `${x.paginas.feitas} de ${x.paginas.total}` : '—'}</td>
-        <td>${esc(quando(x.inicio))}</td><td data-duracao="${x.chave}">${textoDuracao(x)}</td><td>${decorre(x) ? hora(x.atualizada) : esc(quando(x.atualizada))}</td><td class="enderecos">${x.urls ? x.urls.map(esc).join('<br>') : '—'}</td>
-        <td>${s ? s.confirmado : '—'}</td><td>${s ? s.validar : '—'}</td>
-        <td>${x.a ? `<button type="button" class="botao secundario pequeno" data-foco="b${x.chave}" data-remover="${x.a.id}">Remover<span class="visualmente-oculto"> ${esc(x.nome)}, ${esc(data(x.a.criada))}</span></button>` : x.ligacao ? `<a href="${esc(x.ligacao)}" data-foco="g${x.chave}">Ver a execução<span class="visualmente-oculto"> de ${esc(x.nome)}, no GitHub</span></a>` : '—'}</td></tr>`; };
-  const CABECALHO = ['Projeto', 'Estado', 'Progresso', 'Páginas analisadas', 'Início', 'Duração', 'Última atualização', 'Endereços', 'Problemas confirmados', 'Por confirmar', 'Ação'];
+  // Os endereços, a duração e os números dos problemas estão no resultado de cada auditoria
+  const cel = (i, html) => `<td role="cell" data-r="${CABECALHO[i]}">${html}</td>`;
+  const linha = (x) => `<tr role="row"><th scope="row" role="rowheader">${x.a ? `<a href="?auditoria=${x.a.id}" data-foco="v${x.chave}">${esc(x.nome)}</a>` : esc(x.nome)}</th>
+        ${cel(1, `<span class="estado estado-${x.estado}">${Acompanhar.ESTADOS[x.estado]}</span>${x.detalhe ? `<br><span class="sec">${esc(x.detalhe)}</span>` : ''}`)}
+        ${cel(2, `${progresso(x)}${decorre(x) && x.inicio ? `<br><span class="sec">Há <span data-duracao="${x.chave}">${textoDuracao(x)}</span></span>` : ''}`)}
+        ${cel(3, x.paginas ? `${x.paginas.feitas} de ${x.paginas.total}` : '—')}${cel(4, esc(quando(x.inicio)))}${cel(5, decorre(x) ? hora(x.atualizada) : esc(quando(x.atualizada)))}
+        ${cel(6, x.a ? `<button type="button" class="botao secundario pequeno" data-foco="b${x.chave}" data-remover="${x.a.id}">Remover<span class="visualmente-oculto"> ${esc(x.nome)}, ${esc(data(x.a.criada))}</span></button>` : x.ligacao ? `<a href="${esc(x.ligacao)}" data-foco="g${x.chave}">Ver a execução<span class="visualmente-oculto"> de ${esc(x.nome)}, no GitHub</span></a>` : '—')}</tr>`;
+  const CABECALHO = ['Projeto', 'Estado', 'Progresso', 'Páginas analisadas', 'Início', 'Última atualização', 'Ação'];
   let desenhado = '', vistos = null;
   function desenhar() {
-    const l = linhas(), n = auditorias.filter((a) => seguro(a.id)).length, corpo = l.map(linha).join(''), sem = l.length - n;
+    const l = linhas(), n = naTabela().length, corpo = l.map(linha).join(''), sem = l.length - n;
     const legenda = `${n} ${n === 1 ? 'auditoria guardada' : 'auditorias guardadas'}${sem ? ` e ${sem} sem relatório publicado` : ''}, da mais recente para a mais antiga`;
     const novo = JSON.stringify([legenda, corpo, n]);
     if (novo !== desenhado) {
@@ -54,7 +59,7 @@
       if (!l.length) h.innerHTML = '<p>Ainda não há auditorias.</p>';
       else {
         // A tabela mantém-se e só o corpo muda, para não perder o deslocamento nem o foco de quem a está a ler
-        if (!h.querySelector('table')) h.innerHTML = `<div class="tabela" id="regiao-historico" role="region" aria-labelledby="cap-historico" tabindex="0"><table class="acompanhamento"><caption id="cap-historico"></caption><thead><tr>${CABECALHO.map((c) => `<th scope="col">${c}</th>`).join('')}</tr></thead><tbody></tbody></table></div><button type="button" class="botao secundario" id="remover-todas" data-remover="todas">Remover todas</button>`;
+        if (!h.querySelector('table')) h.innerHTML = `<div class="tabela" id="regiao-historico" role="region" aria-labelledby="cap-historico" tabindex="-1"><table class="acompanhamento" role="table"><caption id="cap-historico"></caption><thead role="rowgroup"><tr role="row">${CABECALHO.map((c) => `<th scope="col" role="columnheader">${c}</th>`).join('')}</tr></thead><tbody role="rowgroup"></tbody></table></div><button type="button" class="botao secundario" id="remover-todas" data-remover="todas">Remover todas</button>`;
         h.querySelector('caption').textContent = legenda; h.querySelector('tbody').innerHTML = corpo; $('#remover-todas').hidden = !n;
         if (foco && !h.contains(document.activeElement)) { const e = [...h.querySelectorAll('[data-foco]')].find((x) => x.dataset.foco === foco); (e || $('#regiao-historico')).focus({ preventScroll: true }); }
       }
@@ -133,11 +138,12 @@
   function mostrar(a, focar) {
     const base = `relatorios/${a.id}/`, s = a.resumen;
     const cab = `<p><strong>${esc(a.projeto)}</strong> · ${esc(data(a.criada))}</p>`;
+    const fim = Acompanhar.daFicha(a), dados = `${fim.inicio ? `<p>Duração: ${textoDuracao(fim)}.</p>` : ''}${(a.urls || []).length ? `<details><summary>Endereços analisados (${a.urls.length})</summary><ul class="enderecos">${a.urls.map((u) => `<li>${esc(u)}</li>`).join('')}</ul></details>` : ''}`;
     if (a.estado !== 'concluida') {
-      $('#resultado').innerHTML = `${cab}<p class="mensagem erro">A auditoria não foi concluída. ${esc(a.erro)}</p>${a.execucao ? `<p><a href="${esc(a.execucao)}">Ver o registo da execução</a></p>` : ''}${blocoPdfs(a, base)}`;
+      $('#resultado').innerHTML = `${cab}${dados}<p class="mensagem erro">A auditoria não foi concluída. ${esc(a.erro)}</p>${a.execucao ? `<p><a href="${esc(a.execucao)}">Ver o registo da execução</a></p>` : ''}${blocoPdfs(a, base)}`;
     } else {
       const f = a.ficheiros, nome = `auditoria-${a.id}`;
-      $('#resultado').innerHTML = `${cab}
+      $('#resultado').innerHTML = `${cab}${dados}
         ${a.falhadas && a.falhadas.length ? `<div class="mensagem erro"><p>Páginas não analisadas:</p><ul>${a.falhadas.map((p) => `<li>${esc(p.url)}: ${esc(p.motivo)}</li>`).join('')}</ul></div>` : ''}
         ${avisoIncompleta(a)}${a.emFalta ? `<p class="mensagem erro">Não foi possível gerar: ${a.emFalta.map((x) => ({ pdf: 'PDF', xlsx: 'Excel', auditor: 'o relatório do auditor' }[x] || esc(x))).join(' e ')}. Os outros ficheiros estão completos.</p>` : ''}
         <h3>Problemas distintos</h3>
@@ -172,10 +178,10 @@
   let relogioRemocao = null;
   $('#historico').addEventListener('click', (e) => {
     const b = e.target.closest('[data-remover]'); if (!b) return;
-    const alvo = b.dataset.remover === 'todas' ? auditorias.filter((a) => seguro(a.id)).slice(0, 200) : auditorias.filter((a) => a.id === b.dataset.remover);
+    const alvo = b.dataset.remover === 'todas' ? naTabela().slice(0, 200) : auditorias.filter((a) => a.id === b.dataset.remover);
     if (!alvo.length) return;
     $('#t-confirmar').textContent = alvo.length === 1 ? `Remover «${alvo[0].projeto}»?` : `Remover ${alvo.length} auditorias?`;
-    $('#d-confirmar').innerHTML = `<p>Apaga o relatório, as capturas, o registo da execução e as suas anotações dos testes manuais neste navegador. Não é possível recuperar.</p><p>O GitHub abre num novo separador. Carregue lá em «Create» para confirmar.</p>`;
+    $('#d-confirmar').innerHTML = `<p>Apaga o relatório, as capturas, o registo da execução e as suas anotações dos testes manuais neste navegador. Não é possível recuperar.</p><p>O GitHub abre num novo separador. Carregue lá em «Create» para confirmar. Sem isso, volta à tabela passados 30 minutos.</p>`;
     $('#confirmar-sim').onclick = () => { $('#confirmar').close(); pedirRemocao(alvo.map((a) => a.id)); };
     $('#confirmar').showModal(); $('#confirmar-nao').focus();
   });
@@ -183,22 +189,32 @@
   function pedirRemocao(ids) {
     const corpo = `Pedido para remover auditorias. Carregue em «Create» para confirmar.\n\n\`\`\`json\n${JSON.stringify({ remover: ids })}\n\`\`\`\n`;
     window.open(`${GH}/issues/new?title=${encodeURIComponent('[Remover] Auditorias')}&body=${encodeURIComponent(corpo)}`, '_blank', 'noopener');
-    $('#remocao').textContent = 'À espera da remoção. Confirme o pedido no GitHub; a lista atualiza-se sozinha alguns minutos depois.';
-    clearTimeout(relogioRemocao); const inicio = Date.now();
-    const ver = async () => {
-      try {
-        await carregar();
-        if (!auditorias.some((a) => ids.includes(a.id))) {
-          for (const i of ids) window.Validacao.armazem.apagar(i).catch(() => {});
-          desenhar(); $('#remocao').textContent = ids.length === 1 ? 'Auditoria removida.' : `${ids.length} auditorias removidas.`;
-          if (ids.includes(new URLSearchParams(location.search).get('auditoria'))) { history.replaceState(null, '', location.pathname); $('#sec-resultado').hidden = true; $('#resultado').innerHTML = ''; document.title = 'Auditoria WCAG 2.2 A/AA'; }
-          return;
-        }
-      } catch (x) { /* falha de rede passageira: volta a tentar */ }
-      if (Date.now() - inicio > 1800000) { $('#remocao').textContent = 'A remoção ainda não aconteceu. Confirme se criou o pedido no GitHub.'; return; }
-      relogioRemocao = setTimeout(ver, 15000);
-    };
-    relogioRemocao = setTimeout(ver, 15000);
+    // Saem logo da tabela. Só se dão por removidas quando deixarem de estar publicadas; se isso não acontecer, voltam a aparecer
+    for (const a of auditorias) if (ids.includes(a.id)) aRemover[a.id] = { t: Date.now(), run: Number((/(\d+)$/.exec(a.execucao || '') || [])[1]) || 0 };
+    gravarRemocao(); fecharResultado(ids); desenhar(); avisoRemocao(); $('#t-historico').focus(); verRemocao(15000);
+  }
+  function fecharResultado(ids) { if (ids.includes(new URLSearchParams(location.search).get('auditoria'))) { history.replaceState(null, '', location.pathname); $('#sec-resultado').hidden = true; $('#resultado').innerHTML = ''; document.title = 'Auditoria WCAG 2.2 A/AA'; } }
+  function avisoRemocao(antes = '') {
+    const n = Object.keys(aRemover).length, texto = n ? `${n === 1 ? 'Uma auditoria saiu' : `${n} auditorias saíram`} da tabela. Para apagar de vez, confirme no GitHub com «Create».` : '', novo = [antes, texto].filter(Boolean).join(' ');
+    if ($('#remocao').textContent !== novo) $('#remocao').textContent = novo; $('#repor').hidden = !n;
+  }
+  $('#repor').addEventListener('click', () => { aRemover = {}; gravarRemocao(); desenhar(); avisoRemocao('As auditorias voltaram à tabela. Se já confirmou no GitHub, serão apagadas na mesma.'); $('#t-historico').focus(); });
+  function verRemocao(ms) {
+    clearTimeout(relogioRemocao); if (!Object.keys(aRemover).length) return;
+    relogioRemocao = setTimeout(async () => {
+      try { await carregar(); conferirRemocao(); } catch (x) { /* falha de rede passageira: volta a tentar */ }
+      verRemocao(15000);
+    }, ms);
+  }
+  // Compara o que se pediu para remover com o que está publicado
+  function conferirRemocao() {
+    const feitas = [], falhadas = [];
+    for (const [id, x] of Object.entries(aRemover)) {
+      if (!auditorias.some((a) => a.id === id)) { feitas.push(id); execucoes = execucoes.filter((y) => y.run.id !== x.run); window.Validacao.armazem.apagar(id).catch(() => {}); } else if (Date.now() - x.t > 1800000) falhadas.push(id); else continue;
+      delete aRemover[id];
+    }
+    if (!feitas.length && !falhadas.length) return; gravarRemocao(); desenhar();
+    avisoRemocao([feitas.length ? (feitas.length === 1 ? 'Auditoria removida.' : `${feitas.length} auditorias removidas.`) : '', falhadas.length ? `${falhadas.length === 1 ? 'Uma auditoria voltou' : `${falhadas.length} auditorias voltaram`} à tabela: a remoção não foi confirmada no GitHub.` : ''].filter(Boolean).join(' '));
   }
 
   // ---------- espera pelo relatório
@@ -316,7 +332,7 @@
   });
 
   // ---------- arranque
-  try { await carregar(); desenhar(); } catch (e) { $('#historico').innerHTML = '<p class="mensagem erro">Não foi possível ler as auditorias. Recarregue a página.</p>'; }
+  try { await carregar(); conferirRemocao(); desenhar(); if (Object.keys(aRemover).length) { avisoRemocao(); verRemocao(15000); } } catch (e) { $('#historico').innerHTML = '<p class="mensagem erro">Não foi possível ler as auditorias. Recarregue a página.</p>'; }
   const id = new URLSearchParams(location.search).get('auditoria');
   const a = id && auditorias.find((x) => x.id === id);
   if (a && seguro(a.id)) mostrar(a, false);
