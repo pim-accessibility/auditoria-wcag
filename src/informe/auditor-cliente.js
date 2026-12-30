@@ -120,7 +120,7 @@
     $$('#nav a').forEach((x) => { if (x.getAttribute('href') === `#${vista}`) x.setAttribute('aria-current', 'page'); else x.removeAttribute('aria-current'); });
     FICHAS.forEach((f, id) => { f.hidden = id !== atual; }); if (c && c.hidden) $('#fcri').value = ''; pintar(); if (c) c.closest('details').open = true;
     const nome = vista === 'rever' && atual ? porId.get(atual).codigo : a[vista]; document.title = `${nome} · ${a.titulo} · ${D.projeto}`;
-    const li = $('.lista a[aria-current]'), cx = $('.lista'); if (li && vista === 'rever' && cx.scrollHeight > cx.clientHeight) cx.scrollTop = li.offsetTop - cx.clientHeight / 2;
+    if ($('.lista')) $('.lista').open = false; // já se escolheu: volta a ver-se só o problema
     if (!foco) return; const t = c ? $('h4', c) : vista === 'rever' && atual ? $('h3', FICHAS.get(atual)) : $(`#${vista} h2`); t.tabIndex = -1; t.focus({ preventScroll: true }); if (c) c.scrollIntoView(); else scrollTo(0, 0);
   }
   const ir = (h) => { if (location.hash === `#${h}`) mostrar(true); else location.hash = h; };
@@ -234,6 +234,7 @@ ${comEl && elementos ? `<div class="anexo vercod"><h3>${esc(d.anexo('C', d.aElem
   $('#novo').addEventListener('paste', (ev) => { const f = [...(ev.clipboardData || {}).files || []].find((x) => /^image\//.test(x.type)); if (f) { ev.preventDefault(); aLer = porImagem(f); } });
   document.addEventListener('click', (ev) => {
     const lk = ev.target.closest('#falta a'); if (lk && ['#auditor', '#data', '#metodo'].includes(lk.getAttribute('href'))) { ev.preventDefault(); $(lk.getAttribute('href')).focus(); return; }
+    const li = ev.target.closest('.lista a[data-id]'); if (li && !ev.ctrlKey && !ev.metaKey && !ev.shiftKey) { ev.preventDefault(); ir(li.dataset.id); return; } // também quando é o problema já aberto
     const b = ev.target.closest('button[data-a]'); if (!b) return; const q = b.dataset.a, p = daFicha(b), c = doCrit(b), l = visiveis(), i = l.findIndex((x) => x.id === atual);
     if (q === 'ant') ir(l[(i + l.length - 1) % l.length].id); else if (q === 'seg') ir(l[(i + 1) % l.length].id);
     else if (q === 'pend') { const r = [...l.slice(i + 1), ...l.slice(0, i)].find((x) => !ler(x).d); ir(r ? r.id : ler(porId.get(atual)).d ? 'criterios' : atual); }
@@ -250,6 +251,6 @@ ${comEl && elementos ? `<div class="anexo vercod"><h3>${esc(d.anexo('C', d.aElem
   $('.salto').addEventListener('click', (ev) => { ev.preventDefault(); $('#conteudo').focus(); }); // não muda de vista
   addEventListener('hashchange', () => mostrar(true));
 
-  $$('.js').forEach((x) => { x.hidden = false; }); if (matchMedia('(max-width:60em)').matches && $('.lista')) $('.lista').open = false;
+  $$('.js').forEach((x) => { x.hidden = false; });
   P.forEach(pintarFicha); alerta(); mostrar(!!location.hash); self.__pronto = true;
 })();
