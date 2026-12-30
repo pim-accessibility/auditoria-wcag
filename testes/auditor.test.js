@@ -148,6 +148,18 @@ test('casos limite: páginas falhadas, auditoria incompleta, capturas dentro do 
     await ir(p, 'visao'); await p.selectOption('#fdec', 'pend'); assert.match(await p.innerText('#conta'), /^2 /); await ir(p, 'G002'); await p.click('#G002 [data-a=seg]'); assert.match(p.url(), /G003/); await p.click('#G003 [data-a=seg]'); assert.match(p.url(), /G002/); assert.deepStrictEqual(p.erros, []); await p.context().close(); }
 });
 
+test('desenho: contadores, grupos da tabela à vista, lista que se abre, decisão ao lado da evidência e detalhe técnico num só sítio', { timeout: 60000 }, async () => {
+  const p = await abrir(inf(base())); assert.deepStrictEqual(await p.locator('#nav a').allInnerTexts(), ['1. Resumo', '2. Problemas 0 de 3', '3. Critérios WCAG 0 de 55', '4. Fechar revisão']); assert.ok(await p.isVisible('#comecar'));
+  // Nada tapa os títulos dos grupos (um cabeçalho fixo tapava o primeiro)
+  for (const g of await p.locator('#tab th[scope=rowgroup]').all()) { await g.scrollIntoViewIfNeeded(); assert.ok(await g.evaluate((x) => { const r = x.getBoundingClientRect(); return x.contains(document.elementFromPoint(r.left + 20, r.top + r.height / 2)); })); }
+  await ir(p, 'G001'); assert.ok(!(await p.isVisible('.lista a[data-id=G002]'))); await p.click('.lista summary'); await p.click('.lista a[data-id=G002]'); await p.waitForFunction(() => document.activeElement.id === 'h-G002'); assert.ok(!(await p.isVisible('.lista a[data-id=G002]')));
+  const caixa = (s) => p.locator(s).boundingBox(), l = await caixa('#G002 .ler'), d = await caixa('#G002 .dec'); assert.ok(d.x >= l.x + l.width && d.y < l.y + 40, 'a decisão não está ao lado');
+  await p.click('#G002 .todos summary'); await p.evaluate(() => scrollTo(0, document.body.scrollHeight)); const f = await caixa('#G002 .dec'), n = await caixa('#nav'); assert.ok(f.y + f.height > n.y + n.height, 'a decisão saiu da vista');
+  assert.ok(!(await p.isVisible('#G002 .todos .cod >> nth=0'))); await p.click('#G002 [data-a=cod]'); const x = await p.innerText('#G002 .todos'); assert.match(x, /playwright:titulo-visual/); assert.match(x, /O que foi testado/); assert.match(x, /Porque falta confirmar/); assert.match(x, /Mensagem 2-0/);
+  await p.setViewportSize({ width: 800, height: 900 }); const e = await caixa('#G002 .dec'), k = await caixa('#G002 .ler'); assert.ok(e.y >= k.y + k.height); assert.deepStrictEqual(p.erros, []); await p.context().close();
+  const c = await browser.newContext({ javaScriptEnabled: false }), q = await c.newPage(); await q.goto(`file://${p.ficheiro}`); await q.click('#G002 .todos summary'); assert.ok(await q.isVisible('#G002 .todos .cod >> nth=0'), 'sem JavaScript, o código tem de se ler'); await c.close();
+});
+
 test('núcleo: uma cópia estragada não entra, e as decisões antigas continuam a valer', () => {
   const dd = dadosValidacao({ ...base(), paginas: pags(), proyecto: 'x', fecha: 'f', idioma: 'pt' }), e = V.limpar({ v: 1, testes: {}, decisoes: { P1: { d: 'erro', huella: '1'.repeat(16) } }, criterios: { '1.1.1': { d: 'mau', nota: 'n' }, __proto__x: { d: 'falha' } }, manuais: [{ id: '"><b>', titulo: 't', texto: 'x', criterios: ['1.1.1', 'x'], img: 'javascript:1', pagina: '../' }] }, 'a');
   assert.strictEqual(e.criterios['1.1.1'].d, ''); assert.deepStrictEqual(Object.keys(e.criterios), ['1.1.1']); assert.deepStrictEqual([e.manuais[0].id, e.manuais[0].img, e.manuais[0].pagina, e.manuais[0].criterios], ['m0', null, '', ['1.1.1']]);

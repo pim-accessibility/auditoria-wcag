@@ -120,7 +120,7 @@
     $$('#nav a').forEach((x) => { if (x.getAttribute('href') === `#${vista}`) x.setAttribute('aria-current', 'page'); else x.removeAttribute('aria-current'); });
     FICHAS.forEach((f, id) => { f.hidden = id !== atual; }); if (c && c.hidden) $('#fcri').value = ''; pintar(); if (c) c.closest('details').open = true;
     const nome = vista === 'rever' && atual ? porId.get(atual).codigo : a[vista]; document.title = `${nome} · ${a.titulo} · ${D.projeto}`;
-    const li = $('.lista a[aria-current]'), cx = $('.lista'); if (li && vista === 'rever' && cx.scrollHeight > cx.clientHeight) cx.scrollTop = li.offsetTop - cx.clientHeight / 2;
+    if ($('.lista')) $('.lista').open = false; // já se escolheu: volta a ver-se só o problema
     if (!foco) return; const t = c ? $('h4', c) : vista === 'rever' && atual ? $('h3', FICHAS.get(atual)) : $(`#${vista} h2`); t.tabIndex = -1; t.focus({ preventScroll: true }); if (c) c.scrollIntoView(); else scrollTo(0, 0);
   }
   const ir = (h) => { if (location.hash === `#${h}`) mostrar(true); else location.hash = h; };
@@ -250,6 +250,6 @@ ${comEl && elementos ? `<div class="anexo vercod"><h3>${esc(d.anexo('C', d.aElem
   $('.salto').addEventListener('click', (ev) => { ev.preventDefault(); $('#conteudo').focus(); }); // não muda de vista
   addEventListener('hashchange', () => mostrar(true));
 
-  $$('.js').forEach((x) => { x.hidden = false; }); if (matchMedia('(max-width:60em)').matches && $('.lista')) $('.lista').open = false;
+  $$('.js').forEach((x) => { x.hidden = false; });
   P.forEach(pintarFicha); alerta(); mostrar(!!location.hash); self.__pronto = true;
 })();
