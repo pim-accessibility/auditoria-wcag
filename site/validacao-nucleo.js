@@ -6,9 +6,9 @@
 
   const T = {
     es: { informe: 'Informe de pruebas manuales de accesibilidad WCAG 2.2 A/AA', tituloManual: 'Resultado de las pruebas manuales', introManual: 'Este informe solo recoge pruebas manuales. No incluye ninguna auditoría automática.', titulo: 'Resultado final con validación manual', intro: 'Reúne las pruebas automáticas, las decisiones de quien audita y las pruebas manuales. Si no coincide con el estado automático de más abajo, vale esta sección.', auditor: 'Validación', data: 'Fecha', provas: 'Pruebas manuales hechas', decididos: 'Resultados automáticos decididos', de: 'de', incompleta: 'La validación no está completa: los criterios con pruebas o decisiones por hacer aparecen como pendientes.', criterios: 'Resultado final de los 55 criterios', criterio: 'Criterio', nivel: 'Nivel', final: 'Resultado final', origem: 'Motivo', erros: 'Errores encontrados en las pruebas manuales', nenhum: 'No se anotaron errores.', prova: 'Prueba', onde: 'Dónde', repetir: 'Cómo repetirlo', gravidade: 'Severidad', captura: 'Captura del error', decisoes: 'Decisiones sobre los resultados automáticos', problema: 'Problema', decisao: 'Decisión', nota: 'Nota', lista: 'Pruebas manuales', reconfirmar: 'A reconfirmar', notaAnterior: 'Nota anterior', antes: 'antes', mudou: 'el resultado automático cambió después de la decisión', notaMudou: 'el resultado automático cambió después de la nota', semRevisao: 'Confirmado por la herramienta, sin decisión del auditor', resultado: 'Resultado', paginas: 'Páginas',
-      estados: { falla: 'Con errores', pendiente: 'Pendiente', na: 'No aplica', 'sin-errores': 'Sin errores detectados' }, testes: { passa: 'Pasa', falha: 'Falla', na: 'No aplica', '': 'Por probar' }, d: { erro: 'Es error', nao: 'No es error', na: 'No aplica', '': 'Por decidir' }, g: { alta: 'Alta', media: 'Media', baixa: 'Baja' }, folhas: ['Pruebas del auditor', 'Errores manuales', 'Decisiones'], colunas: ['Decisión del auditor', 'Auditor', 'Fecha', 'Nota', 'Criterio WCAG'], colAuditor: 'Validación del auditor' },
+      estados: { falla: 'Con errores', pendiente: 'Pendiente', na: 'No aplica', 'sin-errores': 'Sin errores detectados', cumple: 'Cumple', 'no-verificado': 'No verificado' }, acontece: 'Qué ocurre', corrigir: 'Cómo corregir', deNota: 'decisión del auditor', semNota: 'falta la nota del auditor', excluidos: (n) => `${n} ${n === 1 ? 'elemento excluido' : 'elementos excluidos'} por el auditor`, testes: { passa: 'Pasa', falha: 'Falla', na: 'No aplica', '': 'Por probar' }, d: { erro: 'Es error', nao: 'No es error', na: 'No aplica', nv: 'No verificado', '': 'Por decidir' }, g: { alta: 'Alta', media: 'Media', baixa: 'Baja' }, folhas: ['Pruebas del auditor', 'Errores manuales', 'Decisiones'], colunas: ['Decisión del auditor', 'Auditor', 'Fecha', 'Nota', 'Criterio WCAG'], colAuditor: 'Validación del auditor' },
     pt: { informe: 'Relatório de testes manuais de acessibilidade WCAG 2.2 A/AA', tituloManual: 'Resultado dos testes manuais', introManual: 'Este relatório só junta testes manuais. Não inclui nenhuma auditoria automática.', titulo: 'Resultado final com validação manual', intro: 'Junta os testes automáticos, as decisões de quem audita e os testes manuais. Se não coincidir com o estado automático mais abaixo, vale esta secção.', auditor: 'Validação', data: 'Data', provas: 'Testes manuais feitos', decididos: 'Resultados automáticos decididos', de: 'de', incompleta: 'A validação não está completa: os critérios com testes ou decisões por fazer aparecem como pendentes.', criterios: 'Resultado final dos 55 critérios', criterio: 'Critério', nivel: 'Nível', final: 'Resultado final', origem: 'Motivo', erros: 'Erros encontrados nos testes manuais', nenhum: 'Não foram anotados erros.', prova: 'Teste', onde: 'Onde', repetir: 'Como repetir', gravidade: 'Gravidade', captura: 'Captura do erro', decisoes: 'Decisões sobre os resultados automáticos', problema: 'Problema', decisao: 'Decisão', nota: 'Nota', lista: 'Testes manuais', reconfirmar: 'A reconfirmar', notaAnterior: 'Nota anterior', antes: 'antes', mudou: 'o resultado automático mudou depois da decisão', notaMudou: 'o resultado automático mudou depois da nota', semRevisao: 'Confirmado pela ferramenta, sem decisão do auditor', resultado: 'Resultado', paginas: 'Páginas',
-      estados: { falla: 'Com erros', pendiente: 'Pendente', na: 'Não se aplica', 'sin-errores': 'Sem erros detetados' }, testes: { passa: 'Passa', falha: 'Falha', na: 'Não se aplica', '': 'Por testar' }, d: { erro: 'É erro', nao: 'Não é erro', na: 'Não se aplica', '': 'Por decidir' }, g: { alta: 'Alta', media: 'Média', baixa: 'Baixa' }, folhas: ['Testes do auditor', 'Erros manuais', 'Decisões'], colunas: ['Decisão do auditor', 'Auditor', 'Data', 'Nota', 'Critério WCAG'], colAuditor: 'Validação do auditor' }
+      estados: { falla: 'Com erros', pendiente: 'Pendente', na: 'Não se aplica', 'sin-errores': 'Sem erros detetados', cumple: 'Cumpre', 'no-verificado': 'Não verificado' }, acontece: 'O que acontece', corrigir: 'Como corrigir', deNota: 'decisão do auditor', semNota: 'falta a nota do auditor', excluidos: (n) => `${n} ${n === 1 ? 'elemento excluído' : 'elementos excluídos'} pelo auditor`, testes: { passa: 'Passa', falha: 'Falha', na: 'Não se aplica', '': 'Por testar' }, d: { erro: 'É erro', nao: 'Não é erro', na: 'Não se aplica', nv: 'Não verificado', '': 'Por decidir' }, g: { alta: 'Alta', media: 'Média', baixa: 'Baixa' }, folhas: ['Testes do auditor', 'Erros manuais', 'Decisões'], colunas: ['Decisão do auditor', 'Auditor', 'Data', 'Nota', 'Critério WCAG'], colAuditor: 'Validação do auditor' }
   };
 
   // Identificador das anotações feitas sem auditoria automática
@@ -16,16 +16,22 @@
   // Limite dos campos de texto (maxlength). Ao abrir, um texto antigo mais longo não é cortado: LIMITE_ABRIR só trava ficheiros absurdos
   const LIMITE_TEXTO = 5000, LIMITE_ABRIR = 200000;
   // v2: decisões por uid + huella. Em v1 eram pelo número G…, que muda ao regenerar
-  const vazio = (id) => ({ v: 2, auditoria: id, projeto: '', idioma: 'es', auditor: '', testes: {}, decisoes: {}, atualizado: null });
+  const vazio = (id) => ({ v: 2, auditoria: id, projeto: '', idioma: 'es', auditor: '', testes: {}, decisoes: {}, criterios: {}, manuais: [], metodo: '', obs: '', revisto: '', chave: '', atualizado: null });
   const teste = (e, id) => e.testes[id] || { r: '', erros: [], nota: '' };
   const preenchido = (x) => !!(x.titulo || x.onde || x.passos || x.img);
+
+  const REDACAO = ['titulo', 'texto', 'evid', 'evidN', 'sev'], CRIT = /^\d+\.\d+\.\d+$/, DIA = /^\d{4}-\d{2}-\d{2}$/, RESULTADOS = ['cumpre', 'falha', 'na', 'nv'], IMAGEM = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
+  const hoje = () => { const h = new Date(); return [h.getFullYear(), h.getMonth() + 1, h.getDate()].map((n) => String(n).padStart(2, '0')).join('-'); };
 
   // Lê uma cópia de segurança sem confiar nela: só entram os campos e os valores conhecidos
   function limpar(j, id) {
     if (!j || ![1, 2].includes(j.v) || !j.testes || !j.decisoes || typeof j.testes !== 'object' || typeof j.decisoes !== 'object') throw new Error('Este ficheiro não é uma cópia de segurança da validação manual.');
     const txt = (s, n = LIMITE_ABRIR) => (typeof s === 'string' ? s.slice(0, n) : ''); const e = vazio(id); e.auditor = txt(j.auditor, 120); e.projeto = txt(j.projeto, 120); e.idioma = j.idioma === 'pt' ? 'pt' : 'es'; e.atualizado = txt(j.atualizado, 40) || null;
     for (const [k, t] of Object.entries(j.testes)) if (/^T\d{2}$/.test(k) && t) e.testes[k] = { r: ['passa', 'falha', 'na'].includes(t.r) ? t.r : '', nota: txt(t.nota), erros: (Array.isArray(t.erros) ? t.erros : []).slice(0, 100).map((x, i) => ({ id: /^[\w-]{1,40}$/.test(x.id) ? x.id : `e${i}`, titulo: txt(x.titulo), onde: txt(x.onde), passos: txt(x.passos), criterios: (Array.isArray(x.criterios) ? x.criterios : []).filter((c) => /^\d+\.\d+\.\d+$/.test(c)), gravidade: ['alta', 'media', 'baixa'].includes(x.gravidade) ? x.gravidade : 'media', img: /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(x.img || '') ? x.img : null })) };
-    const base = (d) => ({ d: ['erro', 'nao', 'na'].includes(d.d) ? d.d : '', nota: txt(d.nota), ...(/^\d{4}-\d{2}-\d{2}$/.test(d.data || '') ? { data: d.data } : {}) });
+    e.metodo = txt(j.metodo); e.obs = txt(j.obs); e.revisto = /^\d{4}-\d{2}-\d{2}$/.test(j.revisto || '') ? j.revisto : ''; e.chave = /^[0-9a-f]{16}$/.test(j.chave || '') ? j.chave : '';
+    for (const [k, c] of Object.entries(j.criterios && typeof j.criterios === 'object' ? j.criterios : {})) if (CRIT.test(k) && c && typeof c === 'object') e.criterios[k] = { d: RESULTADOS.includes(c.d) ? c.d : '', nota: txt(c.nota), ...(DIA.test(c.data || '') ? { data: c.data } : {}) };
+    e.manuais = (Array.isArray(j.manuais) ? j.manuais : []).filter((x) => x && typeof x === 'object').slice(0, 300).map((x, i) => ({ id: /^[\w-]{1,40}$/.test(x.id) ? x.id : `m${i}`, titulo: txt(x.titulo), texto: txt(x.texto), onde: txt(x.onde), pagina: /^(\d{1,4}|todas)$/.test(String(x.pagina)) ? String(x.pagina) : '', corrigir: txt(x.corrigir), criterios: (Array.isArray(x.criterios) ? x.criterios : []).filter((c) => CRIT.test(c)), gravidade: ['alta', 'media', 'baixa'].includes(x.gravidade) ? x.gravidade : 'media', img: IMAGEM.test(x.img || '') ? x.img : null }));
+    const base = (d) => ({ d: ['erro', 'nao', 'na', 'nv'].includes(d.d) ? d.d : '', nota: txt(d.nota), ...(/^\d{4}-\d{2}-\d{2}$/.test(d.data || '') ? { data: d.data } : {}) });
     for (const [k, d] of Object.entries(j.decisoes)) if (/^(G\d{3,6}|P[0-9a-f]{1,64})$/.test(k) && d) {
       const x = e.decisoes[k] = base(d);
       if (/^[0-9a-f]{8,64}$/.test(d.huella || '')) x.huella = d.huella;
@@ -33,6 +39,11 @@
       if (Array.isArray(d.criterios)) x.criterios = d.criterios.filter((c) => /^\d+\.\d+\.\d+$/.test(c));
       if (d.nome && typeof d.nome === 'object') x.nome = { es: txt(d.nome.es, 300), pt: txt(d.nome.pt, 300) };
       if (d.pendente === true) x.pendente = true;
+      if (Array.isArray(d.fora)) x.fora = d.fora.filter((k) => /^[0-9a-f]{12}$/.test(k));
+      if (Array.isArray(d.crits)) x.crits = d.crits.filter((c) => CRIT.test(c));
+      for (const c of ['titulo', 'texto', 'evid']) if (d[c]) x[c] = txt(d[c]);
+      if (Number.isInteger(d.evidN) && d.evidN > 0) x.evidN = d.evidN; // quantos elementos havia quando o auditor escreveu a evidência
+      if (['alta', 'media', 'baixa'].includes(d.sev)) x.sev = d.sev;
       if (d.anterior && typeof d.anterior === 'object') x.anterior = base(d.anterior);
     }
     return e;
@@ -47,17 +58,20 @@
   function decisaoDe(e, g) {
     const x = e.decisoes[chave(g)];
     if (!x) return { d: '', nota: '', reconfirmar: false, notaAntiga: false, anterior: null };
-    if (!g.huella || x.huella === g.huella) return { d: x.pendente ? '' : x.d, nota: x.nota || '', reconfirmar: !!x.pendente, notaAntiga: false, anterior: x.anterior || null, ...(x.data && !x.pendente ? { data: x.data } : {}) };
+    // O título e o texto que o auditor escreveu para o cliente ficam sempre; os elementos excluídos e os critérios só valem para as ocorrências que viu
+    const redacao = Object.fromEntries(REDACAO.filter((k) => x[k]).map((k) => [k, x[k]]));
+    if (!g.huella || x.huella === g.huella) return { ...redacao, ...(x.fora ? { fora: x.fora } : {}), ...(x.crits ? { crits: x.crits } : {}), d: x.pendente ? '' : x.d, nota: x.nota || '', reconfirmar: !!x.pendente, notaAntiga: false, anterior: x.anterior || null, ...(x.data && !x.pendente ? { data: x.data } : {}) };
     const a = historico(x);
     // Uma nota sem decisão não muda o estado do critério, mas também se avisa: foi escrita sobre outros elementos
-    return { d: '', nota: '', reconfirmar: !!a.d, notaAntiga: !a.d && !!a.nota, anterior: comTexto(a) ? a : null };
+    return { ...redacao, d: '', nota: '', reconfirmar: !!a.d, notaAntiga: !a.d && !!a.nota, anterior: comTexto(a) ? a : null };
   }
   // Grava uma decisão ou uma nota. Uma nota sozinha não reconfirma a decisão antiga
   function decidir(e, g, campo, valor) {
-    const a = decisaoDe(e, g), x = { d: a.d, nota: a.nota };
+    const a = decisaoDe(e, g), x = { d: a.d, nota: a.nota }; for (const k of [...REDACAO, 'fora', 'crits']) if (a[k]) x[k] = a[k];
+    if (campo === 'd' && valor === 'erro' && x.fora && x.fora.length >= g.veces) delete x.fora; // «É erro» com todos os elementos excluídos não quer dizer nada
     if (g.uid) { Object.assign(x, { huella: g.huella, rotulo: g.id, criterios: g.criterios, nome: g.nombre }); if (a.anterior) x.anterior = a.anterior; if (a.reconfirmar && campo !== 'd') x.pendente = true; }
     // O dia em que se decidiu, na hora local de quem decide
-    x[campo] = valor; const h = new Date(), data = campo === 'd' ? valor && [h.getFullYear(), h.getMonth() + 1, h.getDate()].map((n) => String(n).padStart(2, '0')).join('-') : a.data; if (data) x.data = data;
+    x[campo] = valor; const data = campo === 'd' ? valor && hoje() : a.data; if (data) x.data = data;
     return (e.decisoes[chave(g)] = x);
   }
   // Decisões cujo padrão já não existe: não se aplicam a nenhum outro e ficam a reconfirmar até serem retiradas
@@ -89,11 +103,11 @@
   function criteriosFinais(dados, testes, e, idioma) {
     const t = T[idioma], soltas = orfas(dados, e).filter((o) => o.d);
     return dados.criterios.map((c) => {
-      const motivos = [], pend = [];
+      const motivos = [], pend = [], semVer = [];
       for (const g of dados.patrones.filter((g) => g.criterios.includes(c.id))) {
-        const { d, reconfirmar } = decisaoDe(e, g);
+        const { d, reconfirmar, crits } = decisaoDe(e, g);
         if (reconfirmar) pend.push(`${g.id} (${t.reconfirmar.toLowerCase()})`);
-        else if (d === 'erro' || (g.estado === 'confirmado' && !d)) motivos.push(g.id); else if (g.estado === 'validar' && !d) pend.push(g.id);
+        else if ((d === 'erro' && (!crits || crits.includes(c.id))) || (g.estado === 'confirmado' && !d)) motivos.push(g.id); else if (d === 'nv') semVer.push(`${g.id} (${t.d.nv.toLowerCase()})`); else if (g.estado === 'validar' && !d) pend.push(g.id);
       }
       for (const o of soltas) if (o.criterios.includes(c.id)) pend.push(`${o.rotulo} (${t.reconfirmar.toLowerCase()})`);
       const cob = testes.filter((x) => x.criterios.includes(c.id));
@@ -101,21 +115,31 @@
         const r = teste(e, x.id); const erros = r.erros.filter(preenchido);
         if (r.r === 'falha') { if (!erros.length || erros.some((q) => criteriosDe(x, q).includes(c.id))) motivos.push(x.nome[idioma]); } else if (!r.r) pend.push(x.nome[idioma]);
       }
+      errosManuais(testes, e, idioma).filter((x) => x.doAuditor && x.criterios.includes(c.id)).forEach((x) => motivos.push(x.num));
+      // A decisão direta do auditor sobre o critério dispensa os testes guiados, mas nunca apaga um erro que ele próprio confirmou
+      const m = (e.criterios || {})[c.id], direta = m && m.d, porVer = ['cumpre', 'na'].includes(direta) && semVer.length > 0, contradicao = !!direta && direta !== 'falha' && (motivos.length > 0 || porVer);
+      // Nem dá por cumprido o que ele próprio disse que não conseguiu verificar
+      if (porVer && !motivos.length) return { ...c, final: 'no-verificado', rotulo: t.estados['no-verificado'], motivos: semVer, direta, contradicao };
+      if (direta && (direta === 'falha' || !motivos.length)) { const f = { falha: 'falla', cumpre: 'cumple', na: 'na', nv: 'no-verificado' }[direta]; return { ...c, final: f, rotulo: t.estados[f], motivos: [...motivos, m.nota || (['falha', 'nv'].includes(direta) ? t.semNota : t.deNota)], direta, contradicao: false }; }
+      if (!motivos.length && !pend.length && semVer.length) return { ...c, final: 'no-verificado', rotulo: t.estados['no-verificado'], motivos: semVer, contradicao: false };
       const estado = motivos.length ? 'falla' : pend.length || !cob.length ? 'pendiente' : cob.every((x) => teste(e, x.id).r === 'na') ? 'na' : 'sin-errores';
-      return { ...c, final: estado, rotulo: t.estados[estado], motivos: motivos.length ? motivos : pend };
+      return { ...c, final: estado, rotulo: t.estados[estado], motivos: motivos.length ? motivos : [...pend, ...semVer], ...(direta ? { direta } : {}), contradicao };
     });
   }
 
   // Linhas da tabela de decisões, com as que ficaram a reconfirmar: [padrão ou null, rótulo, nome, critérios, decisão, nota]
   function linhasDecisoes(dados, e, idioma) {
     const t = T[idioma], antiga = (a) => (a ? `${t.antes}: ${t.d[a.d || '']}; ${t.mudou}` : t.mudou);
-    return [...dados.patrones.map((g) => { const d = decisaoDe(e, g); return [g, g.id, g.nombre[idioma], g.criterios, d.reconfirmar ? `${t.reconfirmar} (${antiga(d.anterior)})` : `${g.estado === 'confirmado' && !d.d ? t.semRevisao : t.d[d.d]}${d.notaAntiga ? ` (${t.notaMudou})` : ''}`, [d.nota, d.anterior && d.anterior.nota ? `${t.notaAnterior}: ${d.anterior.nota}` : ''].filter(Boolean).join('\n')]; }),
+    return [...dados.patrones.map((g) => { const d = decisaoDe(e, g); return [g, g.id, g.nombre[idioma], g.criterios, d.reconfirmar ? `${t.reconfirmar} (${antiga(d.anterior)})` : `${g.estado === 'confirmado' && !d.d ? t.semRevisao : t.d[d.d]}${d.notaAntiga ? ` (${t.notaMudou})` : ''}`, [d.nota, d.d === 'erro' && d.fora && d.fora.length ? t.excluidos(d.fora.length) : '', d.anterior && d.anterior.nota ? `${t.notaAnterior}: ${d.anterior.nota}` : ''].filter(Boolean).join('\n')]; }),
       ...orfas(dados, e).map((o) => [null, o.rotulo, o.nome ? o.nome[idioma] : '—', o.criterios, `${t.reconfirmar} (${antiga(o)})`, o.nota])];
   }
 
   function errosManuais(testes, e, idioma) {
     let n = 0;
-    return testes.flatMap((t) => { const r = teste(e, t.id); return r.r === 'falha' ? r.erros.filter(preenchido).map((x) => ({ ...x, num: `M${String(++n).padStart(3, '0')}`, prova: t.nome[idioma], criterios: criteriosDe(t, x) })) : []; });
+    const num = () => `M${String(++n).padStart(3, '0')}`; // M: testes guiados. A: acrescentados pelo auditor. Cada série tem a sua contagem
+    // Os dos testes guiados e, a seguir, os que o auditor acrescentou no relatório
+    return [...testes.flatMap((t) => { const r = teste(e, t.id); return r.r === 'falha' ? r.erros.filter(preenchido).map((x) => ({ ...x, num: num(), prova: t.nome[idioma], criterios: criteriosDe(t, x) })) : []; }),
+      ...(e.manuais || []).filter((x) => x.titulo || x.texto).map((x, i) => ({ ...x, num: `A${String(i + 1).padStart(3, '0')}`, prova: '', passos: '', doAuditor: true }))];
   }
 
   function seccaoHtml(dados, testes, e, idioma, agora = new Date()) {
@@ -125,9 +149,9 @@
     const linha = (rot, v) => (v ? `<dt>${esc(rot)}</dt><dd style="white-space:pre-line">${esc(v)}</dd>` : '');
     return `<section aria-labelledby="validacao-manual"><h2 id="validacao-manual">${esc(dados.manual ? t.tituloManual : t.titulo)}</h2><p>${esc(dados.manual ? t.introManual : t.intro)}</p>
 <ul><li>${esc(t.data)}: ${esc(agora.toLocaleDateString(idioma === 'es' ? 'es-ES' : 'pt-PT'))}</li>${e.auditor ? `<li>${esc(t.auditor)}: ${esc(e.auditor)}</li>` : ''}<li>${esc(t.provas)}: ${n.feitos} ${t.de} ${n.testes}</li>${dados.manual ? '' : `<li>${esc(t.decididos)}: ${n.decididos} ${t.de} ${n.decisoes}</li>`}${Object.keys(t.estados).map((k) => `<li>${esc(t.estados[k])}: ${conta(k)}</li>`).join('')}</ul>
-${n.feitos < n.testes || n.decididos < n.decisoes || n.reconfirmar ? `<p class="aviso">${esc(t.incompleta)}</p>` : ''}
-<h3>${esc(t.erros)} (${er.length})</h3>${er.length ? er.map((x) => `<article class="problema" aria-labelledby="t-${x.num}"><h4 id="t-${x.num}">${x.num} · ${esc(x.titulo || x.prova)}</h4><dl>${linha(t.criterio, x.criterios.map((i) => { const c = dados.criterios.find((q) => q.id === i); return c ? `${i} ${c.nombre[idioma]} (${c.nivel})` : i; }).join('\n'))}${linha(t.prova, x.prova)}${linha(t.gravidade, t.g[x.gravidade])}${linha(t.onde, x.onde)}${linha(t.repetir, x.passos)}</dl>${x.img ? `<img src="${x.img}" alt="${esc(`${t.captura}: ${x.titulo || x.prova}`)}" style="max-width:100%;height:auto;border:1px solid #767676">` : ''}</article>`).join('') : `<p>${esc(t.nenhum)}</p>`}
-<h3>${esc(t.criterios)}</h3>${tab(t.criterios, [t.criterio, t.nivel, t.final, t.origem], cs.map((c) => `<tr><th scope="row">${c.id} ${esc(c.nombre[idioma])}</th><td>${c.nivel}</td><td><strong>${esc(c.rotulo)}</strong></td><td>${c.final === 'falla' || c.final === 'pendiente' ? esc(c.motivos.join(', ') || '—') : '—'}</td></tr>`))}
+${(n.feitos < n.testes && cs.some((c) => c.final === 'pendiente')) || n.decididos < n.decisoes || n.reconfirmar ? `<p class="aviso">${esc(t.incompleta)}</p>` : ''}
+<h3>${esc(t.erros)} (${er.length})</h3>${er.length ? er.map((x) => `<article class="problema" aria-labelledby="t-${x.num}"><h4 id="t-${x.num}">${x.num} · ${esc(x.titulo || x.prova)}</h4><dl>${linha(t.criterio, x.criterios.map((i) => { const c = dados.criterios.find((q) => q.id === i); return c ? `${i} ${c.nombre[idioma]} (${c.nivel})` : i; }).join('\n'))}${linha(t.prova, x.prova)}${linha(t.gravidade, t.g[x.gravidade])}${linha(t.onde, x.onde)}${linha(t.acontece, x.texto)}${linha(t.repetir, x.passos)}${linha(t.corrigir, x.corrigir)}</dl>${x.img ? `<img src="${x.img}" alt="${esc(`${t.captura}: ${x.titulo || x.prova}`)}" style="max-width:100%;height:auto;border:1px solid #767676">` : ''}</article>`).join('') : `<p>${esc(t.nenhum)}</p>`}
+<h3>${esc(t.criterios)}</h3>${tab(t.criterios, [t.criterio, t.nivel, t.final, t.origem], cs.map((c) => `<tr><th scope="row">${c.id} ${esc(c.nombre[idioma])}</th><td>${c.nivel}</td><td><strong>${esc(c.rotulo)}</strong></td><td>${['falla', 'pendiente', 'no-verificado'].includes(c.final) ? esc(c.motivos.join(', ') || '—') : '—'}</td></tr>`))}
 ${dados.patrones.length || n.reconfirmar ? `<h3>${esc(t.decisoes)}</h3>${tab(t.decisoes, [t.problema, t.decisao, t.nota], linhasDecisoes(dados, e, idioma).map(([g, id, nome, , dec, nota]) => `<tr><th scope="row">${g ? `<a href="#t-${g.id}">${g.id}</a>` : esc(id)} · ${esc(nome)}</th><td>${esc(dec)}</td><td>${esc(nota || '—')}</td></tr>`))}` : ''}
 <h3>${esc(t.lista)}</h3>${tab(t.lista, [t.prova, t.criterio, t.resultado, t.nota], testes.map((x) => { const r = teste(e, x.id); return `<tr><th scope="row">${esc(x.nome[idioma])}</th><td>${x.criterios.join(', ') || '—'}</td><td>${esc(t.testes[r.r || ''])}</td><td>${esc(r.nota || '—')}</td></tr>`; }))}
 </section>`;
@@ -172,9 +196,9 @@ ${dados.patrones.length || n.reconfirmar ? `<h3>${esc(t.decisoes)}</h3>${tab(t.d
     livro.eachSheet((h) => { let col = 0; h.getRow(1).eachCell((c, i) => { if (c.value === t.colAuditor) col = i; }); if (!col || feitas) return; h.eachRow((r, i) => { if (i === 1) return; const v = r.getCell(1).value; const id = (/^\d+\.\d+\.\d+/.exec(typeof v === 'object' && v ? v.text || '' : String(v || '')) || [])[0]; const c = cs.find((q) => q.id === id); if (c) { r.getCell(col).value = c.rotulo; feitas++; } }); });
     preencherFichas(livro, dados, e, idioma, cs);
     const folha = (nome, cols, linhas) => { const h = livro.addWorksheet(nome, { views: [{ state: 'frozen', ySplit: 1 }] }); h.columns = cols.map(([header, width]) => ({ header, width })); h.getRow(1).font = { bold: true }; linhas.forEach((l) => h.addRow(l)); h.eachRow((r) => { r.alignment = { wrapText: true, vertical: 'top' }; }); };
-    if (dados.manual) folha(idioma === 'es' ? 'Criterios' : 'Critérios', [[t.criterio, 50], [t.nivel, 8], [t.final, 26], [t.origem, 60]], cs.map((c) => [`${c.id} ${c.nombre[idioma]}`, c.nivel, c.rotulo, ['falla', 'pendiente'].includes(c.final) ? c.motivos.join(', ') : '']));
+    if (dados.manual) folha(idioma === 'es' ? 'Criterios' : 'Critérios', [[t.criterio, 50], [t.nivel, 8], [t.final, 26], [t.origem, 60]], cs.map((c) => [`${c.id} ${c.nombre[idioma]}`, c.nivel, c.rotulo, ['falla', 'pendiente', 'no-verificado'].includes(c.final) ? c.motivos.join(', ') : '']));
     folha(t.folhas[0], [[t.prova, 34], [t.criterio, 18], [t.resultado, 16], [t.nota, 60]], testes.map((x) => { const r = teste(e, x.id); return [x.nome[idioma], x.criterios.join(', '), t.testes[r.r || ''], r.nota || '']; }));
-    folha(t.folhas[1], [['ID', 8], [t.problema, 50], [t.criterio, 18], [t.prova, 30], [t.gravidade, 12], [t.onde, 40], [t.repetir, 50]], errosManuais(testes, e, idioma).map((x) => [x.num, x.titulo, x.criterios.join(', '), x.prova, t.g[x.gravidade], x.onde, x.passos]));
+    folha(t.folhas[1], [['ID', 8], [t.problema, 50], [t.criterio, 18], [t.prova, 30], [t.gravidade, 12], [t.onde, 40], [t.repetir, 50]], errosManuais(testes, e, idioma).map((x) => [x.num, x.titulo, x.criterios.join(', '), x.prova, t.g[x.gravidade], x.onde, [x.texto, x.passos, x.corrigir].filter(Boolean).join('\n')]));
     if (!dados.manual) folha(t.folhas[2], [['ID', 8], [t.problema, 50], [t.criterio, 18], [t.decisao, 16], [t.nota, 60]], linhasDecisoes(dados, e, idioma).map(([, id, nome, crit, dec, nota]) => [id, nome, crit.join(', '), dec, nota]));
     return feitas;
   }
@@ -209,5 +233,5 @@ ${dados.patrones.length || n.reconfirmar ? `<h3>${esc(t.decisoes)}</h3>${tab(t.d
     apagar: (id) => loja('readwrite', (l) => pedido(l.delete(id)))
   };
 
-  return { LIMITE_TEXTO, chave, decisaoDe, decidir, orfas, migrar, versaoDe, decidirGravacao, T, SO_MANUAL, paginaManual, esc, vazio, teste, limpar, contar, criteriosFinais, errosManuais, seccaoHtml, juntarAoRelatorio, preencherExcel, preenchido, armazem };
+  return { LIMITE_TEXTO, IMAGEM, hoje, chave, decisaoDe, decidir, orfas, migrar, versaoDe, decidirGravacao, T, SO_MANUAL, paginaManual, esc, vazio, teste, limpar, contar, criteriosFinais, errosManuais, seccaoHtml, juntarAoRelatorio, preencherExcel, preenchido, armazem };
 });

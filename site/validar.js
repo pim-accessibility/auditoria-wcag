@@ -14,6 +14,7 @@
   if (!dados) return parar('Esta auditoria não existe ou foi feita com uma versão anterior do kit. Repita a auditoria para fazer os testes manuais.');
   try { testes = await (await fetch('testes.json')).json(); if (manual) testes = testes.filter((t) => !['T01', 'T02'].includes(t.id)); /* só confirmam a auditoria automática */ } catch (x) { return parar('Não foi possível ler a lista de testes. Recarregue a página.'); }
   try { const g = await V.armazem.ler(id); e = g ? V.migrar(V.limpar(g, id), dados) : V.vazio(id); lida = V.versaoDe(g); /* se a leitura falhar, fica null e nada é escrito por cima */ } catch (x) { e = V.vazio(id); $('#alerta').textContent = 'Este navegador não deixa guardar as anotações. Guarde uma cópia de segurança antes de fechar.'; }
+  if (dados.chave) e.chave = dados.chave; // a cópia feita aqui também abre no relatório do auditor
   let idioma = manual ? e.idioma : dados.idioma; const relatorio = `${base}informe-${idioma}.html`;
   if (manual) {
     $('#projeto').textContent = 'Checklist sem auditoria automática. Se depois fizer a auditoria do mesmo site, pode levar estas anotações para lá.';
@@ -124,7 +125,7 @@
   });
 
   // ---------- decisões
-  const DEC = { erro: 'É erro', nao: 'Não é erro', na: 'Não se aplica', '': 'sem decisão' };
+  const DEC = { erro: 'É erro', nao: 'Não é erro', na: 'Não se aplica', nv: 'Não verificado', '': 'sem decisão' };
   const antiga = (a) => `Decisão anterior: <strong>${DEC[a.d || '']}</strong>.${a.nota ? ` Nota anterior: <span style="white-space:pre-line">${esc(a.nota)}</span>` : ''}`;
   // Decisões que deixaram de se aplicar: o padrão mudou (fica no próprio bloco) ou já não existe (só na lista)
   function desenharReconfirmar() {
@@ -140,7 +141,7 @@
     const bloco = (titulo, l) => `<h3>${titulo} (${l.length} ${l.length === 1 ? 'código' : 'códigos'})</h3>${l.length ? l.map((g) => { const d = V.decisaoDe(e, g); const conf = g.estado === 'confirmado'; return `<fieldset class="teste" id="d-${g.id}" tabindex="-1" data-decisao="${g.id}"><legend><h4>${g.id} · ${esc(g.nombre.pt)}</h4></legend>
       <p class="ajuda">Critérios: ${g.criterios.map((c) => esc(nomeCrit(c))).join('; ')}. Elementos: ${g.veces}.${g.classe === 'forte' ? ' Indício forte.' : ''}</p><p><a href="${relatorio}#t-${g.id}">Ver ${g.id} no relatório</a></p>
       ${d.anterior ? `<p class="aviso">${d.reconfirmar || d.notaAntiga ? `<span data-reconf><strong>A reconfirmar:</strong> os elementos afetados mudaram depois ${d.reconfirmar ? 'da decisão' : 'da nota'}. </span>` : ''}${antiga(d.anterior)}</p>` : ''}
-      ${radios(`d-${g.id}`, conf ? [['', 'Sem decisão (conta como erro)'], ['erro', 'É erro'], ['nao', 'Não é erro'], ['na', 'Não se aplica']] : [['', 'Por decidir'], ['erro', 'É erro'], ['nao', 'Não é erro'], ['na', 'Não se aplica']], d.reconfirmar && conf ? null : d.d)}
+      ${radios(`d-${g.id}`, conf ? [['', 'Sem decisão (conta como erro)'], ['erro', 'É erro'], ['nao', 'Não é erro'], ['na', 'Não se aplica'], ['nv', 'Não verificado']] : [['', 'Por decidir'], ['erro', 'É erro'], ['nao', 'Não é erro'], ['na', 'Não se aplica'], ['nv', 'Não verificado']], d.reconfirmar && conf ? null : d.d)}
       <div class="campo"><label for="dn-${g.id}">Nota (opcional)</label><textarea class="nota" id="dn-${g.id}" rows="1" maxlength="${V.LIMITE_TEXTO}">${esc(d.nota)}</textarea></div></fieldset>`; }).join('') : '<p>Nenhum.</p>'}`;
     $('#decisoes').innerHTML = bloco('Por confirmar', dados.patrones.filter((g) => g.estado === 'validar' && !alarme(g))) + (dados.patrones.some(alarme) ? bloco('Prováveis falsos alarmes', dados.patrones.filter(alarme)) : '') + bloco('Problemas confirmados pela ferramenta', dados.patrones.filter((g) => g.estado === 'confirmado'));
   }
@@ -200,8 +201,8 @@
   // ---------- cópia de segurança e apagar
   function confirmar(titulo, texto, sim, fn) { $('#t-confirmar').textContent = titulo; $('#d-confirmar').textContent = texto; const b = $('#confirmar-sim'); b.textContent = sim; b.onclick = () => { $('#confirmar').close(); fn(); }; $('#confirmar').showModal(); $('#confirmar-nao').focus(); }
   $('#confirmar-nao').addEventListener('click', () => $('#confirmar').close());
-  const temNotas = () => Object.values(e.testes).some((t) => t.r || t.nota || t.erros.length) || Object.values(e.decisoes).some((d) => d.d || d.nota) || !!e.projeto;
-  const trocar = async (novo, msg) => { e = novo; tudo(); sujo = true; const ok = await gravar(); $('#final-aviso').className = ok ? '' : 'mensagem erro'; $('#final-aviso').textContent = ok ? msg : 'A página mudou, mas a alteração não ficou guardada neste navegador. Veja o aviso no início.'; };
+  const temNotas = () => Object.values(e.testes).some((t) => t.r || t.nota || t.erros.length) || Object.values(e.decisoes).some((d) => d.d || d.nota) || Object.keys(e.criterios).length > 0 || e.manuais.length > 0 || !!e.projeto;
+  const trocar = async (novo, msg) => { e = novo; if (dados.chave) e.chave = dados.chave; tudo(); sujo = true; const ok = await gravar(); $('#final-aviso').className = ok ? '' : 'mensagem erro'; $('#final-aviso').textContent = ok ? msg : 'A página mudou, mas a alteração não ficou guardada neste navegador. Veja o aviso no início.'; };
   async function guardarCopia() { await gravar(); descarregar(new Blob([JSON.stringify(e)], { type: 'application/json' }), `copia-testes-manuais-${id}.json`); $('#final-aviso').className = ''; $('#final-aviso').textContent = 'Cópia guardada.'; }
   $('#copia-guardar').addEventListener('click', guardarCopia);
   $('#copia-abrir').addEventListener('click', () => $('#copia-ficheiro').click());
@@ -209,8 +210,8 @@
     const f = ev.target.files[0]; ev.target.value = ''; if (!f) return; let j, n;
     try { j = JSON.parse(await f.text()); n = V.limpar(j, id); } catch (x) { $('#final-aviso').className = 'mensagem erro'; $('#final-aviso').textContent = 'Este ficheiro não é uma cópia de segurança dos testes manuais.'; return; }
     // As decisões só valem na auditoria onde foram decididos
-    const outra = j.auditoria !== id; if (outra) n.decisoes = {}; else V.migrar(n, dados);
-    const msg = outra ? 'Cópia aberta. Vem de outra auditoria, por isso as decisões sobre os resultados automáticos ficaram de fora.' : 'Cópia aberta.';
+    const outra = j.auditoria !== id && !(dados.chave && n.chave === dados.chave); if (outra) Object.assign(n, { decisoes: {}, criterios: {}, manuais: [], metodo: '', obs: '', revisto: '' }); else V.migrar(n, dados); if (dados.chave) n.chave = dados.chave;
+    const msg = outra ? 'Cópia aberta. Vem de outra auditoria, por isso ficaram de fora as decisões sobre os resultados automáticos e sobre os critérios, e os problemas acrescentados no relatório do auditor.' : 'Cópia aberta.';
     if (temNotas()) confirmar('Substituir as anotações atuais?', 'O que está nesta página é trocado pelo conteúdo da cópia.', 'Substituir', () => trocar(n, msg)); else trocar(n, msg);
   });
   $('#apagar').addEventListener('click', () => confirmar('Apagar as suas anotações?', 'Apaga os resultados, os erros e as capturas desta página neste navegador. Não é possível recuperar.', 'Apagar', () => trocar(V.vazio(id), 'Anotações apagadas.')));

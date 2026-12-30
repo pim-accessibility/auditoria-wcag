@@ -49,8 +49,8 @@ function relatorios(dir) {
   let lista = [];
   try { lista = fs.readdirSync(dir); } catch (e) { return out; }
   for (const f of lista) {
-    const m = /^informe-(es|pt)(?:\.(html|pdf|xlsx)|-(anexos)\.pdf)$/.exec(f);
-    if (m) (out[m[1]] = out[m[1]] || {})[m[2] || m[3]] = f;
+    const m = /^informe-(es|pt)(?:\.(html|pdf|xlsx)|-(anexos)\.pdf|-(auditor)\.html)$/.exec(f);
+    if (m) (out[m[1]] = out[m[1]] || {})[m[2] || m[3] || m[4]] = f;
   }
   return out;
 }
@@ -382,7 +382,7 @@ async function tratar(req, res) {
   m = /^\/historico\/([^/]+)\/(.+)$/.exec(p);
   if (m && req.method === 'GET') {
     const [, id, rel] = m;
-    if (!idValido(id) || !/^(validacao\.json|informe-(es|pt)(\.(html|pdf|xlsx)|-anexos\.pdf)|evidencias\/p\d+-\d+\.jpg)$/.test(rel)) return erro(res, 404, 'Ficheiro não encontrado.');
+    if (!idValido(id) || !/^(validacao\.json|informe-(es|pt)(\.(html|pdf|xlsx)|-anexos\.pdf|-auditor\.html)|evidencias\/p\d+-\d+\.jpg)$/.test(rel)) return erro(res, 404, 'Ficheiro não encontrado.');
     const descarregar = url.searchParams.has('descarregar') ? `${id}_${rel}` : null;
     return enviarFicheiro(res, path.join(DADOS, id, ...rel.split('/')), { descarregar });
   }
