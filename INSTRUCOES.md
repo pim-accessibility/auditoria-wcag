@@ -24,6 +24,17 @@ Faça duplo clique no atalho. A ferramenta abre no browser, em `http://127.0.0.1
 3. Escolha a língua do relatório: **Espanhol** (por omissão) ou **Português**.
 4. Carregue em **Iniciar auditoria** e acompanhe o progresso. Várias páginas são analisadas ao mesmo tempo. Pode fechar o separador: a auditoria continua.
 
+## Auditar páginas com login
+
+1. Escreva em **URLs a analisar** as páginas da área privada.
+2. Marque **Os URLs só se veem depois de fazer login**. Se quiser, indique o endereço da página de login.
+3. Carregue em **Iniciar auditoria**. Abre-se uma janela do Chrome.
+4. Faça o login nessa janela. Quando vir a área privada, volte à ferramenta e carregue em **Já entrei, continuar**.
+
+Se a sessão não servir, a ferramenta diz-lho e volta a pedir o login. Para desistir, use **Cancelar**.
+
+A palavra-passe não é lida e a sessão não fica gravada. Use uma **conta de teste**: os relatórios e as capturas mostram os dados que estiverem nas páginas.
+
 ## Ver os resultados
 
 - **Rever e criar o relatório final** abre o relatório do auditor. Decida cada problema (**É erro**, **Não é erro**, **Não consegui verificar**), reveja os critérios e, em **Fechar revisão**, veja o que falta e descarregue o documento para entregar. Use **Guardar cópia** para continuar noutro computador.

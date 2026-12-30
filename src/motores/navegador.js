@@ -53,7 +53,7 @@ async function crear({ chrome, viewport, leitor = true, limite: correr = limitad
   const expiradas = new WeakSet();
   async function contexto(pagina, vp, { movimento = false, escala = 1 } = {}) {
     // bypassCSP como no driver do QualWeb: sites com CSP não bloqueiam a injeção do axe
-    const ctx = await navegador.newContext({ viewport: vp, deviceScaleFactor: escala, reducedMotion: movimento ? 'no-preference' : 'reduce', bypassCSP: true, serviceWorkers: 'block' });
+    const ctx = await navegador.newContext({ viewport: vp, deviceScaleFactor: escala, reducedMotion: movimento ? 'no-preference' : 'reduce', bypassCSP: true, serviceWorkers: 'block', ...carregar.opcoesSessao(pagina) });
     let t = null; const parar = () => clearTimeout(t), renovar = () => { parar(); t = setTimeout(() => { expiradas.add(pagina); ctx.close().catch(() => {}); }, prazo); if (t.unref) t.unref(); };
     ctx.on('close', parar); renovar();
     try { await carregar.injetarSessao(ctx, pagina); await ctx.addInitScript(FUENTE); } catch (e) { await ctx.close().catch(() => {}); throw e; }

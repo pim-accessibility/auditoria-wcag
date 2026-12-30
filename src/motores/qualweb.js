@@ -1,5 +1,6 @@
 'use strict';
 // Motor principal: QualWeb (ACT, técnicas WCAG y buenas prácticas) con el driver Playwright.
+const path = require('path');
 const { chromium } = require('playwright');
 const { QualWeb } = require('@qualweb/core');
 const { ACTRules } = require('@qualweb/act-rules');
@@ -10,6 +11,12 @@ const { COMPUESTA_DE } = require('../mapeo');
 const versiones = require('../versiones');
 const carregar = require('../carregar');
 const { limitador } = require('../paralelo');
+
+// O QualWeb volta a pedir o código-fonte fora do browser, sem sessão: numa página privada receberia a de login e algumas regras avaliariam essa.
+// Para os endereços com sessão, esse pedido não se faz e o QualWeb usa a resposta que o browser recebeu
+const { QualwebPage } = require(path.join(path.dirname(require.resolve('@qualweb/core')), 'lib', 'QualwebPage.object.js'));
+const comSessao = new Set(), pedirFonte = QualwebPage.prototype.getSourceHtml;
+QualwebPage.prototype.getSourceHtml = async function (...a) { return comSessao.has(this.url) ? undefined : pedirFonte.apply(this, a); };
 
 const VEREDICTO = { failed: 'fallo', warning: 'revisar', passed: 'correcto', inapplicable: 'no-aplicable' };
 
@@ -31,7 +38,7 @@ async function crear({ chrome, viewport, limite: correr = limitador(1) }) {
     const v = atual || (await arrancar()); v.usos++;
     let erro = null, limite = null, qw = null;
     try {
-      const browser = await v.browser, partilhado = { newContext: (o) => browser.newContext(o), close: async () => {} };
+      const browser = await v.browser, partilhado = { newContext: (o) => browser.newContext({ ...o, ...carregar.opcoesSessao(pagina) }), close: async () => {} };
       qw = new QualWeb(undefined, new PlaywrightDriver({ launcher: { launch: async () => partilhado } }));
       // O gestor de plugins do QualWeb não espera pelas funções assíncronas: aqui só se trocam, de forma síncrona, as funções de carga
       // da página por outras que injetam a sessão, navegam e esperam pelo conteúdo dinâmico antes de as regras correrem.
@@ -45,7 +52,7 @@ async function crear({ chrome, viewport, limite: correr = limitador(1) }) {
               const resp = await original(...a);
               limite = await carregar.estabilizar(page.nativePage, pagina);
               // Um ecrã de bloqueio analisado como se fosse a página daria erros que não são dela
-              if (nome === 'goto') await carregar.conferir(page.nativePage, resp);
+              if (nome === 'goto') await carregar.conferir(page.nativePage, resp, pagina);
               return resp;
             };
           }
@@ -64,6 +71,7 @@ async function crear({ chrome, viewport, limite: correr = limitador(1) }) {
 
   async function evaluar(pagina) {
     let inf = null, limite = null, falha = null;
+    if (pagina.login) comSessao.add(pagina.url);
     for (let intento = 0; intento < 2 && !inf; intento++) {
       const opciones = {
         translate: 'en',

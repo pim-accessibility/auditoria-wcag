@@ -36,7 +36,9 @@ before(async () => {
   fs.symlinkSync(path.join(RAIZ, 'node_modules'), path.join(app, 'node_modules'), 'junction');
   // Auditoria falsa: espera pelo sinal e escreve um resultado incompleto
   fs.writeFileSync(path.join(app, 'bin/auditar.js'), `const fs=require('fs'),p=require('path');const s=process.argv[process.argv.indexOf('--saida')+1];console.log('@@PROGRESO {"fase":"pagina","i":1,"n":2,"nombre":"Início"}');console.log('linha do registo');
-    const t=setInterval(()=>{if(!fs.existsSync(${JSON.stringify(pode)}))return;clearInterval(t);fs.writeFileSync(p.join(s,'resultados.json'),${JSON.stringify(JSON.stringify(RESULTADOS))});fs.writeFileSync(p.join(s,'informe-es.html'),${JSON.stringify(RELATORIO)});},50);`);
+    // Com login: o primeiro «já entrei» não serve, o segundo sim
+    let espera=process.argv.includes('--login')?2:0;const pr=(o)=>console.log('@@PROGRESO '+JSON.stringify(o));if(espera){console.log('argumentos '+process.argv.slice(2).join(' '));pr({fase:'login'});process.stdin.on('data',()=>{pr({fase:'login-verificar'});setTimeout(()=>{if(--espera)pr({fase:'login',aviso:'A sessão não foi aceite.'});else{pr({fase:'pagina',i:1,n:2,nombre:'Início'});process.stdin.destroy();}},300);});}
+    const t=setInterval(()=>{if(espera||!fs.existsSync(${JSON.stringify(pode)}))return;clearInterval(t);fs.writeFileSync(p.join(s,'resultados.json'),${JSON.stringify(JSON.stringify(RESULTADOS))});fs.writeFileSync(p.join(s,'informe-es.html'),${JSON.stringify(RELATORIO)});},50);`);
   guardar(HIST);
   porta = await new Promise((ok) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => ok(p)); }); }); url = `http://127.0.0.1:${porta}/`;
   await abrirInterface();
@@ -215,6 +217,25 @@ test('interface local, ficheiro HTML: recusa o que não é HTML e inicia a audit
     await page.setInputFiles('#ficheiro', HTML_BOM); await page.waitForFunction(() => /válido: pagina\.html/.test(document.querySelector('#info-ficheiro').textContent));
     fs.writeFileSync(pode, ''); await page.click('#iniciar'); await anuncio(page, 'concluída'); assert.match(await page.textContent('#resultado'), /HTML pagina\.html/); assert.deepStrictEqual(erros, []);
   } finally { fs.rmSync(pode, { force: true }); await ctx.close(); }
+});
+
+test('interface local, login: pede-o, espera por «Já entrei» e volta a pedir se a sessão não servir', { timeout: 90000 }, async () => {
+  const falhas = [];
+  for (const l of LARGURAS) {
+    const { ctx, page, erros } = await aberta(l, url, '#historico table');
+    try {
+      assert.ok(await page.isHidden('#login-url')); assert.strictEqual((await page.request.post(`${url}api/trabalho/continuar`, { headers: { 'X-Auditoria': '1' } })).status(), 409);
+      await page.check('#login'); await page.fill('#urls', 'https://a.exemplo/conta'); await page.fill('#login-url', 'a.exemplo'); await page.click('#iniciar'); await page.waitForSelector('#erro-login-url'); await verificar(page, `login erro ${l}`, falhas);
+      await page.fill('#login-url', 'https://a.exemplo/entrar'); await page.click('#iniciar'); await page.waitForSelector('#login-espera:not([hidden])'); await anuncio(page, 'À espera do login');
+      assert.match(await page.textContent('#registo'), /--login https:\/\/a\.exemplo\/entrar/); await verificar(page, `login à espera ${l}`, falhas);
+      // Recarregar a página a meio não perde o botão
+      await page.reload(); await page.waitForSelector('#login-espera:not([hidden])');
+      await page.focus('#login-continuar'); await page.keyboard.press('Enter'); await page.waitForSelector('#login-espera', { state: 'hidden' }); assert.strictEqual(await page.evaluate(() => document.activeElement.id), 't-progresso');
+      await page.waitForFunction(() => /A sessão não foi aceite/.test(document.querySelector('#fase').textContent)); await anuncio(page, 'A sessão não foi aceite');
+      fs.writeFileSync(pode, ''); await page.click('#login-continuar'); await anuncio(page, 'concluída'); assert.match(await page.textContent('#resultado'), /com login/); assert.ok(await page.isHidden('#sec-progresso')); assert.deepStrictEqual(erros, []);
+    } finally { fs.rmSync(pode, { force: true }); await ctx.close(); }
+  }
+  assert.deepStrictEqual(falhas, []);
 });
 
 test('página pública: a auditoria removida sai logo da tabela, não volta ao recarregar e só se dá por removida quando deixa de estar publicada', { timeout: 60000 }, async () => {
