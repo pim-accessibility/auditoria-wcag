@@ -147,9 +147,9 @@ test('ficheiro HTML: percurso completo do pedido ao relatório, no formato de se
   const nv = path.join(tmp, 'nv-html.json'); fs.writeFileSync(nv, JSON.stringify({ version: 'x', paginas: [{ url: final, leitura: ['Unlabeled graphic', 'Teste'], titulos: [], tab: [] }] }));
   const f = await executar({ pedido, trabalho: path.join(tmp, 't-html'), publicar: pub, nvda: nv });
   assert.strictEqual(f.estado, 'concluida', f.erro); assert.deepStrictEqual(f.urls, [final]); assert.strictEqual(f.resumen.paginas, 1); assert.ok(f.resumen.entradas.confirmado > 0); assert.strictEqual(f.resumen.nvda.paginas, 1);
-  assert.deepStrictEqual(Object.keys(f.ficheiros), ['html', 'pdf', 'xlsx', 'anexos', 'zip']);
+  assert.deepStrictEqual(Object.keys(f.ficheiros), ['html', 'pdf', 'xlsx', 'anexos', 'auditor', 'zip']);
   const h = fs.readFileSync(path.join(pub, 'informe-pt.html'), 'utf8'); for (const x of ['A. Resumo</h2>', 'B. Problemas confirmados</h2>', 'C. Por confirmar</h2>', 'D. Conclusão</h2>', 'Os 55 critérios</h2>', 'todas as ocorrências</h2>', 'Testes feitos pela ferramenta</h2>']) assert.ok(h.includes(x), x);
   assert.ok(h.includes(final)); assert.doesNotMatch(h, /127\.0\.0\.1/); assert.match(h, /O que a ferramenta não chegou a testar<\/h3><p>[^<]*<\/p><ul><li>/); // x.png não veio com o ficheiro
-  assert.deepStrictEqual(fs.readdirSync(pub).filter((x) => /\.html$/.test(x)), ['informe-pt.html']); assert.ok(!fs.readFileSync(path.join(pub, 'ficha.json'), 'utf8').includes('Texto fraco'));
+  assert.deepStrictEqual(fs.readdirSync(pub).filter((x) => /\.html$/.test(x)).sort(), ['informe-pt-auditor.html', 'informe-pt.html']); assert.ok(!fs.readFileSync(path.join(pub, 'ficha.json'), 'utf8').includes('Texto fraco'));
   assert.strictEqual(JSON.parse(fs.readFileSync(path.join(pub, 'validacao.json'), 'utf8')).paginas[0].url, null);
 });

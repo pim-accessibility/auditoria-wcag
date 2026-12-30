@@ -12,7 +12,8 @@ const { consolidar, navVazio, qwVazio, migrarIds } = require('../src/consolidar'
 const html = require('../src/informe/html');
 const excel = require('../src/informe/excel');
 const pdf = require('../src/informe/pdf');
-const { titulo, entradas } = require('../src/informe/titulos');
+const { dadosValidacao } = require('../src/informe/validacao');
+const auditor = require('../src/informe/auditor');
 const versiones = require('../src/versiones');
 const TEXTOS = require('../src/informe/textos');
 const evidencias = require('../src/evidencias');
@@ -132,14 +133,14 @@ function tratarSinais() {
 
 // Relatórios com o nome da língua (informe-es.html, informe-pt.pdf…) para os dois poderem coexistir na mesma pasta
 // Cada formato é independente: a falha de um não impede os outros. Devolve as falhas: [{ formato, motivo }]
-async function gerarRelatorios({ datos, paginas, idioma, proyecto, fecha, vers, saida, formatos, chrome, configTexto, navegador: browser, geradores = { html, pdf, excel } }) {
+async function gerarRelatorios({ datos, paginas, idioma, proyecto, fecha, vers, saida, formatos, chrome, configTexto, navegador: browser, geradores = { html, pdf, excel, auditor }, migracao }) {
   const ev = evidencias.leer(saida), falhas = [], obsoletos = [];
-  const ruta = (ext) => path.join(saida, `informe-${idioma}.${ext}`), anexos = path.join(saida, `informe-${idioma}-anexos.pdf`);
+  const ruta = (ext) => path.join(saida, `informe-${idioma}.${ext}`), anexos = path.join(saida, `informe-${idioma}-anexos.pdf`), doAuditor = path.join(saida, `informe-${idioma}-auditor.html`);
   progreso({ fase: 'informes', idioma });
   // Um ficheiro incompleto ou de uma geração anterior não pode passar pelo atual. Se a geração falhar, o anterior fica guardado como informe-xx.anterior.ext
   const tentar = async (formato, fn) => {
     // O PDF são dois ficheiros, o relatório e os anexos: guardam-se, repõem-se e apagam-se juntos
-    const ficheiros = (formato === 'pdf' ? [ruta('pdf'), anexos] : [ruta(formato)]).map((f) => ({ f, anterior: f.replace(/\.(\w+)$/, '.anterior.$1'), havia: fs.existsSync(f), guardado: false }));
+    const ficheiros = (formato === 'pdf' ? [ruta('pdf'), anexos] : formato === 'auditor' ? [doAuditor] : [ruta(formato)]).map((f) => ({ f, anterior: f.replace(/\.(\w+)$/, '.anterior.$1'), havia: fs.existsSync(f), guardado: false }));
     const limpar = () => { for (const x of ficheiros) if (!x.havia || x.guardado) fs.rmSync(x.f, { force: true }); };
     porDesfazer.add(() => { limpar(); for (const x of ficheiros) if (x.guardado) fs.renameSync(x.anterior, x.f); });
     try {
@@ -153,6 +154,8 @@ async function gerarRelatorios({ datos, paginas, idioma, proyecto, fecha, vers, 
   };
   const comHtml = formatos.includes('html') || formatos.includes('pdf');
   if (comHtml) await tentar('html', () => fs.writeFileSync(ruta('html'), geradores.html.generar({ datos, paginas, idioma, proyecto, fecha, versiones: vers, config: configTexto, evidencias: ev })));
+  // Se o do auditor falhar, o relatório automático e o PDF saem na mesma
+  if (comHtml && geradores.auditor) await tentar('auditor', () => fs.writeFileSync(doAuditor, geradores.auditor.generar({ datos, paginas, idioma, proyecto, fecha, versiones: vers, evidencias: ev, saida, migracao })));
   // O PDF imprime-se no browser e o Excel calcula-se aqui: correm ao mesmo tempo
   const pdfFn = () => { if (falhas.some((f) => f.formato === 'html')) throw new Error('o PDF imprime-se a partir do HTML, que falhou'); return geradores.pdf.generar({ rutaHtml: ruta('html'), rutaPdf: ruta('pdf'), rutaAnexos: anexos, chrome: typeof chrome === 'function' ? chrome() : chrome, titulo: `${TEXTOS[idioma].titulo} · ${proyecto}`, navegador: browser }); };
   const xlsxFn = () => geradores.excel.generar({ datos, paginas, idioma, proyecto, fecha, versiones: vers, ruta: ruta('xlsx'), evidencias: ev });
@@ -163,7 +166,7 @@ async function gerarRelatorios({ datos, paginas, idioma, proyecto, fecha, vers, 
 
 // Comunica o que falhou. O código de saída só é 0 com os dados gravados e o HTML gerado, se foi pedido, e pelo menos um dos formatos pedidos
 function comunicarFalhas(falhas, formatos) {
-  for (const f of falhas) console.error(`ATENÇÃO: não foi possível gerar ${f.formato === 'evidencias' ? 'as capturas de ecrã' : `o ficheiro ${f.formato.toUpperCase()}`} (${f.motivo}).`);
+  for (const f of falhas) console.error(`ATENÇÃO: não foi possível gerar ${f.formato === 'evidencias' ? 'as capturas de ecrã' : f.formato === 'auditor' ? 'o relatório do auditor' : `o ficheiro ${f.formato.toUpperCase()}`} (${f.motivo}).`);
   const falhou = (x) => falhas.some((f) => f.formato === x);
   if (falhou('html') || formatos.every(falhou)) process.exitCode = 1;
 }
@@ -264,19 +267,7 @@ function lerConfig() {
 }
 
 // O que a página dos testes manuais (site/validar.html) precisa de saber desta auditoria
-function gravarValidacao(saida, r) {
-  const nome = titulo, daFicha = { es: {}, pt: {}, classe: {} }; // o mesmo título do relatório, também quando a ficha junta vários códigos
-  for (const i of ['es', 'pt']) for (const e of entradas(r.patrones, i)) for (const g of e.gs) { daFicha[i][g.id] = e.nome; daFicha.classe[g.id] = e.classe; }
-  fs.writeFileSync(path.join(saida, 'validacao.json'), JSON.stringify({
-    proyecto: r.proyecto, idioma: r.idioma, fecha: r.fecha,
-    incompleta: r.resumen.incompleta, // motores que faltaram, para a checklist o dizer
-    // Auditorias antigas regeneradas: número G antigo → uid (null se a correspondência não é exata)
-    ...(r.migracao ? { migracao: Object.fromEntries(Object.entries(r.migracao).map(([id, m]) => [id, { uid: m.uid, huella: m.huella, criterios: m.criterios, nombre: m.regla ? { es: nome({ reglas: [m.regla], criterios: m.criterios }, 'es'), pt: nome({ reglas: [m.regla], criterios: m.criterios }, 'pt') } : null }])) } : {}),
-    paginas: r.paginas.map((p) => ({ nombre: p.nombre, url: p.mostrar && p.mostrar !== p.url ? null : p.url || null, falha: !!p.falha })),
-    criterios: r.criterios.map((c) => ({ id: c.id, nivel: c.nivel, nombre: c.nombre, estado: c.estado })),
-    patrones: r.patrones.filter((g) => g.estado !== 'descartado').map((g) => ({ id: g.id, uid: g.uid, huella: g.huella, estado: g.estado, criterios: g.criterios, nombre: { es: daFicha.es[g.id] || nome(g, 'es'), pt: daFicha.pt[g.id] || nome(g, 'pt') }, classe: daFicha.classe[g.id], veces: g.ocurrencias.length }))
-  }));
-}
+function gravarValidacao(saida, r) { fs.writeFileSync(path.join(saida, 'validacao.json'), JSON.stringify(dadosValidacao(r))); }
 
 // Volta a consolidar os resultados brutos com a configuração atual (regras sensíveis, descartes) e gera os relatórios
 async function regenerar(o) {
@@ -297,7 +288,7 @@ async function regenerar(o) {
     if (fs.existsSync(path.join(dir, 'evidencias'))) fs.cpSync(path.join(dir, 'evidencias'), path.join(saida, 'evidencias'), { recursive: true });
   }
   // O browser só é preciso para o PDF: sem ele, o HTML e o Excel saem na mesma
-  const falhas = await gerarRelatorios({ datos, paginas: r.paginas, idioma, proyecto: r.proyecto, fecha: r.fecha, vers: r.versiones, saida, formatos: o.formatos, chrome: () => chromeDisponivel(o.chrome), configTexto: cfg.texto });
+  const falhas = await gerarRelatorios({ datos, paginas: r.paginas, idioma, proyecto: r.proyecto, fecha: r.fecha, vers: r.versiones, saida, formatos: o.formatos, chrome: () => chromeDisponivel(o.chrome), configTexto: cfg.texto, migracao });
   const s = datos.resumen;
   console.log(`Relatórios gerados em ${saida} (${idioma}) com a configuração atual: ${s.entradas.confirmado} problemas confirmados pela ferramenta, ${s.entradas.validar} situações por confirmar, ${s.entradas.alarmes} prováveis falsos alarmes, ${s.patrones.descartado} descartados (problemas distintos).`);
   comunicarIncompleta(datos, r.paginas); comunicarFalhas(falhas, o.formatos);

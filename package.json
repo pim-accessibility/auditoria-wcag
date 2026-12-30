@@ -1,6 +1,6 @@
 {
   "name": "auditoria-wcag",
-  "version": "0.10.0",
+  "version": "0.11.0",
   "description": "Auditoría WCAG 2.2 A/AA asistida con QualWeb, axe-core y Playwright. La validación final es siempre del auditor.",
   "bin": {
     "auditar": "bin/auditar.js",
@@ -13,7 +13,7 @@
     "atalho": "node scripts/instalar-atalho.js",
     "instalar": "npm ci && node scripts/instalar.js",
     "test": "node --test --test-concurrency=1 testes/*.test.js",
-    "test:rapido": "node --test testes/consolidar.test.js testes/relatorio.test.js testes/paralelo.test.js testes/servidor.test.js testes/ficheiro.test.js testes/acompanhar.test.js"
+    "test:rapido": "node --test testes/consolidar.test.js testes/relatorio.test.js testes/auditor.test.js testes/paralelo.test.js testes/servidor.test.js testes/ficheiro.test.js testes/acompanhar.test.js"
   },
   "engines": {
     "node": ">=20.0.0"

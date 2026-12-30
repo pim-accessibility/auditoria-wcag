@@ -95,7 +95,8 @@
       const r = (a.relatorios || {})[l];
       if (!r) return a.estado === 'concluida' ? `<div class="relatorio-lingua"><h3>Relatório em ${LINGUAS[l]}</h3><p>Ainda não foi gerado.</p><button type="button" class="botao secundario pequeno" data-regenerar="${l}">Gerar o relatório em ${LINGUAS[l]}</button></div>` : '';
       return `<div class="relatorio-lingua"><h3>Relatório em ${LINGUAS[l]}</h3><ul class="acoes">
-        ${r.html ? `<li><a class="ligacao-botao" href="${base}${r.html}" target="_blank" rel="noopener">Abrir o relatório HTML<span class="visualmente-oculto"> em ${LINGUAS[l]}</span>&nbsp;(abre num novo separador)</a></li>` : ''}
+        ${r.auditor ? `<li><a class="ligacao-botao" href="${base}${r.auditor}" target="_blank" rel="noopener">Rever e criar o relatório final<span class="visualmente-oculto"> em ${LINGUAS[l]}</span>&nbsp;(abre num novo separador)</a></li>` : ''}
+        ${r.html ? `<li><a class="ligacao-botao" href="${base}${r.html}" target="_blank" rel="noopener">Abrir o relatório ${r.auditor ? 'automático' : 'HTML'}<span class="visualmente-oculto"> em ${LINGUAS[l]}</span>&nbsp;(abre num novo separador)</a></li>` : ''}
         ${r.pdf ? `<li><a class="ligacao-botao" href="${base}${r.pdf}?descarregar" download>Descarregar PDF<span class="visualmente-oculto"> em ${LINGUAS[l]}</span></a></li>` : ''}
         ${r.anexos ? `<li><a class="ligacao-botao" href="${base}${r.anexos}?descarregar" download>Descarregar anexos em PDF<span class="visualmente-oculto"> em ${LINGUAS[l]}</span></a></li>` : ''}
         ${r.xlsx ? `<li><a class="ligacao-botao" href="${base}${r.xlsx}?descarregar" download>Descarregar Excel<span class="visualmente-oculto"> em ${LINGUAS[l]}</span></a></li>` : ''}

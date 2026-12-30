@@ -4,7 +4,8 @@
 // Nada se corta sem dizer onde está completo: a ficha resume, o Anexo 2 lista todos os elementos.
 const { clave: claveEvidencia } = require('../evidencias');
 const TEXTOS = require('./textos');
-const { correcao, entradas, fichaDe } = require('./titulos');
+const { correcao, entradas, fichaDe, tituloDaRegra } = require('./titulos');
+const { afirmativa } = require('./afirmativas');
 const { descrever, zona } = require('./elemento');
 const { observacoes, traduzir, limpo } = require('./observacoes');
 const { QUEM_POR_ID, TESTES, VE_SE, TEMAS, curta } = require('./fichas');
@@ -100,12 +101,20 @@ function modelo({ datos, paginas, idioma, evidencias: ev = {} }) {
     return [...proprias.filter((x) => TESTES[x]).map((x) => TESTES[x][idioma]), ...(semTexto.length ? [r.testeProprio(semTexto.join(', '))] : []), ...(outras.length ? [r.testeRegra(outras.map((x) => `${/^axe/.test(x) ? 'axe-core' : 'QualWeb'} ${curta(x)}`).join(', '))] : []), ...(e.ocs.some((o) => o.medida) ? [r.testePixeis] : [])];
   };
 
+  // A evidência de um só elemento, para quando o auditor exclui os outros
+  const porElemento = (e, o) => {
+    if (entrePaginas(o)) return [];
+    const s = { ...e, ocs: [o], registos: [o] }, cs = cores(s), l = [...medida(s), ...(cs.length ? [r.cores(cs.map(r.par).join('; '), 0, false)] : [])];
+    const obs = observacoes([{ ...o, fuentes: (o.fuentes || []).filter((f) => !TEXTO_OCULTO(f)) }], idioma, { original: false, tamanhos: true }).lista.map((x) => x.texto), nvda = [...new Set((o.nvda || []).map((v) => v.frase))];
+    return [...l, ...obs, ...(nvda.length ? [r.nvdaEndereco(nvda.slice(0, 3), nvda.length - 3, emPaginas([...new Set(o.nvda.map((v) => v.pagina))].sort((a, b) => a - b)))] : [])];
+  };
+
   // Detalhe técnico: todos os elementos, com o texto original das ferramentas
   const tecnico = (e) => {
     const msgs = (o) => [...new Map((o.fuentes || []).filter((f) => f.mensaje).map((f) => [`${f.regla}|${f.mensaje}`, { regra: f.regla, texto: limpo(f.mensaje).slice(0, 600), lingua: /^playwright:/.test(f.regla) ? 'es' : 'en' }])).values()], todas = e.registos.map(msgs), id = (m) => `${m.regra}|${m.texto}`;
     const iguais = e.registos.length > 1 ? (todas[0] || []).filter((m) => todas.every((l) => l.some((x) => id(x) === id(m)))) : [], ja = new Set(iguais.map(id)), indica = new Map(e.gs.map((g) => [g.id, (g.sugerencias || [])[0]]));
     return { regras: [...e.regras], motivos: [...new Set(e.gs.flatMap((g) => g.motivos || []))].map((x) => t.motivos[x]).filter(Boolean), mensagens: iguais,
-      ocorrencias: e.registos.map((o, i) => { const h = (o.html || '').replace(/\s+/g, ' ').trim(); return { n: i + 1, g: o.g, paginas: emPaginas([...new Set(o.paginas)]), zona: (o.paginas || []).includes(null) ? '' : zona(o, idioma), elemento: elemento(e, o), local: o.xpath || o.selector || '', outras: (o.otras || []).filter((x) => x.xpath).map((x) => ({ pagina: nomPag(x.pagina), local: x.xpath === o.xpath ? '' : x.xpath, codigo: x.html ? x.html.replace(/\s+/g, ' ').trim().slice(0, MAX_CODIGO) : '' })), codigo: h.slice(0, MAX_CODIGO), cortado: h.length > MAX_CODIGO || /^<[^>]*$|<[^>]*$/.test(h), regras: [...new Set((o.fuentes || []).map((f) => f.regla))], mensagens: todas[i].filter((m) => !ja.has(id(m))), medida: o.medida ? t.medidaTexto(o.medida) : '', indica: indica.get(o.g) && e.gs.length > 1 ? r.sugestao[indica.get(o.g)] : '' }; }) };
+      ocorrencias: e.registos.map((o, i) => { const h = (o.html || '').replace(/\s+/g, ' ').trim(); return { n: i + 1, g: o.g, paginas: emPaginas([...new Set(o.paginas)]), zona: (o.paginas || []).includes(null) ? '' : zona(o, idioma), elemento: elemento(e, o), pags: [...new Set(o.paginas)], local: o.xpath || o.selector || '', outras: (o.otras || []).filter((x) => x.xpath).map((x) => ({ pagina: nomPag(x.pagina), local: x.xpath === o.xpath ? '' : x.xpath, codigo: x.html ? x.html.replace(/\s+/g, ' ').trim().slice(0, MAX_CODIGO) : '' })), inteiro: h, evid: porElemento(e, o), marca: JSON.stringify([[...new Set(o.paginas)], o.xpath || o.selector || '', h]), codigo: h.slice(0, MAX_CODIGO), cortado: h.length > MAX_CODIGO || /^<[^>]*$|<[^>]*$/.test(h), regras: [...new Set((o.fuentes || []).map((f) => f.regla))], mensagens: todas[i].filter((m) => !ja.has(id(m))), medida: o.medida ? t.medidaTexto(o.medida) : '', indica: indica.get(o.g) && e.gs.length > 1 ? r.sugestao[indica.get(o.g)] : '' }; }) };
   };
 
   const fichas = entradas(datos.patrones || [], idioma).map((e0) => {
@@ -130,10 +139,12 @@ function modelo({ datos, paginas, idioma, evidencias: ev = {} }) {
       acontece: conf ? x('a') || c0.impacto[idioma] : x('i') || r.indicioGeral(e.ocs.length), quem: [...new Set((e.criterios.some((c) => !c.startsWith('1.2.')) ? e.criterios.filter((c) => !c.startsWith('1.2.')) : e.criterios).map((c) => QUEM_POR_ID[c][idioma]))].slice(0, 2),
       paginas: e.paginas, onde: onde(e), nElementos: e.ocs.length, nCasos: e.ocs.reduce((n, o) => n + casosDe(o), 0), comuns: comuns(e), evidencia, testado: testado(e),
       porque: conf ? [] : [...new Set([...(x('w') ? [x('w')] : []), ...e.gs.flatMap((g) => g.motivos || []).filter((k) => !(x('w') && ['herramienta-no-decide', 'otro-acceso-posible', 'otro-acceso-visto', 'regla-sensible'].includes(k))).map((k) => r.porques[k]).filter(Boolean), ...(sugestoes(e).length ? [r.misto] : [])])], passos: conf ? [] : e.ocs.some((o) => o.medida && o.medida.motivo === 'texto transparente') ? [...x('v'), r.passoTransparente] : x('v') || [r.passoLocalizar, ...e.criterios.map((c) => GUIA[c][idioma])], confirme: x('c') || r.confirmeGeral, afaste: x('d') || r.afasteGeral,
+      // Rever e decidir (relatório do auditor), também nos confirmados; e a redação afirmativa para o relatório final
+      rever: { passos: x('v') || [r.passoLocalizar, ...e.criterios.map((c) => GUIA[c][idioma])], confirme: x('c') || r.confirmeGeral, afaste: x('d') || r.afasteGeral }, final: { titulo: x('n') || afirmativa(f, idioma, e.principal).titulo || tituloDaRegra(e.principal, idioma), texto: x('a') || afirmativa(f, idioma, e.principal).texto || c0.impacto[idioma] },
       corrigir: x('f') || correcao(e.principal, idioma) || c0.recomendacion[idioma], programar: x('p') || correcao(e.principal, idioma) || c0.recomendacion[idioma], nRegistos: e.registos.length, tecnico: tecnico(e) };
   });
   const ORDEM = { confirmado: 0, forte: 1, validar: 2, alarme: 3 };
-  const problemas = fichas.map((p, i) => [p, i]).sort((a, b) => ORDEM[a[0].classe] - ORDEM[b[0].classe] || PESO[b[0].severidade] - PESO[a[0].severidade] || a[1] - b[1]).map((x) => x[0]);
+  const problemas = fichas.map((p, i) => [p, i]).sort((a, b) => ORDEM[a[0].classe] - ORDEM[b[0].classe] || PESO[b[0].severidade] - PESO[a[0].severidade] || b[0].paginas.length - a[0].paginas.length || a[1] - b[1]).map((x) => x[0]);
   for (const p of problemas) p.captura = captura(p.e, p.codigo);
   // Relacionados: apontam o mesmo elemento, o mesmo bloco fixo ou são do mesmo tema. Continuam fichas separadas, cada uma com o seu estado
   const elementosDe = new Map(problemas.map((p) => [p, new Set(p.e.ocs.filter((o) => /\/body\[1\]\//.test(o.xpath || '')).flatMap((o) => o.paginas.map((q) => `${q}|${o.xpath}`)))]));

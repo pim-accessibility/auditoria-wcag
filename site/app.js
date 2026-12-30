@@ -139,7 +139,7 @@
       const f = a.ficheiros, nome = `auditoria-${a.id}`;
       $('#resultado').innerHTML = `${cab}
         ${a.falhadas && a.falhadas.length ? `<div class="mensagem erro"><p>Páginas não analisadas:</p><ul>${a.falhadas.map((p) => `<li>${esc(p.url)}: ${esc(p.motivo)}</li>`).join('')}</ul></div>` : ''}
-        ${avisoIncompleta(a)}${a.emFalta ? `<p class="mensagem erro">Não foi possível gerar: ${a.emFalta.map((x) => ({ pdf: 'PDF', xlsx: 'Excel' }[x] || esc(x))).join(' e ')}. Os outros ficheiros estão completos.</p>` : ''}
+        ${avisoIncompleta(a)}${a.emFalta ? `<p class="mensagem erro">Não foi possível gerar: ${a.emFalta.map((x) => ({ pdf: 'PDF', xlsx: 'Excel', auditor: 'o relatório do auditor' }[x] || esc(x))).join(' e ')}. Os outros ficheiros estão completos.</p>` : ''}
         <h3>Problemas distintos</h3>
         <dl class="resumo"><div><dt>Problemas confirmados pela ferramenta</dt><dd>${(s.entradas || s.patrones).confirmado}</dd></div><div><dt>Situações por confirmar</dt><dd>${(s.entradas || s.patrones).validar}</dd></div>${s.entradas && s.entradas.alarmes ? `<div><dt>Prováveis falsos alarmes</dt><dd>${s.entradas.alarmes}</dd></div>` : ''}
         <div><dt>Páginas analisadas</dt><dd>${s.paginas}</dd></div>${s.leitor ? `<div><dt>Indícios do leitor virtual</dt><dd>${s.leitor.indicios}</dd></div>` : ''}${s.nvda && s.nvda.paginas ? `<div><dt>Indícios do NVDA</dt><dd>${s.nvda.indicios}</dd></div>` : ''}</dl>
@@ -147,6 +147,7 @@
         <details><summary>Estado dos 55 critérios</summary><ul>${Object.entries(s.criterios).map(([k, v]) => `<li>${esc(CRITERIOS[k] || k)}: ${v}</li>`).join('')}</ul></details>
         <p>Nenhum critério é marcado como conforme: a decisão final é do auditor.</p>
         ${blocoPdfs(a, base)}
+        ${f.auditor ? `<h3>Rever e criar o relatório final</h3><p>Confirme cada problema e cada critério, acrescente o que encontrar e descarregue o relatório para entregar.</p><p><a class="botao" href="${base}${f.auditor}">Rever a auditoria</a></p>` : ''}
         <h3>Testes manuais</h3><p>Faça os testes manuais, aponte os erros e gere o relatório final com tudo junto.</p><p><a class="botao" href="validar.html?auditoria=${a.id}">Fazer os testes manuais</a></p>
         <h3>Transferir o relatório automático em ${LINGUAS[a.idioma]}</h3>
         <ul class="acoes">
@@ -154,13 +155,13 @@
           ${f.anexos ? `<li><a class="botao" href="${base}${f.anexos}" download="${nome}-anexos.pdf">Transferir anexos em PDF</a></li>` : ''}
           ${f.xlsx ? `<li><a class="botao" href="${base}${f.xlsx}" download="${nome}.xlsx">Transferir Excel</a></li>` : ''}
           <li><a class="botao" href="${base}${f.zip}" download="${nome}.zip">Transferir tudo (ZIP com HTML)</a></li>
-          <li><a class="botao secundario" href="${base}${f.html}">Abrir o relatório em página inteira</a></li>
+          <li><a class="botao secundario" href="${base}${f.html}">Abrir o relatório automático</a></li>
         </ul>
-        <h3>Relatório</h3>
-        <iframe class="moldura" title="Relatório de ${esc(a.projeto)}" src="${base}${f.html}"></iframe>
+        ${f.auditor ? '' : `<h3>Relatório</h3>
+        <iframe class="moldura" title="Relatório de ${esc(a.projeto)}" src="${base}${f.html}"></iframe>`}
         <p class="ajuda">Identificador: ${esc(a.id)}</p>`;
       // As ligações externas do relatório (W3C) não abrem dentro da moldura: passam a abrir na página inteira
-      $('.moldura').addEventListener('load', (e) => { try { e.target.contentDocument.querySelectorAll('a[href^="http"]').forEach((l) => { l.target = '_top'; }); } catch (x) { /* moldura inacessível */ } });
+      if ($('.moldura')) $('.moldura').addEventListener('load', (e) => { try { e.target.contentDocument.querySelectorAll('a[href^="http"]').forEach((l) => { l.target = '_top'; }); } catch (x) { /* moldura inacessível */ } });
     }
     $('#sec-resultado').hidden = false;
     document.title = `${a.projeto} · Auditoria WCAG 2.2 A/AA`;
