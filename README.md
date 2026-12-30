@@ -22,9 +22,9 @@ O ficheiro segue comprimido dentro do pedido no GitHub, por isso **fica público
 
 ### Remover auditorias
 
-A tabela **Auditorias** mostra também as que estão a decorrer: estado, tarefas terminadas, páginas, início e duração. Atualiza-se sozinha com a API pública do GitHub, que permite 60 consultas por hora; se o limite for atingido, a página diz a que horas volta a tentar.
+A tabela **Auditorias** mostra também as que estão a decorrer: estado, tarefas terminadas, páginas, início e última atualização. A duração, os endereços e os números dos problemas estão no resultado de cada auditoria. Atualiza-se sozinha com a API pública do GitHub, que permite 60 consultas por hora; se o limite for atingido, a página diz a que horas volta a tentar.
 
-Para apagar, use **Remover** ou **Remover todas** e confirme no GitHub com **Create**. São apagados o relatório, as capturas e a execução, e o pedido fica vazio. O GitHub guarda o histórico de edições do pedido: para o apagar de vez, abra-o e use **Delete issue**. Podem existir cópias temporárias nos ficheiros de outras execuções (1 dia) ou feitas por terceiros enquanto o relatório esteve público.
+Para apagar, use **Remover** ou **Remover todas** e confirme no GitHub com **Create**. A auditoria sai logo da tabela, neste navegador; se não confirmar no GitHub, volta a aparecer passados 30 minutos. São apagados o relatório, as capturas e a execução, e o pedido fica vazio. O GitHub guarda o histórico de edições do pedido: para o apagar de vez, abra-o e use **Delete issue**. Podem existir cópias temporárias nos ficheiros de outras execuções (1 dia) ou feitas por terceiros enquanto o relatório esteve público.
 
 ### Configurar o repositório (uma única vez)
 

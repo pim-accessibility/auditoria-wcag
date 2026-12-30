@@ -217,6 +217,28 @@ test('interface local, ficheiro HTML: recusa o que não é HTML e inicia a audit
   } finally { fs.rmSync(pode, { force: true }); await ctx.close(); }
 });
 
+test('página pública: a auditoria removida sai logo da tabela, não volta ao recarregar e só se dá por removida quando deixa de estar publicada', { timeout: 60000 }, async () => {
+  const { ctx, page, erros } = await aberta(1280, srv.url, '#historico tbody tr'); await ctx.route('https://github.com/**', (r) => r.fulfill({ body: 'ok' }));
+  const n = () => page.evaluate(() => document.querySelectorAll('#historico tbody tr').length), aviso = (re) => page.waitForFunction((r) => new RegExp(r).test(document.querySelector('#remocao').textContent), re);
+  const antes = await n(), id = await page.getAttribute('#historico [data-remover]', 'data-remover');
+  const remover = async () => { await page.click(`[data-remover="${id}"]`); await page.click('#confirmar-sim'); };
+  await remover(); assert.strictEqual(await n(), antes - 1); await aviso('confirme no GitHub'); assert.doesNotMatch(await page.textContent('#remocao'), /removida\./);
+  await page.reload(); await page.waitForSelector('#repor:not([hidden])'); assert.strictEqual(await n(), antes - 1, 'continua fora depois de recarregar');
+  await page.click('#repor'); assert.strictEqual(await n(), antes); assert.ok(await page.isHidden('#repor'));
+  // Sem confirmação no GitHub, volta
+  await remover(); await page.evaluate(() => { const k = 'auditorias-a-remover', x = JSON.parse(localStorage.getItem(k)); for (const i in x) x[i].t -= 3600000; localStorage.setItem(k, JSON.stringify(x)); });
+  await page.reload(); await aviso('não foi confirmada'); assert.strictEqual(await n(), antes);
+  // Já não está publicada
+  await remover(); await ctx.route('**/relatorios/indice.json*', async (r) => { const x = await r.fetch(), d = await x.json(); d.auditorias = d.auditorias.filter((a) => a.id !== id); await r.fulfill({ json: d }); });
+  await page.reload(); await aviso('^Auditoria removida\\.$'); assert.ok(await page.isHidden('#repor')); assert.deepStrictEqual(erros, []); await ctx.close();
+});
+test('página pública: a tabela cabe sem deslocamento horizontal em qualquer largura', { timeout: 60000 }, async () => {
+  for (const l of [320, 640, 768, 961, 1024, 1280, 1600]) {
+    const { ctx, page } = await aberta(l, srv.url, '#historico tbody tr');
+    const m = await page.evaluate(() => { const d = document.querySelector('#regiao-historico'), r = d.getBoundingClientRect().right; return { regiao: d.scrollWidth - d.clientWidth, pagina: document.documentElement.scrollWidth - innerWidth, fora: [...d.querySelectorAll('*')].filter((e) => !e.closest('.visualmente-oculto, thead') && e.getBoundingClientRect().right > r + 1).map((e) => `${e.tagName}.${e.className} ${Math.round(e.getBoundingClientRect().right - r)}`).slice(0, 5) }; });
+    assert.deepStrictEqual(m, { regiao: 0, pagina: 0, fora: [] }, `largura ${l}`); await ctx.close();
+  }
+});
 test('página pública: a tabela acompanha uma auditoria a decorrer sem recarregar, sem perder o foco e sem inventar progresso', { timeout: 60000 }, async () => {
   const agora = Date.now(), iso = (s) => new Date(agora + s * 1000).toISOString(), falhas = [];
   const run = { id: 77, display_title: '[Auditoria] Câmara <b>', event: 'issues', status: 'in_progress', conclusion: null, created_at: iso(-125), run_started_at: iso(-125), updated_at: iso(0), html_url: 'https://github.com/a/b/actions/runs/77' };
@@ -228,7 +250,7 @@ test('página pública: a tabela acompanha uma auditoria a decorrer sem recarreg
     jobs = jobs.slice(0, 4); limite = false; jobs[3] = j('analisar (2)', 'in_progress', null, 'Analisar o lote');
     const { ctx, page, erros } = await aberta(l, srv.url, '#historico progress', api);
     const celulas = () => page.evaluate(() => [...document.querySelector('#historico tbody tr').children].map((c) => c.innerText.trim()));
-    let c = await celulas(); assert.match(c[0], /Câmara <b>/); assert.strictEqual(c[1], 'A analisar páginas'); assert.match(c[2], /33 %\s*\(3 de 9 tarefas\)/); assert.strictEqual(c[3], '2 de 4'); assert.match(c[5], /^2 min$/);
+    let c = await celulas(); assert.match(c[0], /Câmara <b>/); assert.strictEqual(c[1], 'A analisar páginas'); assert.match(c[2], /33 %\s*\(3 de 9 tarefas\)/); assert.strictEqual(c[3], '2 de 4'); assert.match(c[2], /Há 2 min/); assert.strictEqual(c.length, 7);
     await verificar(page, `pública a decorrer ${l}`, falhas);
     // A espera de um minuto salta-se com um relógio adiantado
     const avancar = () => page.evaluate(() => { const d = Date.now; const t = d() + 400000; window.__soma = (window.__soma || 0) + 400000; Date.now = () => d() + 400000; return t; });
