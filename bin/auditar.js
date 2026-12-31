@@ -17,6 +17,7 @@ const auditor = require('../src/informe/auditor');
 const versiones = require('../src/versiones');
 const TEXTOS = require('../src/informe/textos');
 const evidencias = require('../src/evidencias');
+const cookies = require('../src/cookies');
 const carregar = require('../src/carregar');
 const login = require('../src/login');
 const nvda = require('../src/motores/nvda');
@@ -44,6 +45,7 @@ Opções:
   --formatos html,pdf,xlsx Formatos a gerar (por omissão: os três)
   --projeto <nome>         Nome do projeto no relatório
   --sem-evidencias         Não guarda as capturas de ecrã dos problemas
+  --manter-cookies         Não fecha o aviso de cookies antes da análise
   --sem-leitor             Não corre o leitor de ecrã virtual
   --nvda <ficheiro.json>   Junta ao relatório a leitura feita pelo NVDA (scripts/nvda/ler.js, em Windows)
   --paralelo <n>           Lugares de análise em paralelo, de 1 a ${MAX_PARALELO} (por omissão: conforme a máquina, ou variável
@@ -85,6 +87,7 @@ function args(argv) {
       case '--paralelo': o.paralelo = Number(v); if (!/^\d+$/.test(v || '') || o.paralelo < 1 || o.paralelo > MAX_PARALELO) throw new Error(`--paralelo: indique um número inteiro de 1 a ${MAX_PARALELO}.`); i++; break;
       case '--lote': { const m = /^(\d+)\/(\d+)$/.exec(v || ''); o.lote = m && { k: +m[1], n: +m[2] }; if (!m || o.lote.k < 1 || o.lote.k > o.lote.n || o.lote.n > MAX_LOTES) throw new Error(`--lote: indique k/n, por exemplo 2/3, com n até ${MAX_LOTES}.`); i++; break; }
       case '--juntar': if (!v || v.startsWith('--')) throw new Error('--juntar: indique a pasta com os lotes.'); o.juntar = v; i++; break;
+      case '--manter-cookies': o.manterCookies = true; break;
       case '--sem-leitor': o.semLeitor = true; break;
       case '--ajuda': case '-h': case '--help': o.ajuda = true; break;
       default: throw new Error(`Opção desconhecida: ${a}`);
@@ -222,6 +225,7 @@ async function analisarPaginas({ paginas, total = paginas.length, qw, nav, n = 1
       p.escala = (rn.capturas || []).map((c) => { const f = `evidencias/p${String(p.indice + 1).padStart(2, '0')}-${ESCALAS[c.id]}.jpg`; fs.mkdirSync(path.join(saida, 'evidencias'), { recursive: true }); fs.writeFileSync(path.join(saida, f), c.buffer); return { id: c.id, archivo: f }; });
       delete rn.capturas;
       if (p.duvidaLogin) (rn.limites = rn.limites || []).push('sessão: a página mostra um pedido de palavra-passe; confirme na captura que é a área privada e não o login');
+      const c = cookies.limite(p); if (c) { (rn.limites = rn.limites || []).push(c); escrever(`  ${p.nombre}: ${c}`); }
       if (p.login) { login.ocultarSegredos(rq, p.login); login.ocultarSegredos(rn, p.login); }
       porPagina.push({ indice: p.indice, qw: rq, nav: rn });
       feitas++; emCurso.delete(p);
@@ -243,7 +247,7 @@ async function analisarPaginas({ paginas, total = paginas.length, qw, nav, n = 1
 // As páginas alternam entre lotes: as mais pesadas costumam vir seguidas
 const doLote = (paginas, { k, n }) => paginas.filter((p, i) => i % n === k - 1);
 // O que se grava de cada página: nem o HTML, nem a sessão, nem os dados temporários de carga
-const limparPaginas = (paginas) => paginas.map(({ html: _h, almacenamiento: _a, login: _l, duvidaLogin: _d, carga: _c, ...r }) => r);
+const limparPaginas = (paginas) => paginas.map(({ html: _h, almacenamiento: _a, login: _l, consentimento: _s, axeAviso: _x, duvidaLogin: _d, carga: _c, ...r }) => r);
 
 // Grava-se depois de cada página: se o lote for interrompido, as que já terminaram não se perdem
 function gravarLote(saida, dados) {
@@ -418,6 +422,7 @@ async function principal() {
 
   // ---- Motores. O limite é um só para toda a auditoria: cada motor pede-lhe os lugares de que precisa
   const viewport = { width: 1366, height: 768 }, n = capacidad(o.paralelo), limite = limitador(n);
+  if (o.manterCookies) for (const p of paginas) p.manterCookies = true;
   const escolhidas = o.lote ? doLote(paginas, o.lote) : paginas;
   const lote = o.lote && ((porPagina) => gravarLote(saida, { lote: o.lote, idioma: o.idioma, proyecto, paginas, porPagina }));
   if (lote) lote([]);

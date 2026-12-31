@@ -135,11 +135,12 @@ async function analizar({ abrir, pagina, viewport, r, ej: ejFora, avisos: avisos
   const out = { teclado: null, escala: null, navegacion: null, capturas: [] };
   // Uma etapa que não chega ao fim deixa um aviso e não perde as outras
   const salvar = (nombre, x) => x.catch((e) => { const c = caderno(r); c.avisos.push(`${nombre}: ${curto(e)}`); return c; });
+  const interacao = Promise.resolve(depois).then(() => interagir({ abrir, pagina, viewport, util: UTIL, oyentes, correr }, () => ({ ...caderno(r), r }))); // é a mais longa: pede lugar antes da ampliação
   const partes = await Promise.all([
     salvar('página', correr(() => etapaPagina({ abrir, pagina, viewport, r, out }))),
     salvar('teclado', Promise.resolve(recorrido).then((x) => etapaTeclado({ dados: x ? async () => x : () => correr(() => percorrerTeclado(abrir, pagina, viewport)), r, out }))),
     salvar('ampliação', Promise.resolve(depois).then(() => etapaAmpliacao({ abrir, pagina, r, out, correr }))),
-    Promise.resolve(depois).then(() => interagir({ abrir, pagina, viewport, util: UTIL, oyentes, correr }, () => ({ ...caderno(r), r })))
+    interacao
   ]);
   partes.push(...partes.pop()); // a interação devolve um registo por cada parte, sempre pela mesma ordem
   for (const c of partes) { c.ejs.forEach((x) => ejFora(...x)); avisosFora.push(...c.avisos); limitesFora.push(...c.limites); }

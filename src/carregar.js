@@ -1,5 +1,6 @@
 'use strict';
 // Abre uma página e confirma que é mesmo o site: uma página de erro ou de bloqueio nunca pode ser auditada como se fosse o conteúdo.
+const cookies = require('./cookies');
 const BLOQUEIO_TITULO = /^(just a moment|attention required|access denied|acceso denegado|acesso negado|403 forbidden|forbidden|un momento|um momento|request rejected|bot verification|security check|are you a robot|pardon our interruption)\b/i;
 
 class ErroPagina extends Error { constructor(codigo, detalhe) { super(MOTIVOS.pt[codigo](detalhe)); this.codigo = codigo; this.detalhe = detalhe; } }
@@ -162,7 +163,7 @@ async function estabilizar(page, pagina = {}) {
 }
 
 // Sessão de um login feito pela pessoa (ver login.js): cookies, localStorage e IndexedDB entram ao criar o contexto; o sessionStorage, em injetarSessao
-const opcoesSessao = (pagina) => (pagina.login ? { storageState: pagina.login.estado } : {});
+const opcoesSessao = (pagina) => (pagina.login ? { storageState: pagina.login.estado } : pagina.consentimento ? { storageState: pagina.consentimento } : {});
 
 // Endereço sem parâmetros; conserva a rota de aplicações que a guardam depois de «#/»
 const semParametros = (u) => { const x = new URL(u); return x.origin + x.pathname.replace(/\/+$/, '') + (/^#!?\//.test(x.hash) ? x.hash.split('?')[0].replace(/\/+$/, '') : ''); };
@@ -221,7 +222,7 @@ async function carregar(page, pagina) {
   vigiar(page);
   if (pagina.html) { await page.setContent(pagina.html, { waitUntil: 'load' }); return estabilizar(page, pagina); }
   const resp = await abrir(page, pagina.url), limite = await estabilizar(page, pagina);
-  await conferir(page, resp, pagina); return limite;
+  await conferir(page, resp, pagina); await cookies.tratar(page, pagina); return limite;
 }
 
 async function abrir(page, url) {
@@ -252,6 +253,7 @@ async function conferir(page, resp, pagina = {}) {
 async function verificar(page, pagina) {
   const resp = await abrir(page, pagina.url), limite = await estabilizar(page, pagina);
   const titulo = await conferir(page, resp, pagina);
+  await cookies.tratar(page, pagina, { primeira: true });
   return { urlFinal: page.url(), titulo, limite };
 }
 

@@ -10,6 +10,7 @@ const { PlaywrightDriver } = require('@qualweb/playwright-driver');
 const { COMPUESTA_DE } = require('../mapeo');
 const versiones = require('../versiones');
 const carregar = require('../carregar');
+const cookies = require('../cookies');
 const { limitador } = require('../paralelo');
 
 // O QualWeb volta a pedir o código-fonte fora do browser, sem sessão: numa página privada receberia a de login e algumas regras avaliariam essa.
@@ -52,7 +53,7 @@ async function crear({ chrome, viewport, limite: correr = limitador(1) }) {
               const resp = await original(...a);
               limite = await carregar.estabilizar(page.nativePage, pagina);
               // Um ecrã de bloqueio analisado como se fosse a página daria erros que não são dela
-              if (nome === 'goto') await carregar.conferir(page.nativePage, resp, pagina);
+              if (nome === 'goto') { await carregar.conferir(page.nativePage, resp, pagina); await cookies.tratar(page.nativePage, pagina); }
               return resp;
             };
           }

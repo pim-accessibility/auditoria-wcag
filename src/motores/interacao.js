@@ -356,7 +356,10 @@ async function interagir(o, novo) {
     ['estrutura', async (_, c) => { const k = await protegida(o.abrir, o.pagina, o.viewport, o.util); try { await estrutura(k.page, c); } finally { await k.fechar(); } }],
     ['menus', menus], ['escrita', escrever], ['atalhos', atalhos]
   ];
-  return Promise.all(partes.map(([nome, fn]) => o.correr(async () => { const c = novo(); try { await fn(op, c); } catch (e) { c.avisos.push(`${nome}: ${curto(e)}`); } return c; })));
+  const lancar = ([nome, fn]) => o.correr(async () => { const c = novo(); try { await fn(op, c); } catch (e) { c.avisos.push(`${nome}: ${curto(e)}`); } return c; });
+  // Os menus são a parte mais longa: pedem lugar primeiro, para não ficarem sozinhos no fim. A ordem dos registos é a de sempre
+  const deMenus = lancar(partes[1]);
+  return Promise.all(partes.map((p, i) => (i === 1 ? deMenus : lancar(p))));
 }
 
 module.exports = { interagir };

@@ -71,6 +71,28 @@ const OCULTAR = (e) => { const l = window.__estilos = []; for (const n of [e, ..
 // Primero sin transición, para que la vuelta al color original sea inmediata. Sin el setAttribute previo, Chrome deja un style="" vacío
 const REPONER = () => { const l = window.__estilos || []; delete window.__estilos; const poner = ([n, v]) => { if (v === null) { n.setAttribute('style', ''); n.removeAttribute('style'); } else n.setAttribute('style', v); }; for (const x of l) { poner(x); x[0].style.setProperty('transition', 'none', 'important'); } if (l.length) void getComputedStyle(l[0][0]).color; l.forEach(([n]) => void getComputedStyle(n).color); l.forEach(poner); };
 
+// Corre na página: o que se decide sem fotografia, para muitos elementos de uma vez. undefined: é preciso medir esse um a um
+const SEM_FOTO = (info, xs, vp) => xs.map((x) => {
+  try {
+    const e = window.__loc(x); if (!e || e.ownerDocument !== document) return { medir: true };
+    const i = info(e); if (!i) return { v: null };
+    const r = e.getBoundingClientRect(), x0 = Math.max(0, r.x), y0 = Math.max(0, r.y);
+    if (Math.min(r.right, vp.width) - x0 < 2 || Math.min(r.bottom, vp.height) - y0 < 2) return { v: null };
+    return i.motivo ? { v: { sobreImagen: i.sobreImagen, colorTexto: i.color, grande: i.grande, minimo: i.grande ? 3 : 4.5, viewport: vp, inconclusa: true, motivo: i.motivo, p90: null, mediana: null } } : { medir: true };
+  } catch (k) { return { medir: true }; }
+});
+// Mapa xpath → resultado, igual ao de medirContraste, só para os elementos que não chegam a precisar de fotografia.
+// Numa página coberta por um aviso são quase todos, e um a um cada um custa várias idas ao browser
+async function semFoto(page, xpaths, avanza = () => {}) {
+  const out = new Map(), vp = page.viewportSize();
+  for (let i = 0; i < xpaths.length; i += 25) {
+    avanza(); const l = xpaths.slice(i, i + 25);
+    const r = await page.evaluate(`${FONTE_COR}\n(${SEM_FOTO})(${INFO}, ${JSON.stringify(l)}, ${JSON.stringify(vp)})`).catch(() => []);
+    r.forEach((x, k) => { if (!x.medir) out.set(l[k], x.v); });
+  }
+  return out;
+}
+
 async function medirContraste(page, xpath) {
   const el = await manipular(page, xpath); if (!el) return null;
   try {
@@ -104,4 +126,4 @@ async function medirContraste(page, xpath) {
   } finally { await el.dispose().catch(() => {}); }
 }
 
-module.exports = { medirContraste, FONTE_COR };
+module.exports = { medirContraste, semFoto, FONTE_COR };
