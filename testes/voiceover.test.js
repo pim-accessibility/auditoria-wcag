@@ -48,7 +48,7 @@ test('voiceover: ler o endereço de uma ligação sem nome conta como indício e
   assert.strictEqual(d.resumen.voiceover.indicios, 1); assert.deepStrictEqual(d.patrones[0].ocurrencias[0].nvda, [{ pagina: 0, frase: 'aviso-legal', leitor: 'VoiceOver' }]);
 });
 test('voiceover: em macOS 13 usa o browser do 14, sempre numa pasta só sua', () => {
-  const { ambiente } = require('../scripts/voiceover/preparar'), a = (versao, arq) => ambiente({ versao, arq, env: {} });
+  const a = (versao, arq) => vo.ambiente({ versao, arq, env: {} });
   assert.deepStrictEqual(a('22.6.0', 'x64'), { PLAYWRIGHT_HOST_PLATFORM_OVERRIDE: 'mac14', PLAYWRIGHT_BROWSERS_PATH: '0' }); assert.strictEqual(a('22.6.0', 'arm64').PLAYWRIGHT_HOST_PLATFORM_OVERRIDE, 'mac14-arm64');
   assert.deepStrictEqual(a('24.1.0', 'arm64'), { PLAYWRIGHT_BROWSERS_PATH: '0' });
 });
