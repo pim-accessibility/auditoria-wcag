@@ -230,7 +230,8 @@ async function analisarPaginas({ paginas, total = paginas.length, qw, nav, n = 1
       p.escala = (rn.capturas || []).map((c) => { const f = `evidencias/p${String(p.indice + 1).padStart(2, '0')}-${ESCALAS[c.id]}.jpg`; fs.mkdirSync(path.join(saida, 'evidencias'), { recursive: true }); fs.writeFileSync(path.join(saida, f), c.buffer); return { id: c.id, archivo: f }; });
       delete rn.capturas;
       if (p.duvidaLogin) (rn.limites = rn.limites || []).push('sessão: a página mostra um pedido de palavra-passe; confirme na captura que é a área privada e não o login');
-      const c = cookies.limite(p); if (c) { (rn.limites = rn.limites || []).push(c); escrever(`  ${p.nombre}: ${c}`); }
+      for (const c of cookies.limites(p)) { (rn.limites = rn.limites || []).push(c); escrever(`  ${p.nombre}: ${c}`); }
+      if (p.cookies && p.cookies.semAxe) (rn.avisos = rn.avisos || []).push(`axe: o aviso de cookies não foi analisado (${p.cookies.semAxe})`);
       if (p.login) { login.ocultarSegredos(rq, p.login); login.ocultarSegredos(rn, p.login); }
       porPagina.push({ indice: p.indice, qw: rq, nav: rn });
       feitas++; emCurso.delete(p);
@@ -252,7 +253,7 @@ async function analisarPaginas({ paginas, total = paginas.length, qw, nav, n = 1
 // As páginas alternam entre lotes: as mais pesadas costumam vir seguidas
 const doLote = (paginas, { k, n }) => paginas.filter((p, i) => i % n === k - 1);
 // O que se grava de cada página: nem o HTML, nem a sessão, nem os dados temporários de carga
-const limparPaginas = (paginas) => paginas.map(({ html: _h, almacenamiento: _a, login: _l, consentimento: _s, axeAviso: _x, duvidaLogin: _d, carga: _c, ...r }) => r);
+const limparPaginas = (paginas) => paginas.map(({ html: _h, almacenamiento: _a, login: _l, consentimento: _s, axeAviso: _x, avisoAberto: _b, duvidaLogin: _d, carga: _c, ...r }) => r);
 
 // Grava-se depois de cada página: se o lote for interrompido, as que já terminaram não se perdem
 function gravarLote(saida, dados) {
@@ -444,8 +445,10 @@ async function principal() {
     if (o.comVoiceover) {
       const e = voiceover.estado(), lidas = paginas.filter((p) => !p.falha && p.url), avisar = (i) => progreso({ fase: 'voiceover', i: i + 1, n: lidas.length });
       if (e.disponivel) console.log(`A ler ${lidas.length} página(s) com o VoiceOver. Não use o teclado nem o rato até terminar.`);
-      o.voiceover = e.disponivel ? await voiceover.ler(lidas, { avisar }) : { erro: e.motivo, paginas: [] };
+      o.voiceover = e.disponivel ? await voiceover.ler(lidas, { avisar, escrever: (l) => console.log(lidas.reduce((t, p) => (p.login ? login.ocultarSegredos(t, p.login) : t), l)) }) : { erro: e.motivo, paginas: [] };
+      // O endereço de cada página volta a ser o pedido, para a leitura não perder a ligação à página
       for (const p of paginas) if (p.login) login.ocultarSegredos(o.voiceover, p.login);
+      (o.voiceover.paginas || []).forEach((x, i) => { if (lidas[i]) x.url = lidas[i].mostrar || lidas[i].url; });
     }
     // O browser da análise fica aberto para as capturas e o PDF
     await concluir({ o, t0, fecha, saida, paginas, porPagina, base: srv ? srv.url : null, proyecto, chrome, browser: nav.navegador, limite });

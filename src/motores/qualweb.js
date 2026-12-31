@@ -53,7 +53,7 @@ async function crear({ chrome, viewport, limite: correr = limitador(1) }) {
               const resp = await original(...a);
               limite = await carregar.estabilizar(page.nativePage, pagina);
               // Um ecrã de bloqueio analisado como se fosse a página daria erros que não são dela
-              if (nome === 'goto') { await carregar.conferir(page.nativePage, resp, pagina); await cookies.tratar(page.nativePage, pagina); }
+              if (nome === 'goto') { await carregar.conferir(page.nativePage, resp, pagina); if (await cookies.tratar(page.nativePage, pagina)) await carregar.repor(page.nativePage, pagina); }
               return resp;
             };
           }

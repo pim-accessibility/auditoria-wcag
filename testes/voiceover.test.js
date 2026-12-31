@@ -20,9 +20,11 @@ test('voiceover: pronto só em Mac, preparado e com permissão; diz sempre o que
   } finally { fs.rmSync(d, { recursive: true, force: true }); }
 });
 test('voiceover: lê a página, os títulos e o Tab, e recusa outra janela', async () => {
-  const falso = (frases) => { let i = -1, log = [], foco = 0; const titulos = ['heading level 1 Horário', 'heading level 2 Fim']; const dizer = (f) => { log = [f]; }; return { foco: () => foco, next: async () => { i++; dizer(i < frases.length ? frases[i] : i % 2 ? '' : frases[frases.length - 1]); }, nextHeading: async () => dizer(titulos.shift() || 'Last heading heading level 2 Fim'), press: async () => { foco++; dizer(`link ${foco}`); }, clearSpokenPhraseLog: async () => { log = []; }, spokenPhraseLog: async () => log, lastSpokenPhrase: async () => log[log.length - 1] || '' }; };
-  const ler = (frases) => { const v = falso(frases); return lerPagina({ voiceOver: v, tecla: 'Tab', pagina: { url: 'http://x.pt/' }, navegar: async () => {}, page: { on() {}, goto: async () => null, waitForTimeout: async () => {}, title: async () => 'T', url: () => 'http://x.pt/', frames: () => [], evaluate: async (fn) => (/innerText/.test(String(fn)) ? ['horário'] : /activeElement\.shadowRoot|getRootNode/.test(String(fn)) ? (v.foco() > 2 ? '1' : String(v.foco())) : null) } }); };
+  const falso = (frases, preso) => { let i = -1, log = [], foco = 0; const titulos = ['heading level 1 Horário', 'heading level 2 Fim']; const dizer = (f) => { log = [f]; }; return { foco: () => foco, next: async () => { i++; dizer(i < frases.length ? frases[i] : preso ? (i % 2 ? '' : frases[frases.length - 1]) : 'Fim da leitura da página'); }, nextHeading: async () => dizer(titulos.shift() || 'Last heading heading level 2 Fim'), press: async () => { foco++; dizer(`link ${foco}`); }, clearSpokenPhraseLog: async () => { log = []; }, spokenPhraseLog: async () => log, lastSpokenPhrase: async () => log[log.length - 1] || '' }; };
+  const ler = (frases, preso) => { const v = falso(frases, preso); return lerPagina({ voiceOver: v, tecla: 'Tab', pagina: { url: 'http://x.pt/' }, navegar: async () => {}, page: { on() {}, goto: async () => null, waitForTimeout: async () => {}, title: async () => 'T', url: () => 'http://x.pt/', frames: () => [], evaluate: async (fn) => (/innerText/.test(String(fn)) ? ['horário'] : /activeElement\.shadowRoot|getRootNode/.test(String(fn)) ? (v.foco() > 2 ? '1' : String(v.foco())) : null) } }); };
   assert.deepStrictEqual(await ler(['heading level 1 Horário', 'link Ajuda']), { url: 'http://x.pt/', cortado: false, leitura: ['heading level 1 Horário', 'link Ajuda'], titulos: ['heading level 1 Horário', 'heading level 2 Fim'], tab: ['link 1', 'link 2'] });
+  const rep = ['heading level 1 Horário', ...Array(9).fill('link'), 'Depois']; assert.deepStrictEqual((await ler(rep)).leitura, rep, 'anúncios iguais seguidos contam todos');
+  const preso = await ler(['heading level 1 Horário', 'link', 'link'], true); assert.strictEqual(preso.cortado, true, 'parar antes do fim é dito'); assert.deepStrictEqual(preso.leitura, ['heading level 1 Horário', 'link']);
   assert.match((await ler(['Finder', 'Trash'])).erro, /não chegou/);
 });
 test('voiceover: processo à parte recebe a sessão em memória; se parar, há sempre um motivo', async () => {
@@ -30,6 +32,7 @@ test('voiceover: processo à parte recebe a sessão em memória; se parar, há s
   try {
     const vistas = [], r = await vo.ler([{ url: 'http://x.pt/', login: { estado: { a: 1 } } }], { avisar: (i) => vistas.push(i), escrever: () => {}, script: s('a.js', "process.on('message',(m)=>{process.send({pagina:0});process.send({resultado:{paginas:m.paginas}},()=>process.exit(0))})") });
     assert.deepStrictEqual(vistas, [0]); assert.deepStrictEqual(r.paginas[0].login, { estado: { a: 1 } });
+    const meio = await vo.ler([], { escrever: () => {}, script: s('c.js', "process.on('message',()=>process.send({parcial:{paginas:[{url:'a'}]}},()=>process.exit(4)))") }); assert.match(meio.erro, /código 4/); assert.strictEqual(meio.paginas.length, 1, 'o que já foi lido conserva-se');
     assert.match((await vo.ler([], { escrever: () => {}, script: s('b.js', 'process.exit(3)') })).erro, /código 3/);
   } finally { fs.rmSync(d, { recursive: true, force: true }); }
 });

@@ -7,6 +7,7 @@ const fs = require('fs');
 const path = require('path');
 const { chromium } = require('playwright');
 const carregar = require('./carregar');
+const { PREFIXO } = require('./cookies');
 const localizador = require('./localizador');
 const { limitador } = require('./paralelo');
 
@@ -71,7 +72,7 @@ async function capturar({ datos, paginas, chrome, saida, progreso = () => {}, na
   const grupos = new Map();
   for (const a of [...ordenados.filter((x) => !x.modo.foco), ...ordenados.filter((x) => x.modo.foco)]) {
     // Os elementos do aviso de cookies só existem com ele aberto
-    const c = (paginas[a.pagina] || {}).cookies, noAviso = !!(c && c.xpath && a.xpath && `${a.xpath}/`.startsWith(`${c.xpath}/`) || (c && c.xpath && a.xpath && a.xpath.startsWith(`${c.xpath} >>> `)));
+    const noAviso = !!a.xpath && a.xpath.startsWith(PREFIXO);
     const k = `${a.pagina}|${a.modo.vista.width}x${a.modo.vista.height}${noAviso ? '|aviso' : ''}`; a.noAviso = noAviso;
     if (!grupos.has(k)) grupos.set(k, []);
     grupos.get(k).push(a);
@@ -99,7 +100,7 @@ async function capturar({ datos, paginas, chrome, saida, progreso = () => {}, na
           await page.evaluate(() => { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); });
           let caixa = null;
           if (a.xpath) {
-            const el = await localizador.manipular(page, a.xpath);
+            const el = await localizador.manipular(page, a.noAviso ? a.xpath.slice(PREFIXO.length) : a.xpath);
             if (!el) throw new Error('elemento não encontrado');
             await el.evaluate((e) => e.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' }));
             if (a.modo.foco) await el.focus();

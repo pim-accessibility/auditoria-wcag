@@ -20,15 +20,16 @@ function estado({ plataforma = process.platform, pasta = PASTA, permissao = PERM
 // Devolve sempre um resultado: se algo falhar, traz o motivo, que o relatório mostra
 function ler(paginas, { avisar = () => {}, escrever = console.log, script = path.join(PASTA, 'ler.js'), prazo = 60 * 60000 } = {}) {
   return new Promise((ok) => {
-    let filho = null, fim = false, t = null; const matar = () => { try { filho.kill('SIGTERM'); } catch (e) { /* já saiu */ } };
+    let filho = null, fim = false, t = null, lidas = []; // o que já foi lido não se perde se o resto falhar
+    const matar = () => { try { filho.kill('SIGTERM'); } catch (e) { /* já saiu */ } };
     const acabar = (r) => { if (fim) return; fim = true; clearTimeout(t); process.off('exit', matar); ok(r); };
     try { filho = fork(script, ['--ipc'], { stdio: ['ignore', 'pipe', 'pipe', 'ipc'] }); } catch (e) { return ok({ erro: e.message, paginas: [] }); }
     process.on('exit', matar); // cancelar a auditoria também desliga o VoiceOver
-    t = setTimeout(() => { matar(); acabar({ erro: 'O VoiceOver não terminou a tempo.', paginas: [] }); }, prazo);
+    t = setTimeout(() => { matar(); acabar({ erro: 'O VoiceOver não terminou a tempo.', paginas: lidas }); }, prazo);
     for (const s of [filho.stdout, filho.stderr]) s.on('data', (d) => String(d).split('\n').filter((l) => l.trim()).forEach((l) => escrever(l)));
-    filho.on('message', (m) => { if (m.pagina !== undefined) avisar(m.pagina); if (m.resultado) acabar(m.resultado); });
+    filho.on('message', (m) => { if (m.pagina !== undefined) avisar(m.pagina); if (m.parcial) lidas = m.parcial.paginas; if (m.resultado) acabar(m.resultado); });
     filho.on('error', (e) => acabar({ erro: e.message, paginas: [] }));
-    filho.on('close', (c) => acabar({ erro: `O VoiceOver parou antes de terminar (código ${c}).`, paginas: [] }));
+    filho.on('close', (c) => acabar({ erro: `O VoiceOver parou antes de terminar (código ${c}).`, paginas: lidas }));
     filho.send({ paginas: paginas.map((p) => ({ url: p.url, nome: p.mostrar || p.url, login: p.login, almacenamiento: p.almacenamiento, manterCookies: p.manterCookies })) }, () => {});
   });
 }

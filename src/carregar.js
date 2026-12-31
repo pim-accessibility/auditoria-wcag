@@ -222,8 +222,11 @@ async function carregar(page, pagina) {
   vigiar(page);
   if (pagina.html) { await page.setContent(pagina.html, { waitUntil: 'load' }); return estabilizar(page, pagina); }
   const resp = await abrir(page, pagina.url), limite = await estabilizar(page, pagina);
-  await conferir(page, resp, pagina); await cookies.tratar(page, pagina); return limite;
+  await conferir(page, resp, pagina); return (await cookies.tratar(page, pagina)) ? repor(page, pagina) : limite;
 }
+
+// O clique no aviso levou a outra página: volta-se à pedida, com a verificação completa
+async function repor(page, pagina) { const resp = await abrir(page, pagina.url), limite = await estabilizar(page, pagina); await conferir(page, resp, pagina); return limite; }
 
 async function abrir(page, url) {
   vigiar(page);
@@ -251,10 +254,10 @@ async function conferir(page, resp, pagina = {}) {
 
 // Verificação antes de qualquer motor. Devolve o endereço final, para avisar de redirecionamentos.
 async function verificar(page, pagina) {
-  const resp = await abrir(page, pagina.url), limite = await estabilizar(page, pagina);
-  const titulo = await conferir(page, resp, pagina);
-  await cookies.tratar(page, pagina, { primeira: true });
+  const resp = await abrir(page, pagina.url); let limite = await estabilizar(page, pagina), titulo = await conferir(page, resp, pagina);
+  if (await cookies.tratar(page, pagina, { primeira: true })) { delete pagina.carga; const r = await abrir(page, pagina.url); limite = await estabilizar(page, pagina); titulo = await conferir(page, r, pagina); await cookies.tratar(page, pagina); }
+  else if (pagina.cookies) delete pagina.carga; // contava também os elementos do aviso
   return { urlFinal: page.url(), titulo, limite };
 }
 
-module.exports = { FONTE_CALMA, assentar, mudarVista, abrir, carregar, estabilizar, vigiar, injetarSessao, opcoesSessao, semParametros, mesmoEndereco, desvio, conferir, verificar, motivo, ErroPagina, curto };
+module.exports = { FONTE_CALMA, assentar, mudarVista, abrir, carregar, estabilizar, vigiar, injetarSessao, opcoesSessao, semParametros, mesmoEndereco, desvio, conferir, verificar, motivo, ErroPagina, curto, repor };

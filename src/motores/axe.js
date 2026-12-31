@@ -15,7 +15,9 @@ const endereco = (f) => { const u = f.url(); try { const x = new URL(u); return 
 async function correrAxe(page, dentro = null) {
   const avisos = [], principal = page.mainFrame();
   await principal.evaluate(PREPARAR);
-  const marcos = page.frames().filter((f) => f !== principal), com = [];
+  let marcos = page.frames().filter((f) => f !== principal); const com = [];
+  // Só uma parte da página: contam apenas os iframes que estão lá dentro
+  if (dentro) { const l = await Promise.all(marcos.map(async (f) => { try { let t = f; while (t.parentFrame() !== principal) t = t.parentFrame(); return await limite((await t.frameElement()).evaluate((e, x) => { const z = window.__loc(x); for (let n = e; n; n = n.parentElement || n.getRootNode().host) if (n === z) return true; return false; }, dentro), 5000); } catch (e) { return false; } })); marcos = marcos.filter((f, i) => l[i]); }
   // Um iframe sem área visível não tem conteúdo para analisar
   const visivel = async (f) => { try { const e = await f.frameElement(); return await e.evaluate((x) => { const r = x.getBoundingClientRect(); return r.width > 1 && r.height > 1 && x.checkVisibility({ visibilityProperty: true }); }); } catch (e) { return false; } };
   const falhou = async (f, porque, src) => { if (await visivel(f)) avisos.push(`axe: iframe não analisado (${porque}): ${endereco(src ? { url: () => src } : f)}`); };

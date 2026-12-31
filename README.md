@@ -201,7 +201,7 @@ node bin/auditar.js --url https://a.pt/ --url https://a.pt/b --lote 2/2 --saida 
 node bin/auditar.js --juntar lotes --saida relatorio-exemplo
 ```
 
-`--lote` só aceita endereços (`--url`): os ficheiros locais e a sessão não saem da máquina. Cada lote grava `lote.json` depois de cada página, por isso um lote interrompido conserva o que já fez. A língua, os formatos e o `--nvda` indicam-se na junção.
+`--lote` só aceita endereços (`--url`): os ficheiros locais e a sessão não saem da máquina. Cada lote grava `lote.json` depois de cada página, por isso um lote interrompido conserva o que já fez. A língua, os formatos, o `--nvda` e o `--voiceover` indicam-se na junção.
 
 ### Páginas com login
 
@@ -284,9 +284,9 @@ Os resultados iguais (mesma página, mesmo elemento, mesmo critério, mesma regr
 - Avalia a página depois de carregar, os menus que consegue abrir com um clique (até oito) e os submenus que abrem ao passar o rato (até oito). Não procura menus dentro de componentes com shadow DOM, nem lê folhas de estilo de outro domínio: quando isso conta, o relatório di-lo. Erros de formulário e passos de compra precisam de teste manual.
 - Uma mudança na regra de decisão muda o identificador do problema: ao regenerar uma auditoria antiga, as decisões manuais já tomadas ficam «a reconfirmar».
 - O QualWeb está mapeado para a WCAG 2.1. Os critérios novos da 2.2 vêm das verificações Playwright e do axe, ou ficam para validação manual.
-- O VoiceOver não está incluído.
+- O VoiceOver lê com o WebKit no GitHub e com o Chrome para testes na versão instalada. O Safari da pessoa não é usado, por isso confirme nele os casos importantes.
 - Alguns sites bloqueiam servidores na cloud. Essas páginas aparecem como «não analisadas», com o motivo, e nunca como resultados.
-- Os banners de cookies não são fechados: a página é avaliada como aparece a um visitante novo.
+- Os avisos de cookies fecham-se quando se reconhece o botão. A página avalia-se já com a escolha feita, por isso outras janelas de primeira visita podem não aparecer. O teclado e o foco no próprio aviso não se testam. Com `--manter-cookies`, a página avalia-se como aparece a um visitante novo.
 - `npm audit` assinala o `extract-zip`, sem correção disponível. Vem do Puppeteer, incluído no QualWeb, e só serve para descarregar um Chromium que esta ferramenta não descarrega.
 - O atalho foi testado em Linux e macOS 13 (aplicação criada com `osacompile`). Em Windows (atalho `.lnk` com `wscript`) deve ser confirmado na primeira utilização.
 - Num ZIP ou pasta com várias subpastas, é analisada a pasta com HTML mais próxima da raiz e o que está dentro dela. Pastas ao lado dessa ficam de fora: use a lista de vistas ou carregue-as à parte.

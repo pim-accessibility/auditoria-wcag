@@ -222,8 +222,9 @@ async function crear({ chrome, viewport, leitor = true, limite: correr = limitad
       await paso('contraste', async ({ resultados, avisos, limites, ej }) => {
         const aMedir = new Map();
         for (const x of [...rq.resultados, ...registros.axe.resultados])
-          if (REGLAS_CONTRASTE.has(x.regla) && x.elemento.xpath) aMedir.set(x.elemento.xpath, true);
+          if (REGLAS_CONTRASTE.has(x.regla) && x.elemento.xpath && x.elemento.xpath.startsWith('/')) aMedir.set(x.elemento.xpath, true);
         const emGrupo = async (l) => { const m = await semFoto(page, l, viva.renovar); for (const [k, v] of await comFoto(page, l.filter((x) => !m.has(x)), viva.renovar)) m.set(k, v); return m; };
+        if (pagina.axeAviso) Object.assign(medidas, pagina.axeAviso.medidas);
         let erros = 0, feitas = await emGrupo([...aMedir.keys()]); const medir = async (xp) => { viva.renovar(); return feitas.has(xp) ? feitas.get(xp) : medirContraste(page, xp).catch(() => { erros++; return null; }); }; // un elemento que falla no impide medir los demás
         for (const xp of aMedir.keys()) { const m = await medir(xp); if (m) medidas[xp] = m; }
         // Texto sobre imagen que ninguna regla marcó (el QualWeb puede darlo por correcto sin ver la imagen)
