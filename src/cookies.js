@@ -1,7 +1,6 @@
 'use strict';
 // Aviso de cookies: cobre a página e impede de medir o que está por baixo. Analisa-se primeiro o próprio aviso e depois fecha-se,
 // com a escolha que menos autoriza: rejeitar, só os necessários e, sem outra opção, aceitar. Nunca segue ligações nem envia formulários com campos.
-const { correrAxe } = require('./motores/axe');
 
 // Corre em cada documento da página. Devolve o botão a usar (e deixa em window.__avisoCookies o que se sabe dele), ou null
 const BUSCAR = () => {
@@ -56,7 +55,7 @@ async function tratar(page, pagina, { primeira = false } = {}) {
   let a = await comPrazo(procurar(page).catch(() => null), 8000); if (!a) return;
   const visto = { xpath: a.xpath, escolha: a.escolha, botao: a.botao, fechado: false }, url = page.url();
   let axe = null;
-  if (primeira && a.xpath) axe = await correrAxe(page, a.xpath).catch(() => null);
+  if (primeira && a.xpath) axe = await require('./motores/axe').correrAxe(page, a.xpath).catch(() => null);
   // Há avisos com um segundo passo
   for (let i = 0; a && i < 3; i++) {
     try { await a.el.click({ timeout: 3000 }); } catch (e) { await a.el.evaluate((b) => b.click()).catch(() => {}); }
