@@ -36,7 +36,9 @@ before(async () => {
   fs.symlinkSync(path.join(RAIZ, 'node_modules'), path.join(app, 'node_modules'), 'junction');
   // Auditoria falsa: espera pelo sinal e escreve um resultado incompleto
   fs.writeFileSync(path.join(app, 'bin/auditar.js'), `const fs=require('fs'),p=require('path');const s=process.argv[process.argv.indexOf('--saida')+1];console.log('@@PROGRESO {"fase":"pagina","i":1,"n":2,"nombre":"Início"}');console.log('linha do registo');
-    const t=setInterval(()=>{if(!fs.existsSync(${JSON.stringify(pode)}))return;clearInterval(t);fs.writeFileSync(p.join(s,'resultados.json'),${JSON.stringify(JSON.stringify(RESULTADOS))});fs.writeFileSync(p.join(s,'informe-es.html'),${JSON.stringify(RELATORIO)});},50);`);
+    // Com login: o primeiro «já entrei» não serve, o segundo sim
+    let espera=process.argv.includes('--login')?2:0;const pr=(o)=>console.log('@@PROGRESO '+JSON.stringify(o));if(espera){console.log('argumentos '+process.argv.slice(2).join(' '));pr({fase:'login'});process.stdin.on('data',()=>{pr({fase:'login-verificar'});setTimeout(()=>{if(--espera)pr({fase:'login',aviso:'A sessão não foi aceite.'});else{pr({fase:'pagina',i:1,n:2,nombre:'Início'});process.stdin.destroy();}},300);});}
+    const t=setInterval(()=>{if(espera||!fs.existsSync(${JSON.stringify(pode)}))return;clearInterval(t);fs.writeFileSync(p.join(s,'resultados.json'),${JSON.stringify(JSON.stringify(RESULTADOS))});fs.writeFileSync(p.join(s,'informe-es.html'),${JSON.stringify(RELATORIO)});},50);`);
   guardar(HIST);
   porta = await new Promise((ok) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => ok(p)); }); }); url = `http://127.0.0.1:${porta}/`;
   await abrirInterface();
@@ -106,6 +108,14 @@ test('interface local: axe e contraste, com resultado, erros e diálogo', { time
     assert.deepStrictEqual(erros, []); await ctx.close();
   }
   assert.deepStrictEqual(falhas, []);
+});
+test('interface local: mostra o relatório do auditor; sem ele, o automático', { timeout: 60000 }, async () => {
+  const f = path.join(dados, HIST.id, 'informe-es-auditor.html'), { ctx, page, erros } = await aberta(1366, url, '#historico table');
+  const ver = async () => { await page.click('[data-ver]'); await page.waitForSelector('#resultado .moldura'); return page.getAttribute('.moldura', 'src'); };
+  try {
+    assert.match(await ver(), /informe-es\.html$/); fs.writeFileSync(f, RELATORIO); await page.reload(); await page.waitForSelector('[data-ver]');
+    assert.match(await ver(), /informe-es-auditor\.html$/); assert.strictEqual(await page.locator('#resultado a[href$="informe-es.html"]').count(), 1, 'o automático continua à mão'); assert.deepStrictEqual(erros, []);
+  } finally { fs.rmSync(f, { force: true }); await ctx.close(); }
 });
 test('checklist: axe e contraste', { timeout: 180000 }, async () => {
   const falhas = [];
@@ -217,6 +227,25 @@ test('interface local, ficheiro HTML: recusa o que não é HTML e inicia a audit
   } finally { fs.rmSync(pode, { force: true }); await ctx.close(); }
 });
 
+test('interface local, login: pede-o, espera por «Já entrei» e volta a pedir se a sessão não servir', { timeout: 90000 }, async () => {
+  const falhas = [];
+  for (const l of LARGURAS) {
+    const { ctx, page, erros } = await aberta(l, url, '#historico table');
+    try {
+      assert.ok(await page.isHidden('#login-url')); assert.strictEqual((await page.request.post(`${url}api/trabalho/continuar`, { headers: { 'X-Auditoria': '1' } })).status(), 409);
+      await page.check('#login'); await page.fill('#urls', 'https://a.exemplo/conta'); await page.fill('#login-url', 'a.exemplo'); await page.click('#iniciar'); await page.waitForSelector('#erro-login-url'); await verificar(page, `login erro ${l}`, falhas);
+      await page.fill('#login-url', 'https://a.exemplo/entrar'); await page.click('#iniciar'); await page.waitForSelector('#login-espera:not([hidden])'); await anuncio(page, 'À espera do login');
+      assert.match(await page.textContent('#registo'), /--login https:\/\/a\.exemplo\/entrar/); await verificar(page, `login à espera ${l}`, falhas);
+      // Recarregar a página a meio não perde o botão
+      await page.reload(); await page.waitForSelector('#login-espera:not([hidden])');
+      await page.focus('#login-continuar'); await page.keyboard.press('Enter'); await page.waitForSelector('#login-espera', { state: 'hidden' }); assert.strictEqual(await page.evaluate(() => document.activeElement.id), 't-progresso');
+      await page.waitForFunction(() => /A sessão não foi aceite/.test(document.querySelector('#fase').textContent)); await anuncio(page, 'A sessão não foi aceite');
+      fs.writeFileSync(pode, ''); await page.click('#login-continuar'); await anuncio(page, 'concluída'); assert.match(await page.textContent('#resultado'), /com login/); assert.ok(await page.isHidden('#sec-progresso')); assert.deepStrictEqual(erros, []);
+    } finally { fs.rmSync(pode, { force: true }); await ctx.close(); }
+  }
+  assert.deepStrictEqual(falhas, []);
+});
+
 test('página pública: a auditoria removida sai logo da tabela, não volta ao recarregar e só se dá por removida quando deixa de estar publicada', { timeout: 60000 }, async () => {
   const { ctx, page, erros } = await aberta(1280, srv.url, '#historico tbody tr'); await ctx.route('https://github.com/**', (r) => r.fulfill({ body: 'ok' }));
   const n = () => page.evaluate(() => document.querySelectorAll('#historico tbody tr').length), aviso = (re) => page.waitForFunction((r) => new RegExp(r).test(document.querySelector('#remocao').textContent), re);
@@ -231,6 +260,14 @@ test('página pública: a auditoria removida sai logo da tabela, não volta ao r
   // Já não está publicada
   await remover(); await ctx.route('**/relatorios/indice.json*', async (r) => { const x = await r.fetch(), d = await x.json(); d.auditorias = d.auditorias.filter((a) => a.id !== id); await r.fulfill({ json: d }); });
   await page.reload(); await aviso('^Auditoria removida\\.$'); assert.ok(await page.isHidden('#repor')); assert.deepStrictEqual(erros, []); await ctx.close();
+});
+test('página pública: mostra o relatório do auditor; sem ele, o automático', { timeout: 60000 }, async () => {
+  for (const auditor of [undefined, 'informe-es-auditor.html']) {
+    const ctx = await browser.newContext({ viewport: { width: 1366, height: 800 } }); await ctx.route('https://api.github.com/**', (r) => r.fulfill({ json: { workflow_runs: [] } })); await ctx.route('**/informe-es-auditor.html', (r) => r.fulfill({ contentType: 'text/html', body: RELATORIO }));
+    await ctx.route('**/relatorios/indice.json*', async (r) => { const x = await r.fetch(), d = await x.json(); d.auditorias[0].ficheiros.auditor = auditor; await r.fulfill({ json: d }); });
+    const page = await ctx.newPage(); await page.goto(`${srv.url}?auditoria=20270101-1000-a1b2c3`); await page.waitForSelector('#resultado .moldura');
+    assert.match(await page.getAttribute('.moldura', 'src'), auditor ? /informe-es-auditor\.html$/ : /informe-es\.html$/); assert.deepStrictEqual(await correrAxe(page), []); await ctx.close();
+  }
 });
 test('página pública: a tabela cabe sem deslocamento horizontal em qualquer largura', { timeout: 60000 }, async () => {
   for (const l of [320, 640, 768, 961, 1024, 1280, 1600]) {

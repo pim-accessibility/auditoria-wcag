@@ -161,6 +161,9 @@ node bin/auditar.js --html prototipo/index.html
 # Um protótipo com várias vistas e sessão iniciada
 node bin/auditar.js --pasta prototipo/ --paginas exemplos/vistas.json --saida relatorio-exemplo
 
+# Páginas que só se veem depois de fazer login (abre uma janela do Chrome)
+node bin/auditar.js --login https://exemplo.pt/entrar --url https://exemplo.pt/conta
+
 # Relatório em português
 node bin/auditar.js --url https://exemplo.pt/ --idioma pt
 
@@ -191,6 +194,16 @@ node bin/auditar.js --juntar lotes --saida relatorio-exemplo
 ```
 
 `--lote` só aceita endereços (`--url`): os ficheiros locais e a sessão não saem da máquina. Cada lote grava `lote.json` depois de cada página, por isso um lote interrompido conserva o que já fez. A língua, os formatos e o `--nvda` indicam-se na junção.
+
+### Páginas com login
+
+Só na versão instalada. Abre-se uma janela do Chrome, a pessoa faz o login (com o código de verificação, se houver) e confirma: Enter no terminal, ou **Já entrei, continuar** na interface. A ferramenta não lê a palavra-passe. Copia a sessão que o site criou (cookies, `localStorage`, `sessionStorage` e IndexedDB), confirma que abre a primeira página privada e usa-a em todos os motores.
+
+- **A sessão não se grava:** fica na memória e desaparece no fim. Nos resultados, o que se reconhece como chave (cookies, JWT, parâmetros como `token` ou `sesskey`, campos escondidos) é trocado por uma marca, por exemplo «…kdmahb»; chaves diferentes têm marcas diferentes. Uma chave com outro formato pode escapar. O resto do conteúdo fica: os relatórios, as capturas e `brutos.json` mostram o que está nas páginas, incluindo dados pessoais. Use uma conta de teste e reveja os ficheiros antes de os partilhar.
+- **Sessão perdida:** se o site voltar a mostrar o login, a página fica como não analisada. Reconhece-se por um endereço de login ou por um formulário à vista com um só campo de palavra-passe. Uma página privada que peça sempre a palavra-passe também fica por analisar: teste-a à mão. Quando há dúvida (o login está numa moldura, ou ao lado de outros campos de palavra-passe), a página é analisada e o relatório pede para confirmar na captura. No mesmo endereço, podem escapar um login que peça primeiro só o e-mail e um ecrã só com botões «Entrar com…»: confirme nas capturas que se vê a área privada.
+- **Página de login na lista:** se for exatamente o endereço indicado em `--login`, é avaliada como a vê quem ainda não entrou.
+- **Pode não funcionar** em sites que recusam browsers automatizados ou prendem a sessão a um dispositivo.
+- Não se combina com `--lote`. Voltar a gerar os relatórios não pede o login.
 
 ### Lista de páginas e sessão
 

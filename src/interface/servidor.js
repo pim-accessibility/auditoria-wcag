@@ -104,10 +104,11 @@ function executar(t, { id, tipo, idioma, projeto, args }) {
   const dir = path.join(DADOS, id);
   const log = fs.createWriteStream(path.join(dir, 'auditoria.log'), { flags: 'a' });
   log.on('error', () => {}); // a pasta pode ter sido apagada à mão
-  log.write(`\n=== ${new Date().toISOString()} · ${tipo} · node bin/auditar.js ${args.join(' ')}\n`);
+  log.write(`\n=== ${new Date().toISOString()} · ${tipo} · node bin/auditar.js ${args.map((a, i) => (args[i - 1] === '--login' ? a.split(/[?#]/)[0] : a)).join(' ')}\n`);
   const filho = spawn(process.execPath, [AUDITAR, ...args], { cwd: RAIZ, env: { ...process.env, AUDITAR_PROGRESO: '1' }, windowsHide: true });
   Object.assign(t, { id, tipo, idioma, projeto, filho });
   emitir('estado', resumoTrabalho());
+  filho.stdin.on('error', () => {}); // o processo pode sair antes de ler
   let resto = '';
   const tratar = (texto) => {
     resto += texto;
@@ -209,6 +210,12 @@ async function novaAuditoria(corpo, t) {
   if (subida && !fs.existsSync(subida)) throw erroCampo('ficheiro', 'Os ficheiros carregados já não estão disponíveis. Volte a carregá-los.');
   if (!urls.length && !subida) throw erroCampo('urls', 'Indique pelo menos um URL ou carregue uma pasta, um ficheiro ZIP ou um ficheiro HTML.');
   const idioma = corpo.idioma === 'pt' ? 'pt' : 'es';
+  let comLogin = null;
+  if (corpo.login) {
+    if (!urls.length) throw erroCampo('urls', 'O login só se usa com endereços. Indique pelo menos um URL da área privada.');
+    comLogin = { url: String(corpo.login.url || '').trim() };
+    if (comLogin.url) { let ok = false; try { ok = /^https?:$/.test(new URL(comLogin.url).protocol); } catch (e) { /* inválido */ } if (!ok) throw erroCampo('login-url', 'O endereço da página de login é inválido. Tem de começar por http:// ou https://.'); }
+  }
   let paginasDef = null;
   if (corpo.paginas) {
     try { paginasDef = typeof corpo.paginas === 'string' ? JSON.parse(corpo.paginas) : corpo.paginas; } catch (e) { throw erroCampo('paginas', 'A lista de vistas não é um JSON válido.'); }
@@ -223,7 +230,7 @@ async function novaAuditoria(corpo, t) {
   fs.mkdirSync(dir, { recursive: true });
 
   const args = [];
-  const entrada = { urls, ficheiros: null };
+  const entrada = { urls, ficheiros: null, ...(comLogin ? { login: true } : {}) };
   try {
     if (subida) {
       const destino = path.join(dir, 'entrada');
@@ -249,6 +256,7 @@ async function novaAuditoria(corpo, t) {
     }
     for (const u of urls) args.push('--url', u);
     args.push('--idioma', idioma, '--saida', dir, '--projeto', projeto);
+    if (comLogin) { args.push('--login'); if (comLogin.url) args.push(comLogin.url); }
     if (corpo.evidencias === false) args.push('--sem-evidencias');
     if (corpo.leitor === false) args.push('--sem-leitor');
     if (t.cancelado) throw new Error('A auditoria foi cancelada.'); // cancelada enquanto se preparavam os ficheiros
@@ -354,6 +362,13 @@ async function tratar(req, res) {
     if (!t) return erro(res, 409, 'Já há um trabalho em curso. Espere que termine.');
     try { executar(t, { id: a.id, tipo: 'regenerar', idioma, projeto: a.projeto, args: ['--regenerar', path.join(a.pasta, 'resultados.json'), '--idioma', idioma] }); } catch (e) { libertar(t); throw e; }
     return json(res, 200, { id: a.id });
+  }
+  // «Já entrei»: a auditoria está à espera do login na janela do Chrome
+  if (req.method === 'POST' && p === '/api/trabalho/continuar') {
+    if (!trabalho || !trabalho.filho || trabalho.cancelado || (trabalho.progresso || {}).fase !== 'login') return erro(res, 409, 'A auditoria não está à espera do login.');
+    trabalho.progresso = { fase: 'login-verificar' }; emitir('progresso', trabalho.progresso); // um segundo clique já não conta
+    trabalho.filho.stdin.write('\n');
+    return json(res, 200, { ok: true });
   }
   if (req.method === 'POST' && p === '/api/trabalho/cancelar') {
     if (!trabalho) return erro(res, 409, 'Não há nenhum trabalho em curso.');

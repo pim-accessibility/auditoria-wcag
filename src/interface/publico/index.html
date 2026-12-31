@@ -58,6 +58,23 @@
         </div>
       </fieldset>
 
+      <fieldset>
+        <legend>Páginas com login</legend>
+        <div class="opcao">
+          <input type="checkbox" id="login" name="login" aria-describedby="ajuda-login">
+          <label for="login">Os URLs só se veem depois de fazer login</label>
+        </div>
+        <p class="ajuda" id="ajuda-login">Abre-se uma janela do Chrome para fazer o login à mão. A ferramenta não lê a palavra-passe e a sessão não fica gravada.</p>
+        <div id="login-opcoes" hidden>
+          <div class="campo">
+            <label for="login-url">Endereço da página de login (opcional)</label>
+            <p class="ajuda" id="ajuda-login-url">Se ficar vazio, abre-se o primeiro URL. Se este endereço também estiver na lista de URLs, é avaliado como o vê quem ainda não entrou.</p>
+            <input type="url" id="login-url" name="login-url" autocomplete="off" spellcheck="false" aria-describedby="ajuda-login-url">
+          </div>
+          <p class="aviso">Use uma conta de teste: os relatórios e as capturas mostram o que está nas páginas, incluindo dados pessoais.</p>
+        </div>
+      </fieldset>
+
       <div class="campo">
         <label for="projeto">Nome do projeto (opcional)</label>
         <input type="text" id="projeto" name="projeto" autocomplete="off" maxlength="120">
@@ -90,6 +107,10 @@
     <h2 id="t-progresso" tabindex="-1">Auditoria em curso</h2>
     <p id="fase" class="fase">A preparar…</p>
     <progress id="barra" aria-labelledby="t-progresso" aria-describedby="fase"></progress>
+    <div id="login-espera" class="mensagem" hidden>
+      <p>Faça o login na janela do Chrome que se abriu, incluindo o código de verificação, se houver. Quando vir a área privada, volte a esta página. Não feche a janela do login.</p>
+      <button type="button" id="login-continuar" class="botao">Já entrei, continuar</button>
+    </div>
     <details>
       <summary>Registo da execução</summary>
       <pre id="registo" role="region" tabindex="0" aria-label="Registo da execução"></pre>

@@ -18,6 +18,7 @@ const versiones = require('../src/versiones');
 const TEXTOS = require('../src/informe/textos');
 const evidencias = require('../src/evidencias');
 const carregar = require('../src/carregar');
+const login = require('../src/login');
 const nvda = require('../src/motores/nvda');
 const { capacidad, limitador } = require('../src/paralelo');
 
@@ -36,6 +37,8 @@ Entrada (escolher uma):
 
 Opções:
   --paginas <ficheiro.json> Lista de páginas e sessão (ver exemplos/vistas.json)
+  --login [url]            Páginas privadas (--url): abre uma janela do Chrome para fazer o login à mão e usa essa sessão.
+                           Sem endereço, abre a primeira página. A palavra-passe não é lida e a sessão não se grava
   --idioma es|pt           Língua do relatório (por omissão: es)
   --saida <pasta>          Pasta dos resultados (por omissão: ./relatorio-AAAA-MM-DD-HHMM)
   --formatos html,pdf,xlsx Formatos a gerar (por omissão: os três)
@@ -70,6 +73,7 @@ function args(argv) {
       case '--html-texto': o.htmlTexto = v; i++; break;
       case '--pasta': o.pasta = v; i++; break;
       case '--paginas': o.paginas = v; i++; break;
+      case '--login': { const tem = v && !v.startsWith('--'); o.login = tem ? v : true; if (tem) i++; break; }
       case '--idioma': o.idioma = v; i++; break;
       case '--saida': o.saida = v; i++; break;
       case '--formatos': o.formatos = [...new Set(String(v || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean))]; i++; break;
@@ -91,6 +95,11 @@ function args(argv) {
   // Um lote só leva endereços: a sessão e os ficheiros locais não saem da máquina onde estão
   if (o.lote && (o.html || o.htmlTexto || o.pasta || o.paginas || !o.url.length)) throw new Error('--lote só funciona com endereços (--url).');
   if (o.juntar && (o.lote || o.regenerar || o.url.length || o.html || o.htmlTexto || o.pasta)) throw new Error('--juntar não se combina com --lote, --regenerar nem com páginas: elas vêm dos lotes.');
+  if (o.login) {
+    if (!o.url.length || o.juntar || o.regenerar) throw new Error('--login só funciona com endereços (--url).');
+    if (o.lote) throw new Error('--login não se combina com --lote: a sessão não sai da máquina onde está.');
+    if (o.login !== true && !/^https?:\/\//i.test(o.login)) throw new Error('--login: use um endereço que comece por http:// ou https://.');
+  }
   if (o.idioma && !Object.hasOwn(TEXTOS, o.idioma)) throw new Error('Idioma não suportado: use es ou pt.');
   return o;
 }
@@ -205,10 +214,15 @@ async function analisarPaginas({ paginas, total = paginas.length, qw, nav, n = 1
     // Uma página inacessível ou bloqueada fica registada e a auditoria continua com as restantes
     try {
       const v = await nav.verificar(p);
-      if (v.urlFinal && p.url && new URL(v.urlFinal).host !== new URL(p.url).host) p.redirecionada = v.urlFinal;
+      if (v.urlFinal && p.url && new URL(v.urlFinal).host !== new URL(p.url).host) p.redirecionada = paginas.some((x) => x.login) ? carregar.semParametros(v.urlFinal) : v.urlFinal;
+      // Com sessão, uma página sem permissão costuma levar a outra do mesmo site: o relatório tem de o dizer
+      else if (p.login) { const d = carregar.desvio(p.url, v.urlFinal); if (d) p.redirecionada = d; }
+      if (p.login && p.redirecionada) p.redirecionada = login.ocultarSegredos(p.redirecionada, p.login);
       const { rq, rn } = await analisarPagina(p, qw, nav);
       p.escala = (rn.capturas || []).map((c) => { const f = `evidencias/p${String(p.indice + 1).padStart(2, '0')}-${ESCALAS[c.id]}.jpg`; fs.mkdirSync(path.join(saida, 'evidencias'), { recursive: true }); fs.writeFileSync(path.join(saida, f), c.buffer); return { id: c.id, archivo: f }; });
       delete rn.capturas;
+      if (p.duvidaLogin) (rn.limites = rn.limites || []).push('sessão: a página mostra um pedido de palavra-passe; confirme na captura que é a área privada e não o login');
+      if (p.login) { login.ocultarSegredos(rq, p.login); login.ocultarSegredos(rn, p.login); }
       porPagina.push({ indice: p.indice, qw: rq, nav: rn });
       feitas++; emCurso.delete(p);
       escrever(`${cab}QualWeb ${rq.resultados.length}, axe/Playwright ${rn.resultados.length} resultados (${((Date.now() - t) / 1000).toFixed(1)} s)${rq.falha ? ` · SEM QUALWEB: ${p.semQualweb}` : ''}${rn.falha ? ` · SEM AXE/PLAYWRIGHT: ${rn.falha}` : ''}${rn.avisos.length ? ' · avisos: ' + rn.avisos.join('; ') : ''}`);
@@ -229,7 +243,7 @@ async function analisarPaginas({ paginas, total = paginas.length, qw, nav, n = 1
 // As páginas alternam entre lotes: as mais pesadas costumam vir seguidas
 const doLote = (paginas, { k, n }) => paginas.filter((p, i) => i % n === k - 1);
 // O que se grava de cada página: nem o HTML, nem a sessão, nem os dados temporários de carga
-const limparPaginas = (paginas) => paginas.map(({ html: _h, almacenamiento: _a, carga: _c, ...r }) => r);
+const limparPaginas = (paginas) => paginas.map(({ html: _h, almacenamiento: _a, login: _l, duvidaLogin: _d, carga: _c, ...r }) => r);
 
 // Grava-se depois de cada página: se o lote for interrompido, as que já terminaram não se perdem
 function gravarLote(saida, dados) {
@@ -385,6 +399,21 @@ async function principal() {
     const ls = await capturarSessao(srv.url, sessao, chrome);
     for (const p of paginas) if (p.sesion) p.almacenamiento = ls;
     console.log(`ok (${Object.keys(ls).length} chaves de localStorage)`);
+  }
+
+  // A página de login indicada avalia-se como a vê quem ainda não entrou: com sessão, o site mostraria outra
+  if (o.login) {
+    const urlLogin = o.login === true ? null : o.login, privadas = paginas.filter((p) => o.url.includes(p.url) && !(urlLogin && carregar.mesmoEndereco(p.url, urlLogin)));
+    if (!privadas.length) throw new Error('Indique pelo menos uma página da área privada, além da página de login. Se a área privada tem o mesmo endereço, não indique a página de login.');
+    const c = login.confirmacoes();
+    try {
+      const s = await login.iniciarSessao({ chrome, url: urlLogin || privadas[0].url, urlLogin, pagina: privadas[0], esperar: c.esperar, avisar: (fase, aviso) => {
+        progreso({ fase, aviso });
+        console.log(fase === 'login' ? `${aviso ? `${aviso} ` : ''}Faça o login na janela do Chrome que se abriu. Quando estiver dentro, volte aqui e carregue em ${process.env.AUDITAR_PROGRESO === '1' ? '«Já entrei, continuar»' : 'Enter'}.` : 'A confirmar a sessão…');
+      } });
+      for (const p of privadas) p.login = s;
+      console.log(`${s.duvida ? `ATENÇÃO: não foi possível confirmar a sessão. ${s.duvida} Continua-se com` : 'Sessão confirmada:'} ${privadas.length} página(s) com sessão${privadas.length < o.url.length ? ` e ${o.url.length - privadas.length} como visitante` : ''}. A sessão não fica gravada.`);
+    } finally { c.fechar(); }
   }
 
   // ---- Motores. O limite é um só para toda a auditoria: cada motor pede-lhe os lugares de que precisa

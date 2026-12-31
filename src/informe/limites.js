@@ -22,6 +22,7 @@ const L = [
   [/^ampliação e espaçamento: só foram medidos os primeiros (.+) textos$/, 'Ampliación y espaciado: solo se midieron los primeros $1 textos.', 'Ampliação e espaçamento: só se mediram os primeiros $1 textos.'],
   [/^eventos: só foram vistos os primeiros (.+) elementos com eventos$/, 'Acciones de ratón: solo se vieron los primeros $1 elementos.', 'Ações de rato: só se viram os primeiros $1 elementos.'],
   [/^percurso de teclado: (.+)$/, 'Recorrido con el teclado: $1', 'Percurso com o teclado: $1'], [/^percurso com Tab a (.+?): (.+)$/, 'Recorrido con Tab a $1: $2', 'Percurso com Tab a $1: $2'],
+  [/^sessão: (.+)$/, 'Sesión: la página muestra una petición de contraseña. Confirme en la captura que es el área privada y no el inicio de sesión.', 'Sessão: a página mostra um pedido de palavra-passe. Confirme na captura que é a área privada e não o login.'],
   [/^([\w-]+): só se listam os primeiros (.+) de (.+) casos$/, 'Regla $1: solo se listan $2 de $3 casos.', 'Regra $1: só se listam $2 de $3 casos.']
 ];
 // Os mesmos limites com números diferentes juntam-se: «40 de 69 a 109 elementos»

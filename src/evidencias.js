@@ -83,7 +83,7 @@ async function capturar({ datos, paginas, chrome, saida, progreso = () => {}, na
     let ctx = null, t = null, expirou = false; const porque = (e, n) => (expirou ? `sem resposta em ${PRAZO / 1000} s` : e.message.split('\n')[0].slice(0, n));
     const renovar = () => { clearTimeout(t); t = setTimeout(() => { expirou = true; ctx.close().catch(() => {}); }, PRAZO); };
     try {
-      ctx = await b.newContext({ viewport: grupo[0].modo.vista, reducedMotion: 'reduce', serviceWorkers: 'block' }); renovar();
+      ctx = await b.newContext({ viewport: grupo[0].modo.vista, reducedMotion: 'reduce', serviceWorkers: 'block', ...carregar.opcoesSessao(pg) }); renovar();
       await carregar.injetarSessao(ctx, pg);
       await ctx.addInitScript(carregar.FONTE_CALMA);
       const page = await ctx.newPage();

@@ -13,6 +13,8 @@
     switch (p.fase) {
       case 'envio': return `A enviar ficheiros: ${p.i} de ${p.n}`;
       case 'sesion': return 'A iniciar a sessão de teste';
+      case 'login': return `${p.aviso ? `${p.aviso} ` : ''}À espera do login na janela do Chrome`;
+      case 'login-verificar': return 'A confirmar a sessão';
       case 'pagina': case 'pagina-concluida': return `A analisar a página ${p.i} de ${p.n}: ${p.nombre}`;
       case 'pagina-falhada': return `Página ${p.i} de ${p.n} não analisada: ${p.motivo}`;
       case 'consolidar': return 'A consolidar os resultados';

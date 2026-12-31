@@ -7,6 +7,7 @@ const MOTIVOS = {
   pt: {
     http: (d) => `O servidor respondeu com o erro HTTP ${d}.`,
     bloqueio: (d) => `O site mostrou uma página de bloqueio ou de verificação («${d}») em vez do conteúdo.`,
+    sessao: () => 'A página parece pedir o login em vez de mostrar o conteúdo: a sessão não foi aceite ou expirou.',
     tipo: (d) => `O endereço não devolve uma página HTML (${d}).`,
     ligacao: (d) => `Não foi possível abrir a página (${d}).`,
     analise: (d) => `A análise falhou (${d}).`
@@ -14,6 +15,7 @@ const MOTIVOS = {
   es: {
     http: (d) => `El servidor respondió con el error HTTP ${d}.`,
     bloqueio: (d) => `El sitio mostró una página de bloqueo o de verificación («${d}») en lugar del contenido.`,
+    sessao: () => 'La página parece pedir el inicio de sesión en lugar de mostrar el contenido: la sesión no se aceptó o caducó.',
     tipo: (d) => `La dirección no devuelve una página HTML (${d}).`,
     ligacao: (d) => `No se pudo abrir la página (${d}).`,
     analise: (d) => `El análisis falló (${d}).`
@@ -159,8 +161,57 @@ async function estabilizar(page, pagina = {}) {
   return motivo && `carga: a página não estabilizou em ${max / 1000} s (${motivo}); o conteúdo que chegar depois não foi analisado`;
 }
 
+// Sessão de um login feito pela pessoa (ver login.js): cookies, localStorage e IndexedDB entram ao criar o contexto; o sessionStorage, em injetarSessao
+const opcoesSessao = (pagina) => (pagina.login ? { storageState: pagina.login.estado } : {});
+
+// Endereço sem parâmetros; conserva a rota de aplicações que a guardam depois de «#/»
+const semParametros = (u) => { const x = new URL(u); return x.origin + x.pathname.replace(/\/+$/, '') + (/^#!?\//.test(x.hash) ? x.hash.split('?')[0].replace(/\/+$/, '') : ''); };
+const PARECE_LOGIN = /(^|[/._-])(log-?in|log-?on|sign-?in|entrar|acesso|acceso|acceder|iniciar-?ses\w*|inicio-?ses\w*|autentica\w*|auth|authorize|oauth2?|sso)([/._-]|$)/i;
+// O endereço inteiro, só sem a barra final: em «index.php?r=conta» é o parâmetro que diz qual é a página
+const mesmoEndereco = (a, b) => { const n = (u) => { const x = new URL(u); return x.origin + x.pathname.replace(/\/+$/, '') + x.search + x.hash; }; return n(a) === n(b); };
+const HOST_LOGIN = /^(log-?in|sign-?in|auth|sso|idp?|identity|acesso|acceso)\./i;
+// Leva ao mesmo sítio que a página de login indicada, com todos os parâmetros dela (o site pode juntar outros, como «volta=»)
+function eLogin(url, login) {
+  if (!login || semParametros(url) !== semParametros(login)) return false;
+  const p = new URL(url).searchParams; return [...new URL(login).searchParams].every(([k, v]) => p.getAll(k).includes(v));
+}
+// A página pede o login? Agrupa por formulário os campos de palavra-passe à vista. Um grupo com um só campo pede-a, se tiver também onde escrever o
+// utilizador ou se for o único. Assim, «apagar conta» ao lado de «mudar a palavra-passe» não conta, nem um campo para criar uma nova
+// Devolve 'sim', 'duvida' (há um pedido de palavra-passe, mas a página pode ser mesmo a privada) ou null
+const PEDE_SENHA = () => {
+  const vista = (e) => e.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && e.getBoundingClientRect().width > 1, campos = [], textos = [];
+  const ver = (raiz) => { for (const e of raiz.querySelectorAll('*')) { if (e.matches('input') && vista(e)) { if (e.type === 'password') campos.push(e); else if (/^(text|email|tel|number)$/.test(e.type)) textos.push(e); } if (e.shadowRoot) ver(e.shadowRoot); } }; ver(document);
+  const de = (e) => e.form || e.getRootNode(), grupos = new Map(); for (const c of campos) grupos.set(de(c), [...(grupos.get(de(c)) || []), c]);
+  const sos = [...grupos].filter(([g, l]) => l.length === 1 || !g.matches); // sem formulário, não se sabe que campos andam juntos
+  if (sos.some(([g, l]) => l.length === 1 && !/new-password/.test(l[0].autocomplete) && (grupos.size === 1 || textos.some((t) => de(t) === g)))) return 'sim';
+  return sos.length ? 'duvida' : null;
+};
+const comPrazo = (p) => Promise.race([p.catch(() => null), new Promise((ok) => { const t = setTimeout(ok, 1000, null); if (t.unref) t.unref(); })]); // há molduras que nunca respondem
+// Onde acabou uma página com sessão, se não foi onde se pediu: outro caminho, ou o mesmo sem algum dos parâmetros pedidos («?r=conta» que leva a «?r=inicio»)
+function desvio(pedido, final) {
+  if (semParametros(pedido) !== semParametros(final)) return semParametros(final);
+  const p = new URL(final).searchParams; return [...new URL(pedido).searchParams].every(([k, v]) => p.getAll(k).includes(v)) ? null : `${semParametros(final)}?…`;
+}
+// O site voltou a pedir o login? Na dúvida responde que sim: auditar a página de login como se fosse a pedida daria um relatório errado
+async function sessaoPerdida(page, pagina) {
+  if (!pagina.login) return false;
+  const final = page.url(), indicada = pagina.login.url, x = new URL(final), pedido = new URL(pagina.url);
+  if (eLogin(final, indicada) && !eLogin(pagina.url, indicada)) return true;
+  if (semParametros(final) !== semParametros(pagina.url) && (PARECE_LOGIN.test(semParametros(final).slice(x.origin.length)) || (x.host !== pedido.host && HOST_LOGIN.test(x.hostname)))) return true;
+  const aqui = await page.evaluate(PEDE_SENHA).catch(() => null); if (aqui === 'sim') return true;
+  if (aqui) pagina.duvidaLogin = true; // analisa-se, e o relatório pede para confirmar
+  // Uma moldura só decide se a página for quase só ela: um serviço de terceiros com o seu login não impede de analisar o resto, mas fica a dúvida
+  const cheia = await page.evaluate(() => document.body.innerText.trim().length > 400).catch(() => true);
+  for (const f of page.frames()) {
+    if (f === page.mainFrame()) continue;
+    const m = await comPrazo(f.frameElement()); if (m && (await comPrazo(m.isVisible())) && (await comPrazo(f.evaluate(PEDE_SENHA)))) { if (!cheia) return true; pagina.duvidaLogin = true; }
+  }
+  return false;
+}
+
 // Sessão: o localStorage capturado só entra na origem da página auditada, nunca em iframes de terceiros. «alvo» é um contexto ou uma página.
 async function injetarSessao(alvo, pagina) {
+  if (pagina.login && Object.keys(pagina.login.separador).length) await alvo.addInitScript((s) => { try { for (const [k, v] of Object.entries(s[location.origin] || {})) if (sessionStorage.getItem(k) === null) sessionStorage.setItem(k, v); } catch (e) { /* moldura sem armazenamento */ } }, pagina.login.separador);
   if (!pagina.almacenamiento || !pagina.url) return;
   await alvo.addInitScript(({ s, origem }) => { if (location.origin === origem) for (const k in s) localStorage.setItem(k, s[k]); }, { s: pagina.almacenamiento, origem: new URL(pagina.url).origin });
 }
@@ -170,7 +221,7 @@ async function carregar(page, pagina) {
   vigiar(page);
   if (pagina.html) { await page.setContent(pagina.html, { waitUntil: 'load' }); return estabilizar(page, pagina); }
   const resp = await abrir(page, pagina.url), limite = await estabilizar(page, pagina);
-  await conferir(page, resp); return limite;
+  await conferir(page, resp, pagina); return limite;
 }
 
 async function abrir(page, url) {
@@ -187,10 +238,11 @@ async function abrir(page, url) {
 }
 
 // Confirma que se recebeu a página e não um erro ou um ecrã de bloqueio. Vale para todas as cargas: o site pode aceitar a primeira e recusar as seguintes
-async function conferir(page, resp) {
+async function conferir(page, resp, pagina = {}) {
   const titulo = ((await page.title().catch(() => '')) || '').trim();
   if (BLOQUEIO_TITULO.test(titulo) || (resp && resp.headers()['cf-mitigated'] === 'challenge')) throw new ErroPagina('bloqueio', titulo.slice(0, 80));
   if (resp && resp.status() >= 400) throw new ErroPagina('http', resp.status());
+  if (await sessaoPerdida(page, pagina)) throw new ErroPagina('sessao');
   const tipo = resp ? resp.headers()['content-type'] || '' : '';
   if (tipo && !/html/i.test(tipo)) throw new ErroPagina('tipo', tipo.split(';')[0]);
   return titulo;
@@ -199,8 +251,8 @@ async function conferir(page, resp) {
 // Verificação antes de qualquer motor. Devolve o endereço final, para avisar de redirecionamentos.
 async function verificar(page, pagina) {
   const resp = await abrir(page, pagina.url), limite = await estabilizar(page, pagina);
-  const titulo = await conferir(page, resp);
+  const titulo = await conferir(page, resp, pagina);
   return { urlFinal: page.url(), titulo, limite };
 }
 
-module.exports = { FONTE_CALMA, assentar, mudarVista, abrir, carregar, estabilizar, vigiar, injetarSessao, conferir, verificar, motivo, ErroPagina, curto };
+module.exports = { FONTE_CALMA, assentar, mudarVista, abrir, carregar, estabilizar, vigiar, injetarSessao, opcoesSessao, semParametros, mesmoEndereco, desvio, conferir, verificar, motivo, ErroPagina, curto };
