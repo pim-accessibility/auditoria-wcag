@@ -1,10 +1,10 @@
 {
   "name": "auditoria-wcag-voiceover",
-  "version": "0.14.0",
+  "version": "0.14.1",
   "private": true,
   "description": "Leitura das páginas com o VoiceOver real, em macOS",
   "engines": { "node": ">=22" },
-  "scripts": { "preparar": "playwright install chromium && guidepup install voiceover" },
+  "scripts": { "preparar": "node preparar.js" },
   "dependencies": {
     "@guidepup/guidepup": "0.41.1",
     "@guidepup/setup": "0.30.0",
