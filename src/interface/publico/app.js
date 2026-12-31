@@ -168,6 +168,7 @@
     try {
       const r = await api('GET', '/api/estado');
       $('#versao').textContent = `· versão ${r.versao}`;
+      const vo = r.voiceover; if (vo) { $('#voiceover').disabled = !vo.disponivel; if (!vo.disponivel) { $('#voiceover').checked = false; $('#ajuda-voiceover').textContent = vo.motivo; } }
       if (r.trabalho) { mostrarProgresso(r.trabalho, false); $('#registo').textContent = ''; r.linhas.forEach(juntarRegisto); }
     } catch (e) { /* servidor ainda a arrancar */ }
   }
@@ -264,7 +265,7 @@ if (comLogin && loginUrl) { let ok = false; try { ok = /^https?:$/.test(new URL(
         nomeEntrada = (pasta[0].webkitRelativePath || '').split('/')[0] || null;
       }
       atualizarProgresso({ fase: 'inicio' });
-      const { id } = await api('POST', '/api/auditorias', { urls, subida, nomeEntrada, paginas, idioma, projeto, login: comLogin ? { url: loginUrl } : null, evidencias: $('#evidencias').checked, leitor: $('#leitor').checked });
+      const { id } = await api('POST', '/api/auditorias', { urls, subida, nomeEntrada, paginas, idioma, projeto, login: comLogin ? { url: loginUrl } : null, evidencias: $('#evidencias').checked, leitor: $('#leitor').checked, voiceover: $('#voiceover').checked });
       if (emCurso && emCurso.local) { emCurso.id = id; emCurso.local = false; } // o evento «estado» pode ter-se perdido
     } catch (x) {
       if (emCurso && emCurso.local) esconderProgresso();

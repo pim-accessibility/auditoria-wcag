@@ -3,6 +3,7 @@
 window.Comum = (() => {
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const CRITERIOS = { 'con-errores': 'Com problemas confirmados', 'por-validar': 'Com situações por confirmar', 'revision-pendiente': 'Sem situações detetadas: falta a revisão manual', 'sin-errores-auto': 'Testes automáticos sem erros', 'sin-contenido': 'A ferramenta não encontrou o que testar: confirmar', 'no-testado': 'Não testado' };
+  const LEITORES = [['nvda', 'NVDA'], ['voiceover', 'VoiceOver']];
   const LINGUAS = { es: 'espanhol', pt: 'português' };
   const data = (iso) => new Date(iso).toLocaleString('pt-PT', { dateStyle: 'short', timeStyle: 'short' });
   const hora = (iso) => (iso ? new Date(iso).toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '—');
@@ -64,8 +65,8 @@ window.Comum = (() => {
         ${avisoIncompleta(a)}${a.emFalta && a.emFalta.length ? `<p class="mensagem erro">Não foi possível gerar: ${a.emFalta.map((x) => ({ pdf: 'PDF', xlsx: 'Excel', auditor: 'o relatório do auditor' }[x] || esc(x))).join(' e ')}. Os outros ficheiros estão completos.</p>` : ''}
         <h3>Problemas distintos</h3>
         <dl class="resumo"><div><dt>Problemas confirmados pela ferramenta</dt><dd>${(s.entradas || s.patrones).confirmado}</dd></div><div><dt>Situações por confirmar</dt><dd>${(s.entradas || s.patrones).validar}</dd></div>${s.entradas && s.entradas.alarmes ? `<div><dt>Prováveis falsos alarmes</dt><dd>${s.entradas.alarmes}</dd></div>` : ''}
-        <div><dt>Páginas analisadas</dt><dd>${s.paginas}</dd></div>${s.leitor ? `<div><dt>Indícios do leitor virtual</dt><dd>${s.leitor.indicios}</dd></div>` : ''}${s.nvda && s.nvda.paginas ? `<div><dt>Indícios do NVDA</dt><dd>${s.nvda.indicios}</dd></div>` : ''}</dl>
-        ${s.nvda && !s.nvda.paginas ? '<p class="mensagem erro">O NVDA não conseguiu ler as páginas. O motivo está na secção NVDA do relatório.</p>' : ''}
+        <div><dt>Páginas analisadas</dt><dd>${s.paginas}</dd></div>${s.leitor ? `<div><dt>Indícios do leitor virtual</dt><dd>${s.leitor.indicios}</dd></div>` : ''}${LEITORES.map(([k, n]) => (s[k] && s[k].paginas ? `<div><dt>Indícios do ${n}</dt><dd>${s[k].indicios}</dd></div>` : '')).join('')}</dl>
+        ${LEITORES.map(([k, n]) => (s[k] && !s[k].paginas ? `<p class="mensagem erro">O ${n} não conseguiu ler as páginas. O motivo está no relatório.</p>` : '')).join('')}
         <details><summary>Estado dos 55 critérios</summary><ul>${Object.entries(s.criterios).map(([k, v]) => `<li>${esc(CRITERIOS[k] || k)}: ${v}</li>`).join('')}</ul></details>
         <p>Nenhum critério é marcado como conforme: a decisão final é do auditor.</p>
         ${blocoPdfs(a, base)}

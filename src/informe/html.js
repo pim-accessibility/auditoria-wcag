@@ -3,6 +3,7 @@
 // O conteúdo vem de modelo.js, partilhado com o Excel. As fichas são para quem não programa; o detalhe técnico, com todos os elementos, fica no Anexo 2.
 // O PDF imprime-se a partir deste HTML.
 const TEXTOS = require('./textos');
+const { reais } = require('../motores/nvda');
 const { modelo, faltanTexto } = require('./modelo');
 const { PW } = require('../motores/navegador');
 const { motivo: motivoFalha } = require('../carregar');
@@ -74,7 +75,7 @@ ${relacao(p)}</dl>${capturaHtml(p)}
   const prova = (p) => `<h3>${esc(p.nome)}</h3><p>${esc(r.resultado)}: ${sello(p.estado, p.resultado)}</p>${p.achados.length ? lista([...p.achados.map(achado), ...(p.mais ? [esc(p.mais)] : [])], 'ul', 'achados') : ''}${p.falhas.map((n) => `<p class="falta">${esc(n)}</p>`).join('')}${p.notas.map((n) => `<p>${esc(n)}</p>`).join('')}${p.vistas.length ? lista(p.vistas.map((v) => `${esc(v.texto)} ${v.ligacoes.map((l) => `<a href="${esc(l.archivo)}">${esc(l.texto)}</a> <span class="ficheiro">(${esc(l.archivo)})</span>${l.nota ? ` (${esc(l.nota)})` : ''}`).join(', ')}.`)) : ''}`;
 
   const nPag = m.analisadas.length, c = m.contagem, cifra = (n, texto) => `<li><strong>${n}</strong> ${esc(texto)}</li>`;
-  const v = versiones || {}, ferramentas = [v.qualweb && `QualWeb ${v.qualweb}`, v.axe && `axe-core ${v.axe}`, v.playwright && `Playwright ${v.playwright}`, datos.nvda && !datos.nvda.erro && `NVDA${datos.nvda.version ? ` ${datos.nvda.version}` : ''}`].filter(Boolean).join(', ');
+  const v = versiones || {}, ferramentas = [v.qualweb && `QualWeb ${v.qualweb}`, v.axe && `axe-core ${v.axe}`, v.playwright && `Playwright ${v.playwright}`, ...reais(datos).filter((l) => !l.dados.erro).map((l) => `${l.nome}${l.dados.version ? ` ${l.dados.version}` : ''}`)].filter(Boolean).join(', ');
   const listaPaginas = lista(m.analisadas.map((i) => { const p = paginas[i], u = p.mostrar || p.url; return `${esc(p.nombre)}${u && u !== p.nombre ? `: ${esc(u)}` : ''}${p.redirecionada ? `. ${esc(t.leitor.red)} ${esc(p.redirecionada)}` : ''}`; }));
   const tabelaPaginas = `<table><caption class="oculto">${esc(r.porPagina)}</caption><thead><tr><th scope="col">${esc(r.pagina)}</th><th scope="col">${esc(r.estados.confirmado)}</th><th scope="col">${esc(r.estados.validar)}</th>${m.alarmes.length ? `<th scope="col">${esc(r.estados.alarme)}</th>` : ''}</tr></thead><tbody>${m.porPagina.map((p) => `<tr><th scope="row">${esc(p.nome)}</th><td>${codigos(p.confirmados)}</td><td>${codigos(p.validar)}</td>${m.alarmes.length ? `<td>${codigos(p.alarmes)}</td>` : ''}</tr>`).join('')}</tbody></table><p class="so-papel" hidden data-rotulo="${esc(r.paginasFichas)}" data-fichas="${m.problemas.map((p) => esc(p.ids.join(' '))).join('|')}"></p>`;
   const grupo = (titulo, l, intro) => `<h3>${esc(titulo)} (${l.length})</h3>${l.length ? `${intro ? `<p>${esc(intro)}</p>` : ''}${l.map(breve('h4')).join('\n')}` : `<p>${esc(r.semGrupo)}</p>`}`;

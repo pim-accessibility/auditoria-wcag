@@ -18,6 +18,7 @@ const versiones = require('../src/versiones');
 const TEXTOS = require('../src/informe/textos');
 const evidencias = require('../src/evidencias');
 const cookies = require('../src/cookies');
+const voiceover = require('../src/motores/voiceover');
 const carregar = require('../src/carregar');
 const login = require('../src/login');
 const nvda = require('../src/motores/nvda');
@@ -48,6 +49,8 @@ Opções:
   --manter-cookies         Não fecha o aviso de cookies antes da análise
   --sem-leitor             Não corre o leitor de ecrã virtual
   --nvda <ficheiro.json>   Junta ao relatório a leitura feita pelo NVDA (scripts/nvda/ler.js, em Windows)
+  --voiceover <ficheiro>   Junta a leitura feita pelo VoiceOver (scripts/voiceover/ler.js, em Mac)
+  --com-voiceover          Lê as páginas com o VoiceOver deste Mac, depois da análise. Ocupa o ecrã e fala em voz alta
   --paralelo <n>           Lugares de análise em paralelo, de 1 a ${MAX_PARALELO} (por omissão: conforme a máquina, ou variável
                            AUDITAR_PARALELO). Os resultados são os mesmos; 1 analisa uma página de cada vez
   --chrome <caminho>       Chrome/Chromium a usar (ou variável CHROME_PATH)
@@ -84,10 +87,12 @@ function args(argv) {
       case '--regenerar': o.regenerar = v; i++; break;
       case '--sem-evidencias': o.semEvidencias = true; break;
       case '--nvda': o.nvda = v; i++; break;
+      case '--voiceover': o.voiceover = v; i++; break;
       case '--paralelo': o.paralelo = Number(v); if (!/^\d+$/.test(v || '') || o.paralelo < 1 || o.paralelo > MAX_PARALELO) throw new Error(`--paralelo: indique um número inteiro de 1 a ${MAX_PARALELO}.`); i++; break;
       case '--lote': { const m = /^(\d+)\/(\d+)$/.exec(v || ''); o.lote = m && { k: +m[1], n: +m[2] }; if (!m || o.lote.k < 1 || o.lote.k > o.lote.n || o.lote.n > MAX_LOTES) throw new Error(`--lote: indique k/n, por exemplo 2/3, com n até ${MAX_LOTES}.`); i++; break; }
       case '--juntar': if (!v || v.startsWith('--')) throw new Error('--juntar: indique a pasta com os lotes.'); o.juntar = v; i++; break;
       case '--manter-cookies': o.manterCookies = true; break;
+      case '--com-voiceover': o.comVoiceover = true; break;
       case '--sem-leitor': o.semLeitor = true; break;
       case '--ajuda': case '-h': case '--help': o.ajuda = true; break;
       default: throw new Error(`Opção desconhecida: ${a}`);
@@ -296,7 +301,7 @@ async function regenerar(o) {
   const saida = path.resolve(o.saida || dir);
   fs.mkdirSync(saida, { recursive: true });
   const cfg = lerConfig();
-  const datos = consolidar({ paginas: r.paginas, porPagina: brutos.porPagina, sensibles: cfg.sensibles, descartes: cfg.descartes, base: brutos.base, nvda: brutos.nvda });
+  const datos = consolidar({ paginas: r.paginas, porPagina: brutos.porPagina, sensibles: cfg.sensibles, descartes: cfg.descartes, base: brutos.base, nvda: brutos.nvda, voiceover: brutos.voiceover });
   const limpo = { ...r, idioma, configuracion: cfg.texto, ...datos };
   const migracao = migrarIds(r, datos.patrones); if (migracao) limpo.migracao = migracao;
   fs.writeFileSync(path.join(saida, 'resultados.json'), JSON.stringify(limpo, null, 1));
@@ -318,10 +323,10 @@ async function concluir({ o, t0, fecha, saida, paginas, porPagina, base, proyect
   if (!porPagina.length) throw new Error(`Nenhuma página pôde ser analisada. ${[...new Set(paginas.map((p) => carregar.motivo(p.falha, 'pt')))].join(' ')}`);
   progreso({ fase: 'consolidar' });
   const cfg = lerConfig();
-  const leituraNvda = o.nvda ? nvda.leer(o.nvda) : null;
-  const datos = consolidar({ paginas, porPagina, sensibles: cfg.sensibles, descartes: cfg.descartes, base, nvda: leituraNvda });
+  const leituraNvda = o.nvda ? nvda.leer(o.nvda) : null, leituraVo = o.voiceover ? nvda.leer(o.voiceover, nvda.indicioVO) : null;
+  const datos = consolidar({ paginas, porPagina, sensibles: cfg.sensibles, descartes: cfg.descartes, base, nvda: leituraNvda, voiceover: leituraVo });
   const configTexto = cfg.texto;
-  fs.writeFileSync(path.join(saida, 'brutos.json'), JSON.stringify({ base, porPagina, nvda: leituraNvda }));
+  fs.writeFileSync(path.join(saida, 'brutos.json'), JSON.stringify({ base, porPagina, nvda: leituraNvda, voiceover: leituraVo }));
   const limpo = { proyecto, fecha, idioma: o.idioma, versiones, configuracion: configTexto, paginas: limparPaginas(paginas), ...datos };
   fs.writeFileSync(path.join(saida, 'resultados.json'), JSON.stringify(limpo, null, 1));
   gravarValidacao(saida, limpo);
@@ -436,6 +441,12 @@ async function principal() {
     const q = qw; qw = null; await q.cerrar();
     if (lote) { console.log(`Lote ${o.lote.k} de ${o.lote.n} concluído em ${((Date.now() - t0) / 1000).toFixed(0)} s: ${porPagina.length} de ${escolhidas.length} página(s) analisada(s). Resultados em ${saida}`); return; }
     if (srv) juntarEmFalta(srv.emFalta, paginas, porPagina);
+    if (o.comVoiceover) {
+      const e = voiceover.estado(), lidas = paginas.filter((p) => !p.falha && p.url), avisar = (i) => progreso({ fase: 'voiceover', i: i + 1, n: lidas.length });
+      if (e.disponivel) console.log(`A ler ${lidas.length} página(s) com o VoiceOver. Não use o teclado nem o rato até terminar.`);
+      o.voiceover = e.disponivel ? await voiceover.ler(lidas, { avisar }) : { erro: e.motivo, paginas: [] };
+      for (const p of paginas) if (p.login) login.ocultarSegredos(o.voiceover, p.login);
+    }
     // O browser da análise fica aberto para as capturas e o PDF
     await concluir({ o, t0, fecha, saida, paginas, porPagina, base: srv ? srv.url : null, proyecto, chrome, browser: nav.navegador, limite });
   } finally { if (qw) await qw.cerrar(); if (nav) await nav.cerrar(); if (srv) await srv.cerrar(); }

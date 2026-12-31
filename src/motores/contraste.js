@@ -24,8 +24,8 @@ const FONTE_COR = `window.__cor = window.__cor || (function () {
 })();`;
 
 // Corre no documento do elemento
-const INFO = (e) => {
-  e.scrollIntoView({ block: 'center', behavior: 'instant' });
+const INFO = (e, quieto = false) => {
+  if (!quieto) e.scrollIntoView({ block: 'center', behavior: 'instant' });
   const r = e.getBoundingClientRect(); if (!r.width || !r.height) return null;
   const pai = (x) => { if (x.parentElement) return x.parentElement; const z = x.getRootNode(); if (z.host) return z.host; try { return x.ownerDocument.defaultView.frameElement; } catch (k) { return null; } };
   const s = getComputedStyle(e), fs = parseFloat(s.fontSize), fw = Number(s.fontWeight) || 400;
@@ -93,6 +93,63 @@ async function semFoto(page, xpaths, avanza = () => {}) {
   return out;
 }
 
+// Contraste de cada píxel debaixo das letras. «caja» é a zona fotografada e «b» a caixa do elemento, nas mesmas coordenadas
+function razoes(png, caja, b, info) {
+  const { pre, a } = info.cor, o = info.opacidad, resto = 1 - a * o, R = [], { x, y } = caja;
+  // Máscara con las líneas de texto, en píxeles de la captura
+  const ex = png.width / caja.width, ey = png.height / caja.height, dentro = new Set();
+  for (const q of info.lineas) {
+    const x0 = Math.max(0, Math.floor((b.x + q.x - x) * ex)), x1 = Math.min(png.width, Math.ceil((b.x + q.x + q.w - x) * ex)), y0 = Math.max(0, Math.floor((b.y + q.y - y) * ey)), y1 = Math.min(png.height, Math.ceil((b.y + q.y + q.h - y) * ey));
+    for (let j = y0; j < y1; j++) for (let k = x0; k < x1; k++) dentro.add(j * png.width + k);
+  }
+  const hay = dentro.size > 0, ya = new Map();
+  const medir = (n) => {
+    const i = n * 4, r = png.data[i], g = png.data[i + 1], z = png.data[i + 2], c = (r << 16) | (g << 8) | z; let v = ya.get(c);
+    if (v === undefined) { v = razon(lum(pre[0] * o + r * resto, pre[1] * o + g * resto, pre[2] * o + z * resto), lum(r, g, z)); ya.set(c, v); }
+    R.push(v);
+  };
+  if (hay) dentro.forEach(medir); else for (let n = 0; n < png.width * png.height; n++) medir(n);
+  R.sort((p, q) => p - q);
+  const p = (q) => +R[Math.min(R.length - 1, Math.floor(R.length * q))].toFixed(2);
+  // p90: el 90 % de los píxeles del fondo tiene al menos este contraste
+  // «zona: texto»: solo así la medición sirve de prueba; «minima» es el peor píxel debajo del texto
+  return { p90: p(0.1), mediana: p(0.5), minima: p(0), ...(hay ? { zona: 'texto' } : {}) };
+}
+
+// Corre na página: centra o primeiro elemento e esconde o texto dele e dos outros que se veem inteiros no mesmo ecrã.
+// Ficam de fora os que se sobrepõem a outro do grupo e os que só ali estão tapados (por um cabeçalho fixo, por exemplo)
+const GRUPO = (info, ocultar, xs, vp) => {
+  const out = [], nos = new Map(), caixas = [];
+  for (const [i, x] of xs.entries()) {
+    const e = window.__loc(x); if (!e || e.getRootNode() !== document) continue;
+    if (!i) e.scrollIntoView({ block: 'center', behavior: 'instant' });
+    const r = e.getBoundingClientRect(); if (r.width < 2 || r.height < 2 || r.x < 0 || r.y < 0 || r.right > vp.width || r.bottom > vp.height) continue;
+    const f = info(e, true); if (!f || f.motivo || !f.lineas.length) continue;
+    const l = f.lineas.map((q) => [r.x + q.x, r.y + q.y, r.x + q.x + q.w, r.y + q.y + q.h]);
+    if (caixas.some((q) => l.some((z) => z[0] < q[2] && z[2] > q[0] && z[1] < q[3] && z[3] > q[1]))) continue;
+    caixas.push(...l); out.push({ i, e, info: f, b: { x: r.x, y: r.y } });
+  }
+  for (const { e } of out) { ocultar(e); for (const [n, v] of window.__estilos) if (!nos.has(n)) nos.set(n, v); }
+  window.__estilos = [...nos];
+  return out.map(({ e, ...z }) => z);
+};
+// Mapa xpath → resultado: uma fotografia por ecrã em vez de uma por elemento. O que não se puder medir em grupo fica para medirContraste
+async function comFoto(page, xpaths, avanza = () => {}) {
+  const out = new Map(), vp = page.viewportSize(); let resta = [...xpaths];
+  while (resta.length) {
+    avanza(); const l = resta.slice(0, 80), primeiro = resta[0];
+    try {
+      const g = await page.evaluate(`${FONTE_COR}\n(${GRUPO})(${INFO}, ${OCULTAR}, ${JSON.stringify(l)}, ${JSON.stringify(vp)})`);
+      if (g.length) {
+        const png = PNG.sync.read(await page.screenshot({ animations: 'disabled' }));
+        for (const { i, info, b } of g) out.set(l[i], { sobreImagen: info.sobreImagen, colorTexto: info.color, grande: info.grande, minimo: info.grande ? 3 : 4.5, viewport: vp, ...razoes(png, { x: 0, y: 0, ...vp }, b, info) });
+      }
+    } catch (e) { /* fica para a medição um a um */ } finally { await page.evaluate(REPONER).catch(() => {}); }
+    resta = resta.filter((x) => x !== primeiro && !out.has(x));
+  }
+  return out;
+}
+
 async function medirContraste(page, xpath) {
   const el = await manipular(page, xpath); if (!el) return null;
   try {
@@ -106,24 +163,8 @@ async function medirContraste(page, xpath) {
     let png;
     try { await el.evaluate(OCULTAR); png = PNG.sync.read(await page.screenshot({ clip: caja, animations: 'disabled' })); }
     finally { await el.evaluate(REPONER); }
-    const { pre, a } = info.cor, o = info.opacidad, resto = 1 - a * o, R = [];
-    // Máscara con las líneas de texto, en píxeles de la captura
-    const ex = png.width / caja.width, ey = png.height / caja.height, dentro = new Uint8Array(png.width * png.height); let hay = false;
-    for (const q of info.lineas) {
-      const x0 = Math.max(0, Math.floor((b.x + q.x - x) * ex)), x1 = Math.min(png.width, Math.ceil((b.x + q.x + q.w - x) * ex)), y0 = Math.max(0, Math.floor((b.y + q.y - y) * ey)), y1 = Math.min(png.height, Math.ceil((b.y + q.y + q.h - y) * ey));
-      for (let j = y0; j < y1; j++) for (let k = x0; k < x1; k++) { dentro[j * png.width + k] = 1; hay = true; }
-    }
-    for (let i = 0; i < png.data.length; i += 4) {
-      if (hay && !dentro[i / 4]) continue;
-      const [r, g, z] = [png.data[i], png.data[i + 1], png.data[i + 2]];
-      R.push(razon(lum(pre[0] * o + r * resto, pre[1] * o + g * resto, pre[2] * o + z * resto), lum(r, g, z)));
-    }
-    R.sort((p, q) => p - q);
-    const p = (q) => +R[Math.min(R.length - 1, Math.floor(R.length * q))].toFixed(2);
-    // p90: el 90 % de los píxeles del fondo tiene al menos este contraste
-    // «zona: texto»: solo así la medición sirve de prueba; «minima» es el peor píxel debajo del texto
-    return { ...base, p90: p(0.1), mediana: p(0.5), minima: p(0), ...(hay ? { zona: 'texto' } : {}) };
+    return { ...base, ...razoes(png, caja, b, info) };
   } finally { await el.dispose().catch(() => {}); }
 }
 
-module.exports = { medirContraste, semFoto, FONTE_COR };
+module.exports = { medirContraste, semFoto, comFoto, FONTE_COR };

@@ -9,6 +9,7 @@ const crypto = require('crypto');
 const { spawn, execFileSync } = require('child_process');
 const JSZip = require('jszip');
 const FicheiroHtml = require('../../site/ficheiro-html');
+const voiceover = require('../motores/voiceover');
 const { motivo } = require('../carregar');
 
 const RAIZ = path.join(__dirname, '..', '..');
@@ -276,6 +277,7 @@ async function novaAuditoria(corpo, t) {
     if (comLogin) { args.push('--login'); if (comLogin.url) args.push(comLogin.url); }
     if (corpo.evidencias === false) args.push('--sem-evidencias');
     if (corpo.leitor === false) args.push('--sem-leitor');
+    if (corpo.voiceover === true) args.push('--com-voiceover');
     if (t.cancelado) throw new Error('A auditoria foi cancelada.'); // cancelada enquanto se preparavam os ficheiros
     gravarMeta(id, { id, projeto, criada: agora.toISOString(), estado: 'em-curso', idioma, entrada, evidencias: corpo.evidencias !== false, versao: VERSAO });
     executar(t, { id, tipo: 'auditoria', idioma, projeto, args });
@@ -320,7 +322,7 @@ async function tratar(req, res) {
 
   if (p === '/favicon.ico') { res.writeHead(204); return res.end(); }
   if (p === '/api/identidade') return json(res, 200, { app: 'auditoria-wcag', versao: VERSAO, pid: process.pid });
-  if (p === '/api/estado') return json(res, 200, { trabalho: resumoTrabalho(), linhas: trabalho ? trabalho.linhas.slice(-200) : [], dados: DADOS, versao: VERSAO });
+  if (p === '/api/estado') return json(res, 200, { trabalho: resumoTrabalho(), linhas: trabalho ? trabalho.linhas.slice(-200) : [], dados: DADOS, versao: VERSAO, voiceover: voiceover.estado() });
 
   if (p === '/api/eventos') {
     res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store', Connection: 'keep-alive' });

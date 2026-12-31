@@ -4,6 +4,7 @@
 // O conteúdo vem de modelo.js, como o relatório automático e o Excel. As decisões usam site/validacao-nucleo.js: no mesmo site, partilham-se com a página dos testes manuais.
 const crypto = require('crypto'), fs = require('fs'), path = require('path');
 const TEXTOS = require('./textos');
+const { reais } = require('../motores/nvda');
 const TA = require('./textos-auditor');
 const { modelo } = require('./modelo');
 const { POR_ID } = require('../mapeo');
@@ -95,7 +96,7 @@ ${p.relacionados.length ? `<h4>${esc(a.relacionados)}</h4><p>${relacao(p)}</p>` 
   const listaPaginas = lista(m.analisadas.map((i) => { const p = paginas[i], u = p.mostrar || p.url; return `${liga(i, u || p.nombre)}${p.redirecionada ? `. ${esc(t.leitor.red)} ${esc(p.redirecionada)}` : ''}`; }));
   const achado = (x) => `${sel(x.classe, x.estado)} ${x.id ? `<a href="#${esc(x.id)}">${esc(x.id)} · ${esc(x.texto)}</a>` : x.anuncio ? `${esc(x.fonte)}: «<span lang="en">${esc(x.anuncio)}</span>», ${esc(x.texto)}` : esc(x.texto)}`;
   const prova = (p) => `<h4>${esc(p.nome)}</h4><p>${esc(r.resultado)}: ${esc(p.resultado)}.</p>${lista([...p.achados.map(achado), ...(p.mais ? [esc(p.mais)] : [])], 'ul', 'achados')}${[...p.falhas, ...p.notas].map((n) => `<p>${esc(n)}</p>`).join('')}${p.vistas.length ? lista(p.vistas.map((v) => `${esc(v.texto)} ${v.ligacoes.map((l) => `<a href="${esc(l.archivo)}">${esc(l.texto)}</a>${l.nota ? ` (${esc(l.nota)})` : ''}`).join(', ')}.`)) : ''}`;
-  const v = versiones || {}, ferramentas = [v.qualweb && `QualWeb ${v.qualweb}`, v.axe && `axe-core ${v.axe}`, v.playwright && `Playwright ${v.playwright}`, datos.nvda && !datos.nvda.erro && `NVDA${datos.nvda.version ? ` ${datos.nvda.version}` : ''}`].filter(Boolean).join(', ');
+  const v = versiones || {}, ferramentas = [v.qualweb && `QualWeb ${v.qualweb}`, v.axe && `axe-core ${v.axe}`, v.playwright && `Playwright ${v.playwright}`, ...reais(datos).filter((l) => !l.dados.erro).map((l) => `${l.nome}${l.dados.version ? ` ${l.dados.version}` : ''}`)].filter(Boolean).join(', ');
   const numero = (n, x, cls = '') => `<li${cls ? ` class="${cls}"` : ''}><strong>${n}</strong> ${esc(x)}</li>`, nConf = m.criterios.filter((x) => x.chave === 'con-errores').length;
   const visao = `<section id="visao"><h2>${esc(a.visao)}</h2>${avisos}<p class="veredicto">${esc(m.veredicto)}</p><p class="sec">${esc(a.naoAfirma)}</p>
 <ul class="num">${numero(c.confirmados, a.numeros.confirmados(c.confirmados), 'confirmado')}${numero(c.validar, a.numeros.validar(c.validar, c.fortes), 'validar')}${c.alarmes ? numero(c.alarmes, a.numeros.alarmes(c.alarmes)) : ''}${numero(m.criterios.length, a.numeros.criterios(nConf))}</ul><div class="comecar js" hidden><a class="bt pri" id="comecar" href="#criterios"></a>${m.problemas.length ? `<p class="sec">${esc(a.comoUsar)}</p>` : ''}</div>

@@ -225,7 +225,7 @@
   function pedir(entrada, nome) {
     const pedido = [...crypto.getRandomValues(new Uint8Array(8))].map((b) => b.toString(16).padStart(2, '0')).join('');
     const projeto = $('#projeto').value.replace(/\s+/g, ' ').trim() || nome;
-    const dados = { ...entrada, projeto, idioma: $('input[name="idioma"]:checked').value, leitor: $('#leitor').checked, nvda: $('#nvda').checked, pdfs: $('#pdfs').checked, pedido };
+    const dados = { ...entrada, projeto, idioma: $('input[name="idioma"]:checked').value, leitor: $('#leitor').checked, nvda: $('#nvda').checked, voiceover: $('#voiceover').checked, pdfs: $('#pdfs').checked, pedido };
     const titulo = `[Auditoria] ${projeto}`;
     const corpo = `Pedido de auditoria WCAG 2.2 A/AA. Carregue em «Create» para começar.\n\n\`\`\`json\n${JSON.stringify(dados, null, 1)}\n\`\`\`\n`;
     const abrir = (texto) => `${GH}/issues/new?title=${encodeURIComponent(titulo)}&body=${encodeURIComponent(texto)}`;

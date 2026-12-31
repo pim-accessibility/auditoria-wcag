@@ -73,7 +73,7 @@ function marcarEnderecos(patrones, nvdaPaginas, paginas) {
     for (const f of [...x.lectura, ...x.tabulacion]) { const l = String(f.frase || '').split(/,\s*/); if (l.includes('link') && l.some((q) => q === s || (q.length > 12 && q.endsWith('...') && s.startsWith(q.slice(0, -3))))) { f.indicio = 'endereco'; f.xpath = o.xpath; (o.nvda = o.nvda || []).push({ pagina: x.pagina, frase: s }); g.nvdaEndereco = true; } }
   }
 }
-function consolidar({ paginas, porPagina, sensibles, descartes, base, nvda }) {
+function consolidar({ paginas, porPagina, sensibles, descartes, base, nvda, voiceover = null }) {
   const registro = [];
   // O QualWeb pode trazer o XPath já resolvido (mesmo null); senão, resolve-se pelo seletor
   const xpathDe = (pp, q) => (q.elemento.xpath !== undefined ? q.elemento.xpath : (pp.nav.xpaths || {})[q.elemento.selector] || null);
@@ -238,7 +238,7 @@ function consolidar({ paginas, porPagina, sensibles, descartes, base, nvda }) {
   for (const g of listaPatrones) for (const pid of g.problemas) porIdProblema.get(pid).patron = g.id;
 
   // A leitura com NVDA entra antes das contagens: pode mudar a classe de uma ficha
-  const nvdaPaginas = nvda ? nvda.paginas.map((x) => ({ pagina: paginas.findIndex((p) => p.url === x.url || (p.mostrar && p.mostrar === x.url)), ...x, lectura: (x.lectura || []).map((f) => ({ ...f })), tabulacion: (x.tabulacion || []).map((f) => ({ ...f })) })).filter((x) => x.pagina >= 0) : [];
+  const paginasDe = (l) => (l ? l.paginas.map((x) => ({ pagina: paginas.findIndex((p) => p.url === x.url || (p.mostrar && p.mostrar === x.url)), ...x, lectura: (x.lectura || []).map((f) => ({ ...f })), tabulacion: (x.tabulacion || []).map((f) => ({ ...f })) })).filter((x) => x.pagina >= 0) : []), nvdaPaginas = paginasDe(nvda), voPaginas = paginasDe(voiceover);
   marcarEnderecos(listaPatrones, nvdaPaginas, paginas);
 
   // 5c. Motores que faltaram e avisos de cada página: uma falha nunca pode parecer um resultado limpo
@@ -290,8 +290,10 @@ function consolidar({ paginas, porPagina, sensibles, descartes, base, nvda }) {
   resumen.entradas = contarEntradas(listaPatrones); // o que o relatório mostra: o mesmo problema, separado por causa nos padrões, conta uma vez
   const lecturas = porPagina.filter((pp) => pp.nav.lectura).map((pp) => ({ pagina: pp.indice, ...pp.nav.lectura }));
   const deNav = (k) => porPagina.filter((pp) => pp.nav[k]).map((pp) => ({ pagina: pp.indice, ...pp.nav[k] }));
-  if (nvda) resumen.nvda = { version: nvda.version, erro: nvda.erro, paginas: nvdaPaginas.filter((x) => !x.erro).length, indicios: nvdaPaginas.reduce((s, x) => s + [...x.lectura, ...x.tabulacion].filter((f) => f.indicio).length, 0) };
-  return { avisosPagina, problemas, patrones: listaPatrones, criterios, registro, ejecucion, resumen, lecturas, teclados: deNav('teclado'), escalas: deNav('escala'), nvda: nvda ? { ...nvda, paginas: nvdaPaginas } : null };
+  const resumir = (l, ps) => ({ version: l.version, erro: l.erro, paginas: ps.filter((x) => !x.erro).length, indicios: ps.reduce((s, x) => s + [...x.lectura, ...x.tabulacion].filter((f) => f.indicio).length, 0) });
+  if (nvda) resumen.nvda = resumir(nvda, nvdaPaginas);
+  if (voiceover) resumen.voiceover = resumir(voiceover, voPaginas);
+  return { avisosPagina, problemas, patrones: listaPatrones, criterios, registro, ejecucion, resumen, lecturas, teclados: deNav('teclado'), escalas: deNav('escala'), nvda: nvda ? { ...nvda, paginas: nvdaPaginas } : null, voiceover: voiceover ? { ...voiceover, paginas: voPaginas } : null };
 }
 
 function cmpSC(a, b) { const x = (a || '9.9.9').split('.').map(Number), y = (b || '9.9.9').split('.').map(Number); return x[0] - y[0] || x[1] - y[1] || x[2] - y[2]; }
