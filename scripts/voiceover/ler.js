@@ -5,7 +5,6 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { recolher } = require('../nvda/ler');
 const carregar = require('../../src/carregar');
 const cookies = require('../../src/cookies');
 const LIMITES = { frases: 400, ms: 6 * 60000, titulos: 60, tab: 80 };
@@ -16,6 +15,7 @@ const AJUDA = /^(you are currently on|to (click|enter|exit|interact|select|begin
 const pausa = (ms) => new Promise((ok) => setTimeout(ok, ms));
 // Identificadores das janelas que o VoiceOver tem de ter à frente
 const APLICACAO = { webkit: 'org.webkit.Playwright', chromium: 'com.google.chrome.for.testing', chrome: 'com.google.Chrome' };
+const tirarMarca = (page) => page.evaluate(() => { const m = document.getElementById('__marca_vo__'); if (m) m.remove(); }).catch(() => {});
 // Leva o cursor do VoiceOver ao início da página, pelo seletor de itens (VO+I), e entra no conteúdo
 async function irParaConteudo({ guidepup, voiceOver, page, aplicacao }) {
   const { MacOSKeyCodes: K, voiceOverKeyCodeCommands: V, macOSActivateId } = guidepup, tecla = async (keyCode) => { await voiceOver.perform({ keyCode }, { capture: false }); await pausa(100); };
@@ -30,40 +30,50 @@ async function irParaConteudo({ guidepup, voiceOver, page, aplicacao }) {
     if (!achou) await tecla(K.Backspace);
   }
   if (!achou) { await tecla(K.Escape); throw new Error('O VoiceOver não encontrou o conteúdo da página.'); }
-  // Ao entrar, o cursor fica no primeiro elemento sem o anunciar: põe-se lá um campo provisório, para o primeiro da página ser lido
+  // Ao entrar, o cursor fica no primeiro elemento sem o anunciar: põe-se lá um campo provisório, para o primeiro da página ser lido.
+  // Quem chama tira-o (tirarMarca) depois do primeiro passo: antes disso, o VoiceOver perdia o sítio
   await page.evaluate(() => { const m = document.createElement('input'); m.id = '__marca_vo__'; m.readOnly = true; m.tabIndex = -1; m.setAttribute('aria-label', 'Marca'); m.style.cssText = 'position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)'; document.body.prepend(m); });
-  try {
-    await tecla(K.Enter); await voiceOver.interact({ capture: false }); await pausa(100);
-    await voiceOver.clearSpokenPhraseLog(); await voiceOver.next({ capture: 'initial' });
-  } finally { await page.evaluate(() => { const m = document.getElementById('__marca_vo__'); if (m) m.remove(); }).catch(() => {}); }
+  await tecla(K.Enter); await voiceOver.interact({ capture: false }); await pausa(100); await voiceOver.clearSpokenPhraseLog();
 }
 const semAjuda = (f) => limpar(f).split(/(?<=\.)\s+/).filter((p) => !AJUDA.test(p)).join(' ').replace(/\.\s*$/, '');
 
 const CHAVE = () => { let e = document.activeElement; while (e && e.shadowRoot && e.shadowRoot.activeElement) e = e.shadowRoot.activeElement; if (!e || e === document.body) return null; const p = []; for (let a = e; a; a = a.parentElement || (a.getRootNode().host || null)) p.push([...(a.parentElement ? a.parentElement.children : [a])].indexOf(a)); return p.join('.'); };
 const LARGAR = () => { window.scrollTo(0, 0); if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); };
 
+// Repete um comando e guarda as frases. No fim da página o VoiceOver repete a última frase ou cala-se: para ao fim de seis passos sem nada de novo
+async function recolher(voiceOver, comando, max, fimMs, { fim = () => false, depois = () => {} } = {}) {
+  const out = []; let parado = 0;
+  for (let i = 0; i < max; i++) {
+    if (Date.now() > fimMs) return { frases: out, cortado: true };
+    await voiceOver.clearSpokenPhraseLog(); await comando();
+    const f = limpar((await voiceOver.spokenPhraseLog()).map(semAjuda).filter(Boolean).join(', ')); if (!i) await depois();
+    if (fim(f)) return { frases: out, cortado: false };
+    if (!f || f === out[out.length - 1]) { if (++parado >= 6) return { frases: out, cortado: false }; continue; }
+    parado = 0; out.push(f);
+  }
+  return { frases: out, cortado: true };
+}
+
 async function lerPagina({ page, voiceOver, navegar, tecla, pagina, limites = LIMITES }) {
   const { url } = pagina;
   const resp = await carregar.abrir(page, url); await page.waitForTimeout(2000);
   await carregar.conferir(page, resp, pagina); await cookies.tratar(page, pagina);
-  const vo = { clearSpokenPhraseLog: () => voiceOver.clearSpokenPhraseLog(), spokenPhraseLog: async () => (await voiceOver.spokenPhraseLog()).map(semAjuda).filter(Boolean) };
-  const topo = async () => { await page.evaluate(LARGAR); await navegar(page); };
+  const topo = async () => { await page.evaluate(LARGAR); await navegar(page); }, depois = () => tirarMarca(page);
   await topo();
-  const fim = Date.now() + limites.ms, primeira = semAjuda(await voiceOver.lastSpokenPhrase());
-  const leitura = await recolher(vo, () => voiceOver.next(), limites.frases, fim);
-  if (primeira && primeira !== leitura.frases[0]) leitura.frases.unshift(primeira);
+  const fim = Date.now() + limites.ms, leitura = await recolher(voiceOver, () => voiceOver.next(), limites.frases, fim, { depois });
   // Prova de que leu mesmo a página, e não outra janela
   const palavras = await page.evaluate(() => [...new Set((document.body.innerText.toLowerCase().match(/[\p{L}]{5,}/gu) || []))].slice(0, 400)), dito = leitura.frases.join(' ').toLowerCase();
   if (!leitura.frases.length || (palavras.length && !palavras.some((p) => dito.includes(p)))) return { url, erro: 'O VoiceOver não chegou ao conteúdo da página.' };
   await topo();
-  const titulos = await recolher(vo, () => voiceOver.nextHeading(), limites.titulos, fim + 60000, (f) => /heading not found|cabeçalho não encontrado|título não encontrado|encabezado no encontrado/i.test(f));
-  await topo(); await page.evaluate(LARGAR);
-  const vistos = new Set(), tab = [];
+  const titulos = await recolher(voiceOver, () => voiceOver.nextHeading(), limites.titulos, fim + 60000, { depois, fim: (f) => /not found|não encontrad|no encontrad|^last heading/i.test(f) });
+  await topo();
+  const vistos = new Set(), tab = []; let fora = 0;
   for (let i = 0; i < limites.tab && Date.now() < fim + 180000; i++) {
-    await voiceOver.clearSpokenPhraseLog(); await voiceOver.press(tecla);
+    await voiceOver.clearSpokenPhraseLog(); await voiceOver.press(tecla); if (!i) await depois();
     const chave = await page.evaluate(CHAVE).catch(() => null);
+    if (!chave && !tab.length && ++fora < 4) continue; // as primeiras paragens podem ser da janela
     if (!chave || vistos.has(chave)) break; // saiu da página ou deu a volta
-    vistos.add(chave); tab.push((await vo.spokenPhraseLog()).join(', ') || '(silêncio)');
+    vistos.add(chave); tab.push((await voiceOver.spokenPhraseLog()).map(semAjuda).filter(Boolean).join(', ') || '(silêncio)');
   }
   return { url, cortado: leitura.cortado, leitura: leitura.frases, titulos: titulos.frases, tab };
 }
@@ -71,20 +81,31 @@ async function lerPagina({ page, voiceOver, navegar, tecla, pagina, limites = LI
 // «paginas»: [{ url, nome, login… }]. «lancar» abre o browser, à vista: o VoiceOver só lê janelas visíveis
 async function lerTodas(paginas, { guidepup, aplicacao, lancar, tecla, avisar = () => {}, limites }) {
   const { voiceOver } = guidepup, saida = { version: null, paginas: [] };
-  const b = await lancar();
+  const b = await lancar(), ligar = () => voiceOver.start({ capture: 'initial' }), desligar = () => voiceOver.stop().catch(() => {});
   try {
-    const abrir = async (p) => { const ctx = await b.newContext({ viewport: null, ...carregar.opcoesSessao(p) }); await carregar.injetarSessao(ctx, p); return ctx; };
-    await voiceOver.start({ capture: 'initial' });
+    // O VoiceOver só fica pronto a ler se já houver uma janela do browser quando se liga
+    await (await (await b.newContext()).newPage()).goto('about:blank'); await pausa(1000);
+    await ligar();
     try {
       try { saida.version = String(voiceOver.version || '') || null; } catch (e) { /* sem versão */ }
       const ms = Math.min(LIMITES.ms, Math.floor(45 * 60000 / paginas.length));
       for (const [i, p] of paginas.entries()) {
-        avisar(i, p); let ctx = null, r;
-        try { ctx = await abrir(p); const page = await ctx.newPage(); r = await lerPagina({ page, voiceOver, tecla, pagina: { ...p }, limites: { ...LIMITES, ms, ...limites }, navegar: (pg) => irParaConteudo({ guidepup, voiceOver, page: pg, aplicacao }) }); } catch (e) { r = { erro: curto(e) }; }
-        if (ctx) await ctx.close().catch(() => {});
+        avisar(i, p); let r;
+        // Se o VoiceOver deixar de responder, desliga-se e tenta-se uma segunda vez. Uma página que não abre não se repete
+        for (let vez = 1; vez <= 2; vez++) {
+          let ctx = null, repetir = false;
+          try {
+            ctx = await b.newContext({ viewport: null, ...carregar.opcoesSessao(p) }); await carregar.injetarSessao(ctx, p); const page = await ctx.newPage();
+            r = await lerPagina({ page, voiceOver, tecla, pagina: { ...p }, limites: { ...LIMITES, ms, ...limites }, navegar: (pg) => irParaConteudo({ guidepup, voiceOver, page: pg, aplicacao }) });
+            repetir = !!r.erro;
+          } catch (e) { r = { erro: curto(e) }; repetir = !(e instanceof carregar.ErroPagina); console.log(`  VoiceOver, tentativa ${vez}: ${curto(e)}${e.cause ? ` | ${curto(e.cause)}` : ''}`); }
+          if (ctx) await ctx.close().catch(() => {});
+          if (!repetir) break;
+          if (vez < 2 || i < paginas.length - 1) { await desligar(); await pausa(2000); await ligar().catch((e) => console.log(`  VoiceOver: ${curto(e)}`)); }
+        }
         r = { ...r, url: p.nome || p.url }; saida.paginas.push(r); console.log(r.erro ? `  VoiceOver: não lida: ${r.erro}` : `  VoiceOver: ${r.leitura.length} anúncios, ${r.titulos.length} títulos, ${r.tab.length} paragens de Tab`);
       }
-    } finally { await voiceOver.stop().catch(() => {}); }
+    } finally { await desligar(); }
   } finally { await b.close().catch(() => {}); }
   return saida;
 }
@@ -113,4 +134,4 @@ if (require.main === module && process.argv[2] === '--ipc') {
   (async () => principal(JSON.parse(fs.readFileSync(ent, 'utf8')), browser))()
     .then(gravar, (e) => { console.error(e); gravar({ erro: curto(e), paginas: [] }); }).then(() => process.exit(0));
 }
-module.exports = { lerPagina, lerTodas, semAjuda, teclaDe, irParaConteudo, APLICACAO };
+module.exports = { recolher, lerPagina, lerTodas, semAjuda, teclaDe, irParaConteudo, APLICACAO };

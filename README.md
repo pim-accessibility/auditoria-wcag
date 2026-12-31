@@ -36,13 +36,13 @@ Para apagar, use **Remover** ou **Remover todas** e confirme no GitHub com **Cre
 | Peça | Função |
 | --- | --- |
 | `site/` | Página com o formulário, os botões e o relatório |
-| `.github/workflows/auditar.yml` | Lê o pedido, analisa as páginas por lotes enquanto o NVDA as lê, junta tudo num relatório e publica-o |
+| `.github/workflows/auditar.yml` | Lê o pedido, analisa as páginas por lotes enquanto o NVDA e o VoiceOver as leem, junta tudo num relatório e publica-o |
 | `.github/workflows/pagina.yml` | Publica a página e os relatórios no GitHub Pages |
 | `.github/workflows/apagar.yml` | Remove auditorias |
 | `.github/workflows/testes.yml` | Corre todos os testes a cada alteração, repartidos por grupos, em Linux e macOS |
 | Ramo `relatorios` | Relatórios guardados |
 
-**Lotes:** a partir de 4 páginas, a análise reparte-se por 2 a 4 máquinas. Até 3 páginas não se repartem, porque preparar mais máquinas demoraria mais do que poupa. Com NVDA, há sempre pelo menos um lote numa máquina à parte, que analisa enquanto o Windows lê. Sem NVDA, a máquina do relatório faz tudo. As comparações entre páginas, como a ajuda (3.2.6) e a navegação (3.2.3), fazem-se no fim, com todas as páginas. Se um lote falhar, as páginas dele aparecem como não analisadas e a auditoria como incompleta.
+**Lotes:** a partir de 4 páginas, a análise reparte-se por 2 a 4 máquinas. Até 3 páginas não se repartem, porque preparar mais máquinas demoraria mais do que poupa. Com NVDA ou VoiceOver, há sempre pelo menos um lote numa máquina à parte, que analisa enquanto eles leem. Sem leitores reais nem PDF, a máquina do relatório faz tudo. As comparações entre páginas, como a ajuda (3.2.6) e a navegação (3.2.3), fazem-se no fim, com todas as páginas. Se um lote falhar, as páginas dele aparecem como não analisadas e a auditoria como incompleta.
 
 A página não pede nem guarda palavras-passe ou tokens: o pedido é criado com a sua sessão do GitHub.
 
@@ -54,6 +54,8 @@ A página não pede nem guarda palavras-passe ou tokens: o pedido é criado com 
 | Teclado | Percurso com Tab: ordem, nomes, foco visível, foco tapado, armadilhas e elementos só para rato | Anexo 3; percurso completo no Excel |
 | Font scaling | Zoom a 200 %, só texto a 200 % (1.4.4) e espaçamento do texto (1.4.12) | Anexo 3, com o nome do ficheiro de cada captura |
 | NVDA | Leitura contínua, títulos e Tab com o NVDA real, em Windows | Anexo 3; transcrição no Excel |
+| VoiceOver | Leitura contínua, títulos e Tab com o VoiceOver real, em Mac | Anexo 3; transcrição no Excel |
+| Avisos de cookies | Analisa o aviso com o axe e fecha-o antes de analisar a página, de preferência com o botão que rejeita | O que a ferramenta não chegou a testar |
 | Leitor virtual | Simulador, em todas as auditorias | Anexo 3; transcrição no Excel |
 | 55 critérios A e AA | Estado de cada um e o que verificar manualmente | C4 (o que falta rever) e Anexo 1 (todos) |
 | Interação | Abre menus, percorre-os com Tab e escreve uma letra nos campos de pesquisa, sem enviar nada | B, C e Anexo 2 |
@@ -93,6 +95,12 @@ Os testes estão em `site/testes.json`. A lista foi comparada com a [checklist d
 ## NVDA
 
 Corre num Windows do GitHub através do [Guidepup](https://github.com/guidepup/guidepup) (`scripts/nvda`). Se falhar, o resto da auditoria continua e o relatório diz porquê. Os anúncios aparecem em inglês. Limites por página: 400 anúncios, 60 títulos e 80 paragens de Tab. Na versão do computador não corre; pode juntar uma leitura feita em Windows com `--nvda ficheiro.json`.
+
+## VoiceOver
+
+Corre num Mac do GitHub com o WebKit, o motor do Safari (`scripts/voiceover`), com os mesmos limites do NVDA. Se falhar, o resto da auditoria continua e o relatório diz porquê.
+
+Na versão instalada é uma opção, desligada por omissão (`--com-voiceover`). Usa o Chrome para testes, que não se confunde com o Chrome da pessoa. Precisa de `npm run preparar-voiceover` e da permissão indicada em `INSTRUCOES.md`. A sessão de um login passa para a leitura em memória e nunca é gravada.
 
 ## Leitor de ecrã virtual
 

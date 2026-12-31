@@ -16,7 +16,7 @@ Faça duplo clique no atalho. A ferramenta abre no browser, em `http://127.0.0.1
 
 ## Fazer uma auditoria
 
-O ecrã é o mesmo da página do GitHub. A versão instalada tem a mais o login e o carregamento de ZIP e pastas. O NVDA e a validação dos PDF ligados nas páginas só existem na página do GitHub.
+O ecrã é o mesmo da página do GitHub. A versão instalada tem a mais o login e o carregamento de ZIP e pastas. Em Mac, pode também ler as páginas com o VoiceOver. O NVDA e a validação dos PDF ligados nas páginas só existem na página do GitHub.
 
 1. Em **O que analisar**, escolha **Endereços** e escreva-os, um por linha, ou escolha **Ficheiro HTML** e carregue:
    - um **ficheiro HTML** (a ferramenta confirma que é HTML e avisa se faltarem CSS ou imagens);
@@ -36,6 +36,22 @@ O ecrã é o mesmo da página do GitHub. A versão instalada tem a mais o login 
 Se a sessão não servir, a ferramenta diz-lho e volta a pedir o login. Para desistir, use **Cancelar**.
 
 A palavra-passe não é lida e a sessão não fica gravada. Use uma **conta de teste**: os relatórios e as capturas mostram os dados que estiverem nas páginas.
+
+## Avisos de cookies
+
+A ferramenta analisa o aviso e depois fecha-o, para ver a página que está por baixo. Usa o botão que rejeita. Se não existir, usa o dos cookies necessários e, sem outra opção, aceita. O relatório diz que botão foi usado, ou avisa se não o conseguiu fechar.
+
+Do próprio aviso só se fazem testes automáticos: reveja à mão o teclado e o foco.
+
+## Ler com o VoiceOver (só em Mac)
+
+Prepare uma única vez:
+
+1. No Terminal, na pasta da ferramenta, escreva `npm run preparar-voiceover`.
+2. Abra o **Utilitário VoiceOver**, escolha **Geral** e ative **Permitir que o VoiceOver seja controlado com AppleScript**.
+3. Na primeira leitura, o Mac pode pedir autorização para controlar o computador. Aceite em **Definições do Sistema › Privacidade e segurança › Acessibilidade**.
+
+Depois, marque **Incluir o VoiceOver deste Mac** ao iniciar a auditoria. A leitura começa no fim da análise, em voz alta e numa janela própria. Enquanto durar, não use o teclado nem o rato. No fim, o VoiceOver desliga-se.
 
 ## Ver os resultados
 

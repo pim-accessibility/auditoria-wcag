@@ -102,12 +102,13 @@ function modelo({ datos, paginas, idioma, evidencias: ev = {} }) {
     return [...proprias.filter((x) => TESTES[x]).map((x) => TESTES[x][idioma]), ...(semTexto.length ? [r.testeProprio(semTexto.join(', '))] : []), ...(outras.length ? [r.testeRegra(outras.map((x) => `${/^axe/.test(x) ? 'axe-core' : 'QualWeb'} ${curta(x)}`).join(', '))] : []), ...(e.ocs.some((o) => o.medida) ? [r.testePixeis] : [])];
   };
 
+  const leitoresDe = (l) => [...new Set(l.map((v) => v.leitor || 'NVDA'))].sort();
   // A evidência de um só elemento, para quando o auditor exclui os outros
   const porElemento = (e, o) => {
     if (entrePaginas(o)) return [];
     const s = { ...e, ocs: [o], registos: [o] }, cs = cores(s), l = [...medida(s), ...(cs.length ? [r.cores(cs.map(r.par).join('; '), 0, false)] : [])];
     const obs = observacoes([{ ...o, fuentes: (o.fuentes || []).filter((f) => !TEXTO_OCULTO(f)) }], idioma, { original: false, tamanhos: true }).lista.map((x) => x.texto), nvda = [...new Set((o.nvda || []).map((v) => v.frase))];
-    return [...l, ...obs, ...(nvda.length ? [r.nvdaEndereco(nvda.slice(0, 3), nvda.length - 3, emPaginas([...new Set(o.nvda.map((v) => v.pagina))].sort((a, b) => a - b)))] : [])];
+    return [...l, ...obs, ...(nvda.length ? [r.nvdaEndereco(nvda.slice(0, 3), nvda.length - 3, emPaginas([...new Set(o.nvda.map((v) => v.pagina))].sort((a, b) => a - b)), leitoresDe(o.nvda))] : [])];
   };
 
   // Detalhe técnico: todos os elementos, com o texto original das ferramentas
@@ -131,7 +132,7 @@ function modelo({ datos, paginas, idioma, evidencias: ev = {} }) {
     const medidos = e.ocs.filter((o) => (o.fuentes || []).some(TEXTO_OCULTO));
     if (medidos.length) { const l = [...new Set(medidos.map((o) => elemento(e, o)))]; notas.push({ texto: r.textoEscondido(l.slice(0, 3).join(', '), l.length - 3, emPaginas([...new Set(medidos.flatMap((o) => o.paginas))].sort((a, b) => a - b))) }); }
     if (semLer) { obs.lista = []; obs.mais = 0; notas.push({ texto: r.textoNaoLido([...new Set(e.ocs.map((o) => elemento(e, o)))].slice(0, 3).join(', ')) }); const hs = new Set(e.ocs.flatMap((o) => [o.html, ...(o.otras || []).map((q) => q.html)]).filter(Boolean)), sim = (datos.lecturas || []).filter((l) => (l.indicios || []).some((q) => q.indicio === 'sem-nome' && hs.has(q.html))).map((l) => l.pagina); if (sim.length) notas.push({ texto: r.simuladorNaoLeu(emPaginas(sim)) }); }
-    if (ditos.length) notas.push({ texto: r.nvdaEndereco(ditos.slice(0, 3), ditos.length - 3, emPaginas([...new Set([...doNvda.values()].flatMap((s) => [...s]))].sort((a, b) => a - b))) + (semLer ? ` ${r.nvdaRepetir}` : '') });
+    if (ditos.length) notas.push({ texto: r.nvdaEndereco(ditos.slice(0, 3), ditos.length - 3, emPaginas([...new Set([...doNvda.values()].flatMap((s) => [...s]))].sort((a, b) => a - b)), leitoresDe(e.ocs.flatMap((o) => o.nvda || []))) + (semLer ? ` ${r.nvdaRepetir}` : '') });
     if (cs.length) { const n = e.ocs.length - cs.reduce((a, x) => a + x.n, 0); if (n > 0) notas.push({ texto: r.semCores(n) }); }
     const curtos = e.ocs.filter((o) => (o.fuentes || []).some((f) => /too short to determine if it is actual text/.test(f.mensaje || ''))).length; if (conf && curtos) notas.push({ texto: r.textosCurtos(curtos) });
     const evidencia = [...notas, ...obs.lista, ...(obs.mais ? [{ texto: r.maisNotas(obs.mais) }] : [])];

@@ -65,12 +65,14 @@ function pedacoDoEndereco(html, urlPagina) {
   const h = /^\s*<a\b[^>]*?\shref\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(html || ''); if (!h) return null;
   try { const u = new URL((h[1] ?? h[2]).replace(/&amp;/g, '&'), urlPagina), s = decodeURIComponent(u.pathname.split('/').filter(Boolean).pop() || '').replace(/\.\w+$/, ''); return s ? [s, u.hash.slice(1)].filter(Boolean).join(' ') : null; } catch (e) { return null; }
 }
-function marcarEnderecos(patrones, nvdaPaginas, paginas) {
+// NVDA: «0 top, same page, link». VoiceOver: «link aviso-legal 2 of 6»
+const partes = (frase, leitor) => { if (leitor === 'NVDA') return frase.split(/,\s*/); const m = /^(?:visited )?(?:link|hiperligação|ligação|enlace)\s+(.+?)(?:\s+\d+ (?:of|de) \d+)?$/i.exec(frase.trim()); return m ? ['link', m[1]] : []; };
+function marcarEnderecos(patrones, nvdaPaginas, paginas, leitor = 'NVDA') {
   for (const x of nvdaPaginas.filter((q) => !q.erro)) for (const g of patrones) if (/^(confirmado|validar)$/.test(g.estado) && g.reglas.some((r) => SEM_NOME.test(r.regla))) for (const o of g.ocurrencias) {
     // Um elemento que aparece e desaparece pode ter escapado à regra nesta página, mas não ao NVDA
     if (!o.paginas.includes(x.pagina) && !g.motivos.includes('texto-no-leido')) continue;
     const s = pedacoDoEndereco(o.html, paginas[x.pagina].url || paginas[x.pagina].mostrar || 'http://x/'); if (!s) continue;
-    for (const f of [...x.lectura, ...x.tabulacion]) { const l = String(f.frase || '').split(/,\s*/); if (l.includes('link') && l.some((q) => q === s || (q.length > 12 && q.endsWith('...') && s.startsWith(q.slice(0, -3))))) { f.indicio = 'endereco'; f.xpath = o.xpath; (o.nvda = o.nvda || []).push({ pagina: x.pagina, frase: s }); g.nvdaEndereco = true; } }
+    for (const f of [...x.lectura, ...x.tabulacion]) { const l = partes(String(f.frase || ''), leitor); if (l.includes('link') && l.some((q) => q === s || (q.length > 12 && q.endsWith('...') && s.startsWith(q.slice(0, -3))))) { f.indicio = 'endereco'; f.xpath = o.xpath; (o.nvda = o.nvda || []).push({ pagina: x.pagina, frase: s, ...(leitor === 'NVDA' ? {} : { leitor }) }); g.nvdaEndereco = true; } }
   }
 }
 function consolidar({ paginas, porPagina, sensibles, descartes, base, nvda, voiceover = null }) {
@@ -237,9 +239,9 @@ function consolidar({ paginas, porPagina, sensibles, descartes, base, nvda, voic
   const listaPatrones = [...patrones.values()].map((g, i) => ({ ...g, id: `G${String(++ng).padStart(3, '0')}`, uid: lu[i], huella: huellaDe(g.problemas.map((x) => porIdProblema.get(x))), motivos: [...g.motivos], reglas: [...g.reglas.values()], ocurrencias: [...g.ocurrencias.values()].sort((a, b) => b.paginas.length - a.paginas.length) }));
   for (const g of listaPatrones) for (const pid of g.problemas) porIdProblema.get(pid).patron = g.id;
 
-  // A leitura com NVDA entra antes das contagens: pode mudar a classe de uma ficha
+  // As leituras com NVDA e VoiceOver entram antes das contagens: pode mudar a classe de uma ficha
   const paginasDe = (l) => (l ? l.paginas.map((x) => ({ pagina: paginas.findIndex((p) => p.url === x.url || (p.mostrar && p.mostrar === x.url)), ...x, lectura: (x.lectura || []).map((f) => ({ ...f })), tabulacion: (x.tabulacion || []).map((f) => ({ ...f })) })).filter((x) => x.pagina >= 0) : []), nvdaPaginas = paginasDe(nvda), voPaginas = paginasDe(voiceover);
-  marcarEnderecos(listaPatrones, nvdaPaginas, paginas);
+  marcarEnderecos(listaPatrones, nvdaPaginas, paginas); marcarEnderecos(listaPatrones, voPaginas, paginas, 'VoiceOver');
 
   // 5c. Motores que faltaram e avisos de cada página: uma falha nunca pode parecer um resultado limpo
   const avisosPagina = porPagina.map((pp) => ({ pagina: pp.indice, qualweb: falhaQualweb(pp, paginas[pp.indice]), navegador: falhaNavegador(pp), avisos: pp.nav.avisos || [], limites: pp.nav.limites || [] })).filter((a) => a.qualweb || a.navegador || a.avisos.length || a.limites.length);

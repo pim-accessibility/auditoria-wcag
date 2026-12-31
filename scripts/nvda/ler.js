@@ -45,6 +45,7 @@ async function lerPagina({ page, nvda, C, teclas, mod, url }) {
   const resp = await page.goto(url, { waitUntil: 'load', timeout: 45000 }).catch((e) => { if (!/Timeout/i.test(e.message)) throw e; return null; });
   if (resp && resp.status() >= 400) return { url, erro: `HTTP ${resp.status()}` };
   await page.waitForTimeout(2000);
+  await require('../../src/cookies').tratar(page, { url }); // com o aviso aberto, o NVDA só lia o aviso
   const amb = { nvda, page, C, teclas, mod };
   await irParaConteudo(amb);
   const fim = Date.now() + LIMITES.ms;

@@ -5,8 +5,8 @@ const { indicioVO, leer, reais } = require('../src/motores/nvda'); const vo = re
 const P = require('../src/interface/publico/progresso');
 
 test('voiceover: indícios', () => {
-  for (const x of ['link', 'button', 'image', 'link image', 'border_top.gif image', 'edit text', 'visited link']) assert.strictEqual(indicioVO(x), 'sem-nome', x);
-  for (const x of ['link Ler mais', 'link Read more…', 'visited link here']) assert.strictEqual(indicioVO(x), 'nome-generico', x);
+  for (const x of ['link', 'button', 'image', 'link image', 'border_top.gif image', 'edit text', 'visited link', 'link 3 of 6', 'edit text blank']) assert.strictEqual(indicioVO(x), 'sem-nome', x);
+  for (const x of ['link Ler mais', 'link Read more…', 'visited link here', 'link Ler mais 2 of 6']) assert.strictEqual(indicioVO(x), 'nome-generico', x);
   for (const x of ['link image W3C logo', 'link Overview', 'heading level 1 Horário', 'Demo starts here', 'Guardar button', 'button Guardar', 'Read more about images']) assert.strictEqual(indicioVO(x), null, x);
   assert.strictEqual(semAjuda('You are currently on a link, inside of web content. To click this link, press Control-Option-Space.'), ''); assert.strictEqual(semAjuda('link Ajuda. You are currently on a link.'), 'link Ajuda');
 });
@@ -19,9 +19,9 @@ test('voiceover: pronto só em Mac, preparado e com permissão; diz sempre o que
   } finally { fs.rmSync(d, { recursive: true, force: true }); }
 });
 test('voiceover: lê a página, os títulos e o Tab, e recusa outra janela', async () => {
-  const falso = (frases) => { let i = -1, log = [], foco = 0; const dizer = (f) => { log = [f]; }; return { foco: () => foco, next: async () => { i = Math.min(i + 1, frases.length - 1); dizer(frases[i]); }, nextHeading: async () => dizer('Heading not found'), press: async () => { foco++; dizer(`link ${foco}`); }, clearSpokenPhraseLog: async () => { log = []; }, spokenPhraseLog: async () => log, lastSpokenPhrase: async () => log[log.length - 1] || '' }; };
+  const falso = (frases) => { let i = -1, log = [], foco = 0; const titulos = ['heading level 1 Horário', 'heading level 2 Fim']; const dizer = (f) => { log = [f]; }; return { foco: () => foco, next: async () => { i++; dizer(i < frases.length ? frases[i] : i % 2 ? '' : frases[frases.length - 1]); }, nextHeading: async () => dizer(titulos.shift() || 'Last heading heading level 2 Fim'), press: async () => { foco++; dizer(`link ${foco}`); }, clearSpokenPhraseLog: async () => { log = []; }, spokenPhraseLog: async () => log, lastSpokenPhrase: async () => log[log.length - 1] || '' }; };
   const ler = (frases) => { const v = falso(frases); return lerPagina({ voiceOver: v, tecla: 'Tab', pagina: { url: 'http://x.pt/' }, navegar: async () => {}, page: { on() {}, goto: async () => null, waitForTimeout: async () => {}, title: async () => 'T', url: () => 'http://x.pt/', frames: () => [], evaluate: async (fn) => (/innerText/.test(String(fn)) ? ['horário'] : /activeElement\.shadowRoot|getRootNode/.test(String(fn)) ? (v.foco() > 2 ? '1' : String(v.foco())) : null) } }); };
-  assert.deepStrictEqual(await ler(['heading level 1 Horário', 'link Ajuda']), { url: 'http://x.pt/', cortado: false, leitura: ['heading level 1 Horário', 'link Ajuda'], titulos: [], tab: ['link 1', 'link 2'] });
+  assert.deepStrictEqual(await ler(['heading level 1 Horário', 'link Ajuda']), { url: 'http://x.pt/', cortado: false, leitura: ['heading level 1 Horário', 'link Ajuda'], titulos: ['heading level 1 Horário', 'heading level 2 Fim'], tab: ['link 1', 'link 2'] });
   assert.match((await ler(['Finder', 'Trash'])).erro, /não chegou/);
 });
 test('voiceover: processo à parte recebe a sessão em memória; se parar, há sempre um motivo', async () => {
@@ -36,4 +36,10 @@ test('voiceover: resultado de um ficheiro ou em memória, e fase no ecrã', () =
   const r = leer({ version: null, paginas: [{ url: 'u', leitura: ['link'], tab: ['link Ler mais'], titulos: [] }] }, indicioVO); assert.deepStrictEqual([r.paginas[0].lectura[0].indicio, r.paginas[0].tabulacion[0].indicio], ['sem-nome', 'nome-generico']);
   assert.deepStrictEqual(reais({ nvda: null, voiceover: r }).map((x) => [x.nome, x.lidas.length]), [['VoiceOver', 1]]);
   const p = { fase: 'voiceover', i: 1, n: 2 }; assert.match(P.texto(p), /VoiceOver a página 1 de 2/); assert.strictEqual(P.estado(p, { vistas: 2, total: 2 }).estado, 'executar');
+});
+test('voiceover: ler o endereço de uma ligação sem nome conta como indício e fica na ficha desse elemento', () => {
+  const C = require('../src/consolidar'), x = '/html[1]/body[1]/a[1]', html = '<a href="/aviso-legal"></a>', cfg = (n) => JSON.parse(fs.readFileSync(path.join(__dirname, '../config', n), 'utf8'));
+  const res = { pagina: 0, herramienta: 'axe', regla: 'axe:link-name', codigoRegla: 'link-name', nombreRegla: 'link-name', act: null, criteriosPropios: ['2.4.4', '4.1.2'], veredicto: 'fallo', mensaje: 'm', elemento: { selector: null, html, xpath: x }, version: 'v' };
+  const d = C.consolidar({ paginas: [{ url: 'https://x.pt/', nombre: 'x', indice: 0 }], porPagina: [{ indice: 0, qw: { resultados: [], correctos: [], ejecucion: [] }, nav: { resultados: [res], correctos: [], ejecucion: [], xpaths: {}, medidas: {}, ayuda: [], avisos: [] } }], sensibles: cfg('reglas-sensibles.json'), descartes: cfg('descartes.json'), base: null, nvda: null, voiceover: leer({ paginas: [{ url: 'https://x.pt/', leitura: ['link aviso-legal 2 of 6', 'link Contactos'], tab: [], titulos: [] }] }, indicioVO) });
+  assert.strictEqual(d.resumen.voiceover.indicios, 1); assert.deepStrictEqual(d.patrones[0].ocurrencias[0].nvda, [{ pagina: 0, frase: 'aviso-legal', leitor: 'VoiceOver' }]);
 });

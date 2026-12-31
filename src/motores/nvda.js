@@ -10,9 +10,9 @@ const GENERICO = new RegExp(`(?:^|, )(?:link, (?:visited, )?${TEXTO}|${TEXTO}, (
 function indicioNVDA(frase) { const f = String(frase).replace(/\s+/g, ' ').replace(/[\s,]+$/, '').trim(); return SEM_NOME.test(f) || /\bunlabell?ed graphic\b/i.test(f) ? 'sem-nome' : GENERICO.test(f) ? 'nome-generico' : null; }
 // VoiceOver: o papel vem antes do nome («link Overview»), na língua do Mac. Uma imagem sem alternativa é lida pelo nome do ficheiro
 const PAPEL_VO = '(?:visited link|link|image|unlabell?ed image|button|edit text|text field|unticked,? tick ?box|ticked,? tick ?box|(?:un)?checked,? checkbox|(?:un)?selected,? radio button|pop-?up button|menu pop-?up(?: button)?|slider|(?:hiperligação|ligação|enlace)(?: visitad[ao])?|imagem|imagen|botão|botón|campo de texto)';
-const SEM_NOME_VO = new RegExp(`^${PAPEL_VO}(?:[\\s,]+${PAPEL_VO})*(?:[\\s,]+(?:dimmed|collapsed|expanded|required|blank|esbatido|recolhido|expandido))*$`, 'i');
+const SEM_NOME_VO = new RegExp(`^${PAPEL_VO}(?:[\\s,]+${PAPEL_VO})*(?:[\\s,]+(?:dimmed|collapsed|expanded|required|blank|esbatido|recolhido|expandido|\\d+ (?:of|de) \\d+))*$`, 'i');
 const FICHEIRO_VO = /(?:^|\s)\S+\.(?:gif|png|jpe?g|svg|webp|avif)(?:,?\s+(?:unlabell?ed\s+)?(?:image|imagem|imagen))$|^(?:image|imagem|imagen)\s+\S+\.(?:gif|png|jpe?g|svg|webp|avif)$/i;
-const GENERICO_VO = new RegExp(`^(?:(?:visited )?link|hiperligação|ligação|enlace)[\\s,]+${TEXTO}$`, 'i');
+const GENERICO_VO = new RegExp(`^(?:(?:visited )?link|hiperligação|ligação|enlace)[\\s,]+${TEXTO}(?:\\s+\\d+ (?:of|de) \\d+)?$`, 'i');
 function indicioVO(frase) { const f = String(frase).replace(/\s+/g, ' ').replace(/[\s,.]+$/, '').trim(); return SEM_NOME_VO.test(f) || FICHEIRO_VO.test(f) ? 'sem-nome' : GENERICO_VO.test(f) ? 'nome-generico' : null; }
 // Os leitores reais desta auditoria, pela ordem em que se apresentam
 const reais = (datos) => [['NVDA', datos.nvda], ['VoiceOver', datos.voiceover]].filter(([, d]) => d).map(([nome, dados]) => ({ nome, dados, lidas: (dados.paginas || []).filter((p) => !p.erro) }));

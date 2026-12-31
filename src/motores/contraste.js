@@ -116,13 +116,14 @@ function razoes(png, caja, b, info) {
   return { p90: p(0.1), mediana: p(0.5), minima: p(0), ...(hay ? { zona: 'texto' } : {}) };
 }
 
-// Corre na página: centra o primeiro elemento e esconde o texto dele e dos outros que se veem inteiros no mesmo ecrã.
+// Corre na página: leva o primeiro elemento ao ecrã e esconde o texto dele e dos outros que se veem inteiros no mesmo ecrã.
 // Ficam de fora os que se sobrepõem a outro do grupo e os que só ali estão tapados (por um cabeçalho fixo, por exemplo)
 const GRUPO = (info, ocultar, xs, vp) => {
   const out = [], nos = new Map(), caixas = [];
   for (const [i, x] of xs.entries()) {
     const e = window.__loc(x); if (!e || e.getRootNode() !== document) continue;
-    if (!i) e.scrollIntoView({ block: 'center', behavior: 'instant' });
+    // O primeiro fica perto do topo, abaixo de um cabeçalho fixo: os seguintes ocupam o resto do ecrã
+    if (!i) { e.scrollIntoView({ block: 'center', behavior: 'instant' }); window.scrollBy({ top: e.getBoundingClientRect().top - vp.height * 0.22, behavior: 'instant' }); }
     const r = e.getBoundingClientRect(); if (r.width < 2 || r.height < 2 || r.x < 0 || r.y < 0 || r.right > vp.width || r.bottom > vp.height) continue;
     const f = info(e, true); if (!f || f.motivo || !f.lineas.length) continue;
     const l = f.lineas.map((q) => [r.x + q.x, r.y + q.y, r.x + q.x + q.w, r.y + q.y + q.h]);
@@ -133,11 +134,13 @@ const GRUPO = (info, ocultar, xs, vp) => {
   window.__estilos = [...nos];
   return out.map(({ e, ...z }) => z);
 };
+// Pela ordem da página, para os que se veem juntos ficarem no mesmo grupo
+const ORDEM = (xs) => { const n = new Map(xs.map((x) => { try { return [x, window.__loc(x)]; } catch (e) { return [x, null]; } })); return xs.sort((a, b) => { const p = n.get(a), q = n.get(b); return !p || !q ? (p ? -1 : q ? 1 : 0) : p === q ? 0 : p.compareDocumentPosition(q) & 4 ? -1 : 1; }); };
 // Mapa xpath → resultado: uma fotografia por ecrã em vez de uma por elemento. O que não se puder medir em grupo fica para medirContraste
 async function comFoto(page, xpaths, avanza = () => {}) {
-  const out = new Map(), vp = page.viewportSize(); let resta = [...xpaths];
+  const out = new Map(), vp = page.viewportSize(); let resta = await page.evaluate(ORDEM, [...xpaths]).catch(() => [...xpaths]);
   while (resta.length) {
-    avanza(); const l = resta.slice(0, 80), primeiro = resta[0];
+    avanza(); const l = resta.slice(0, 150), primeiro = resta[0];
     try {
       const g = await page.evaluate(`${FONTE_COR}\n(${GRUPO})(${INFO}, ${OCULTAR}, ${JSON.stringify(l)}, ${JSON.stringify(vp)})`);
       if (g.length) {
