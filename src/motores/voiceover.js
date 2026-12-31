@@ -2,6 +2,7 @@
 // VoiceOver neste Mac: diz se está pronto a usar e lê as páginas num processo à parte (scripts/voiceover/ler.js).
 // A sessão de um login passa de um processo para o outro em memória, nunca pelo disco.
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const { fork } = require('child_process');
 const PASTA = path.join(__dirname, '../../scripts/voiceover');
@@ -12,8 +13,14 @@ const MOTIVOS = {
   preparar: 'Falta preparar o VoiceOver. No Terminal, na pasta da ferramenta: npm run preparar-voiceover',
   permissao: 'Falta uma permissão. Abra o Utilitário VoiceOver, escolha «Geral» e ative «Permitir que o VoiceOver seja controlado com AppleScript».'
 };
+// O Playwright não oferece o Chrome para testes em macOS 13, mas a versão do macOS 14 funciona a partir do 13.0.
+// Com PLAYWRIGHT_BROWSERS_PATH=0, o browser fica em scripts/voiceover/node_modules
+function ambiente({ versao = os.release(), arq = process.arch, env = process.env } = {}) {
+  const antigo = parseInt(versao, 10) === 22 ? { PLAYWRIGHT_HOST_PLATFORM_OVERRIDE: arq === 'arm64' ? 'mac14-arm64' : 'mac14' } : {};
+  return { ...antigo, ...env, PLAYWRIGHT_BROWSERS_PATH: '0' };
+}
 function estado({ plataforma = process.platform, pasta = PASTA, permissao = PERMISSAO } = {}) {
-  const falta = plataforma !== 'darwin' ? 'mac' : !fs.existsSync(path.join(pasta, 'node_modules/@guidepup/guidepup/package.json')) ? 'preparar' : !fs.existsSync(permissao) ? 'permissao' : null;
+  const falta = plataforma !== 'darwin' ? 'mac' : !fs.existsSync(path.join(pasta, 'node_modules/.preparado')) ? 'preparar' : !fs.existsSync(permissao) ? 'permissao' : null;
   return { disponivel: !falta, falta, motivo: falta && MOTIVOS[falta] };
 }
 
@@ -23,7 +30,7 @@ function ler(paginas, { avisar = () => {}, escrever = console.log, script = path
     let filho = null, fim = false, t = null, lidas = []; // o que já foi lido não se perde se o resto falhar
     const matar = () => { try { filho.kill('SIGTERM'); } catch (e) { /* já saiu */ } };
     const acabar = (r) => { if (fim) return; fim = true; clearTimeout(t); process.off('exit', matar); ok(r); };
-    try { filho = fork(script, ['--ipc'], { stdio: ['ignore', 'pipe', 'pipe', 'ipc'] }); } catch (e) { return ok({ erro: e.message, paginas: [] }); }
+    try { filho = fork(script, ['--ipc'], { stdio: ['ignore', 'pipe', 'pipe', 'ipc'], env: ambiente() }); } catch (e) { return ok({ erro: e.message, paginas: [] }); }
     process.on('exit', matar); // cancelar a auditoria também desliga o VoiceOver
     t = setTimeout(() => { matar(); acabar({ erro: 'O VoiceOver não terminou a tempo.', paginas: lidas }); }, prazo);
     for (const s of [filho.stdout, filho.stderr]) s.on('data', (d) => String(d).split('\n').filter((l) => l.trim()).forEach((l) => escrever(l)));
@@ -33,4 +40,4 @@ function ler(paginas, { avisar = () => {}, escrever = console.log, script = path
     filho.send({ paginas: paginas.map((p) => ({ url: p.url, nome: p.mostrar || p.url, login: p.login, almacenamiento: p.almacenamiento, manterCookies: p.manterCookies })) }, () => {});
   });
 }
-module.exports = { estado, ler };
+module.exports = { estado, ler, ambiente };

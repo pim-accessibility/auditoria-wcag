@@ -12,10 +12,10 @@ test('voiceover: indícios', () => {
   assert.strictEqual(semAjuda('You are currently on a link, inside of web content. To click this link, press Control-Option-Space.'), ''); assert.strictEqual(semAjuda('link Ajuda. You are currently on a link.'), 'link Ajuda');
 });
 test('voiceover: pronto só em Mac, preparado e com permissão; diz sempre o que falta', () => {
-  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'vo-')), f = path.join(d, 'sim'), g = path.join(d, 'node_modules/@guidepup/guidepup');
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'vo-')), f = path.join(d, 'sim'), g = path.join(d, 'node_modules');
   try {
     const e = (plataforma) => { const r = vo.estado({ plataforma, pasta: d, permissao: f }); assert.strictEqual(r.disponivel, !r.motivo); return r.falta; };
-    assert.strictEqual(e('win32'), 'mac'); assert.strictEqual(e('darwin'), 'preparar'); fs.mkdirSync(g, { recursive: true }); fs.writeFileSync(path.join(g, 'package.json'), '{}');
+    assert.strictEqual(e('win32'), 'mac'); assert.strictEqual(e('darwin'), 'preparar'); fs.mkdirSync(g, { recursive: true }); assert.strictEqual(e('darwin'), 'preparar', 'uma preparação a meio não conta'); fs.writeFileSync(path.join(g, '.preparado'), '');
     assert.strictEqual(e('darwin'), 'permissao'); fs.writeFileSync(f, ''); assert.strictEqual(e('darwin'), null);
   } finally { fs.rmSync(d, { recursive: true, force: true }); }
 });
@@ -46,4 +46,9 @@ test('voiceover: ler o endereço de uma ligação sem nome conta como indício e
   const res = { pagina: 0, herramienta: 'axe', regla: 'axe:link-name', codigoRegla: 'link-name', nombreRegla: 'link-name', act: null, criteriosPropios: ['2.4.4', '4.1.2'], veredicto: 'fallo', mensaje: 'm', elemento: { selector: null, html, xpath: x }, version: 'v' };
   const d = C.consolidar({ paginas: [{ url: 'https://x.pt/', nombre: 'x', indice: 0 }], porPagina: [{ indice: 0, qw: { resultados: [], correctos: [], ejecucion: [] }, nav: { resultados: [res], correctos: [], ejecucion: [], xpaths: {}, medidas: {}, ayuda: [], avisos: [] } }], sensibles: cfg('reglas-sensibles.json'), descartes: cfg('descartes.json'), base: null, nvda: null, voiceover: leer({ paginas: [{ url: 'https://x.pt/', leitura: ['link aviso-legal 2 of 6', 'link Contactos'], tab: [], titulos: [] }] }, indicioVO) });
   assert.strictEqual(d.resumen.voiceover.indicios, 1); assert.deepStrictEqual(d.patrones[0].ocurrencias[0].nvda, [{ pagina: 0, frase: 'aviso-legal', leitor: 'VoiceOver' }]);
+});
+test('voiceover: em macOS 13 usa o browser do 14, sempre numa pasta só sua', () => {
+  const a = (versao, arq) => vo.ambiente({ versao, arq, env: {} });
+  assert.deepStrictEqual(a('22.6.0', 'x64'), { PLAYWRIGHT_HOST_PLATFORM_OVERRIDE: 'mac14', PLAYWRIGHT_BROWSERS_PATH: '0' }); assert.strictEqual(a('22.6.0', 'arm64').PLAYWRIGHT_HOST_PLATFORM_OVERRIDE, 'mac14-arm64');
+  assert.deepStrictEqual(a('24.1.0', 'arm64'), { PLAYWRIGHT_BROWSERS_PATH: '0' });
 });
