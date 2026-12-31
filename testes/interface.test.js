@@ -261,6 +261,14 @@ test('página pública: a auditoria removida sai logo da tabela, não volta ao r
   await remover(); await ctx.route('**/relatorios/indice.json*', async (r) => { const x = await r.fetch(), d = await x.json(); d.auditorias = d.auditorias.filter((a) => a.id !== id); await r.fulfill({ json: d }); });
   await page.reload(); await aviso('^Auditoria removida\\.$'); assert.ok(await page.isHidden('#repor')); assert.deepStrictEqual(erros, []); await ctx.close();
 });
+test('página pública: mostra o relatório do auditor; sem ele, o automático', { timeout: 60000 }, async () => {
+  for (const auditor of [undefined, 'informe-es-auditor.html']) {
+    const ctx = await browser.newContext({ viewport: { width: 1366, height: 800 } }); await ctx.route('https://api.github.com/**', (r) => r.fulfill({ json: { workflow_runs: [] } })); await ctx.route('**/informe-es-auditor.html', (r) => r.fulfill({ contentType: 'text/html', body: RELATORIO }));
+    await ctx.route('**/relatorios/indice.json*', async (r) => { const x = await r.fetch(), d = await x.json(); d.auditorias[0].ficheiros.auditor = auditor; await r.fulfill({ json: d }); });
+    const page = await ctx.newPage(); await page.goto(`${srv.url}?auditoria=20270101-1000-a1b2c3`); await page.waitForSelector('#resultado .moldura');
+    assert.match(await page.getAttribute('.moldura', 'src'), auditor ? /informe-es-auditor\.html$/ : /informe-es\.html$/); assert.deepStrictEqual(await correrAxe(page), []); await ctx.close();
+  }
+});
 test('página pública: a tabela cabe sem deslocamento horizontal em qualquer largura', { timeout: 60000 }, async () => {
   for (const l of [320, 640, 768, 961, 1024, 1280, 1600]) {
     const { ctx, page } = await aberta(l, srv.url, '#historico tbody tr');

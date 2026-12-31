@@ -163,8 +163,8 @@
           <li><a class="botao" href="${base}${f.zip}" download="${nome}.zip">Transferir tudo (ZIP com HTML)</a></li>
           <li><a class="botao secundario" href="${base}${f.html}">Abrir o relatório automático</a></li>
         </ul>
-        ${f.auditor ? '' : `<h3>Relatório</h3>
-        <iframe class="moldura" title="Relatório de ${esc(a.projeto)}" src="${base}${f.html}"></iframe>`}
+        <h3>${f.auditor ? 'Relatório do auditor' : 'Relatório automático'}</h3>
+        <iframe class="moldura" title="${f.auditor ? 'Relatório do auditor' : 'Relatório automático'}: ${esc(a.projeto)}" src="${base}${f.auditor || f.html}"></iframe>
         <p class="ajuda">Identificador: ${esc(a.id)}</p>`;
       // As ligações externas do relatório (W3C) não abrem dentro da moldura: passam a abrir na página inteira
       if ($('.moldura')) $('.moldura').addEventListener('load', (e) => { try { e.target.contentDocument.querySelectorAll('a[href^="http"]').forEach((l) => { l.target = '_top'; }); } catch (x) { /* moldura inacessível */ } });
