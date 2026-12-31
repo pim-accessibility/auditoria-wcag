@@ -2,11 +2,7 @@
 // Interface local da ferramenta de auditoria. Sem bibliotecas externas.
 (() => {
   const $ = (s) => document.querySelector(s);
-  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const LINGUAS = { es: 'espanhol', pt: 'português' };
-  const ESTADOS = { 'em-curso': 'Em curso', concluida: 'Concluída', erro: 'Erro', cancelada: 'Cancelada', interrompida: 'Interrompida' };
-  const CRITERIOS = { 'con-errores': 'Com problemas confirmados', 'por-validar': 'Com situações por confirmar', 'revision-pendiente': 'Sem situações detetadas: falta a revisão manual', 'sin-errores-auto': 'Testes automáticos sem erros', 'sin-contenido': 'A ferramenta não encontrou o que testar: confirmar', 'no-testado': 'Não testado' };
-  const data = (iso) => (iso ? new Date(iso).toLocaleString('pt-PT', { dateStyle: 'short', timeStyle: 'short' }) : '');
+  const { esc, LINGUAS } = window.Comum;
 
   async function api(metodo, url, corpo, bruto) {
     const r = await fetch(url, { method: metodo, headers: { 'X-Auditoria': '1', ...(bruto ? { 'Content-Type': 'application/octet-stream' } : corpo ? { 'Content-Type': 'application/json' } : {}) }, body: bruto || (corpo ? JSON.stringify(corpo) : undefined) });
@@ -26,47 +22,31 @@
       const r = await api('GET', '/api/auditorias');
       auditorias = r.auditorias;
       $('#pasta-dados').textContent = `As auditorias ficam guardadas em ${r.dados}.`;
-      // Redesenhar a tabela não pode tirar o foco a quem está nela
-      const f = document.activeElement, b = $('#historico').contains(f) ? f : null;
       desenharHistorico();
-      if (b) ([...$('#historico').querySelectorAll('button')].find((x) => x.dataset.ver === b.dataset.ver && x.dataset.remover === b.dataset.remover) || $('#t-historico')).focus();
     } catch (e) { $('#historico').innerHTML = `<p class="mensagem erro">Não foi possível ler o histórico: ${esc(e.message)}</p>`; }
   }
-  function entradaTexto(a) {
-    const p = [];
-    if (a.entrada && a.entrada.ficheiros) p.push(`${a.entrada.ficheiros.tipo === 'zip' ? 'ZIP' : a.entrada.ficheiros.tipo === 'html' ? 'HTML' : 'Pasta'} ${a.entrada.ficheiros.nome} (${a.entrada.ficheiros.n} ${a.entrada.ficheiros.n === 1 ? 'ficheiro' : 'ficheiros'})`);
-    if (a.entrada && a.entrada.urls) p.push(...a.entrada.urls);
-    if (a.entrada && a.entrada.login) p.push('com login');
-    return p.join(' · ');
+  // O que a ficha não diz: de que ficheiro veio e se houve login
+  function nota(a) {
+    const e = a.entrada || {}, f = e.ficheiros;
+    return [f && `${f.tipo === 'zip' ? 'ZIP' : f.tipo === 'html' ? 'HTML' : 'Pasta'} ${f.nome} (${f.n} ${f.n === 1 ? 'ficheiro' : 'ficheiros'})`, e.login && 'Páginas com login'].filter(Boolean).join(' · ');
   }
-  const resumoCurto = (a) => (a.resumen ? `confirmados: ${(a.resumen.entradas || a.resumen.patrones).confirmado} · por confirmar: ${(a.resumen.entradas || a.resumen.patrones).validar} · descartados: ${a.resumen.patrones.descartado}` : '—');
-  // Partes da análise que falharam (resumen.incompleta): os critérios afetados não podem ser lidos como «sem erros»
+  const resumoCurto = (a) => `confirmados: ${(a.resumen.entradas || a.resumen.patrones).confirmado} · por confirmar: ${(a.resumen.entradas || a.resumen.patrones).validar}`;
   const incompleta = (a) => (a && a.resumen && a.resumen.incompleta) || null;
-  function avisoIncompleta(a) {
-    const i = incompleta(a); if (!i) return '';
-    const nomes = (l) => l.map((k) => (a.nomesPaginas || [])[k] || `página ${k + 1}`).map(esc).join('; ');
-    const linhas = [];
-    if ((i.paginas || []).length) linhas.push(`Páginas não analisadas: ${nomes(i.paginas)}.`);
-    if ((i.qualweb || []).length) linhas.push(`Sem resultados do QualWeb: ${nomes(i.qualweb)}.`);
-    if ((i.navegador || []).length) linhas.push(`Sem resultados do navegador (axe-core e Playwright): ${nomes(i.navegador)}.`);
-    if (i.avisos) linhas.push(`Verificações com aviso: ${esc(i.avisos)}.`);
-    return `<div class="mensagem erro" id="aviso-incompleta"><p><strong>Auditoria incompleta.</strong> Parte dos testes automáticos não correu ou não terminou, por isso podem faltar problemas. O detalhe está no relatório. Repita a auditoria ou teste essas páginas à mão.</p>${linhas.length ? `<ul>${linhas.map((l) => `<li>${l}</li>`).join('')}</ul>` : ''}</div>`;
+  // Primeiro a auditoria em curso, depois as guardadas
+  function linhas() {
+    const t = emCurso && !emCurso.local && emCurso.tipo === 'auditoria' ? emCurso : null;
+    const l = t ? [{ chave: 'em-curso', nome: t.projeto, inicio: t.inicio, fim: null, atualizada: t.atualizada || t.inicio, paginas: t.paginas ? { feitas: t.paginas.feitas, total: t.paginas.total } : null, ...window.Progresso.estado(t.progresso, t.paginas) }] : [];
+    return [...l, ...auditorias.filter((a) => a.estado !== 'em-curso').map((a) => ({ chave: a.id, a, nome: a.projeto, ...window.Acompanhar.daFicha(a.fichas[0]) }))];
   }
   function desenharHistorico() {
-    if (!auditorias.length) { $('#historico').innerHTML = '<p>Ainda não há auditorias.</p>'; return; }
-    $('#historico').innerHTML = `<div class="tabela" role="region" aria-labelledby="cap-historico" tabindex="0"><table>
-      <caption id="cap-historico">Auditorias guardadas (${auditorias.length}), da mais recente para a mais antiga</caption>
-      <thead><tr><th scope="col">Data</th><th scope="col">Projeto</th><th scope="col">O que foi analisado</th><th scope="col">Estado</th><th scope="col">Problemas distintos</th><th scope="col">Ação</th></tr></thead>
-      <tbody>${auditorias.map((a) => `<tr>
-        <td>${esc(data(a.criada))}</td><th scope="row">${esc(a.projeto)}</th><td>${esc(entradaTexto(a))}</td>
-        <td class="estado estado-${esc(a.estado)}">${esc(ESTADOS[a.estado] || a.estado)}${incompleta(a) ? ' (incompleta)' : ''}</td><td>${esc(resumoCurto(a))}</td>
-        <td><button type="button" class="botao secundario pequeno" data-ver="${esc(a.id)}">Ver resultado<span class="visualmente-oculto"> de ${esc(a.projeto)}, ${esc(data(a.criada))}</span></button>
-          <button type="button" class="botao secundario pequeno" data-remover="${esc(a.id)}">Remover<span class="visualmente-oculto"> ${esc(a.projeto)}, ${esc(data(a.criada))}</span></button></td></tr>`).join('')}</tbody></table></div>
-      <button type="button" class="botao secundario" data-remover="todas">Remover todas</button>`;
+    const l = linhas(), n = auditorias.filter((a) => a.estado !== 'em-curso').length;
+    window.Comum.tabela($('#historico'), l, n, `${n} ${n === 1 ? 'auditoria guardada' : 'auditorias guardadas'}${l.length > n ? ' e 1 em curso' : ''}, da mais recente para a mais antiga`);
   }
+  setInterval(() => { if (!document.hidden) window.Comum.duracoes(linhas()); }, 5000);
   $('#historico').addEventListener('click', async (e) => {
-    const b = e.target.closest('[data-ver]'); if (!b) return;
-    try { mostrarResultado(await api('GET', `/api/auditorias/${encodeURIComponent(b.dataset.ver)}`), true); } catch (x) { mostrarMensagem(`Não foi possível abrir a auditoria: ${x.message}`, true); }
+    const x = e.target.closest('a[href^="?auditoria="]'); if (!x || e.metaKey || e.ctrlKey || e.shiftKey) return;
+    e.preventDefault(); const id = new URLSearchParams(x.getAttribute('href')).get('auditoria');
+    try { const a = await api('GET', `/api/auditorias/${encodeURIComponent(id)}`); history.replaceState(null, '', `?auditoria=${encodeURIComponent(id)}`); mostrarResultado(a, true); } catch (y) { mostrarMensagem(`Não foi possível abrir a auditoria: ${y.message}`, true); }
   });
 
   // ---------- remover auditorias guardadas
@@ -78,7 +58,7 @@
     $('#d-confirmar').innerHTML = '<p>Apaga do computador os relatórios, as capturas, a cópia dos ficheiros analisados e as suas anotações dos testes manuais. Não é possível recuperar.</p>';
     $('#confirmar-sim').onclick = async () => {
       $('#confirmar').close(); let feitas = 0, erro = null;
-      for (const a of alvo) { try { await api('DELETE', `/api/auditorias/${encodeURIComponent(a.id)}`); feitas++; window.Validacao.armazem.apagar(a.id).catch(() => {}); if (atual && atual.id === a.id) { atual = null; $('#sec-resultado').hidden = true; $('#resultado').innerHTML = ''; } } catch (x) { erro = x.message; } }
+      for (const a of alvo) { try { await api('DELETE', `/api/auditorias/${encodeURIComponent(a.id)}`); feitas++; window.Validacao.armazem.apagar(a.id).catch(() => {}); if (atual && atual.id === a.id) { atual = null; history.replaceState(null, '', '/'); $('#sec-resultado').hidden = true; $('#resultado').innerHTML = ''; } } catch (x) { erro = x.message; } }
       await carregarHistorico();
       mostrarMensagem(`${feitas === 1 ? 'Auditoria removida.' : `${feitas} auditorias removidas.`}${erro ? ` ${erro}` : ''}`, !!erro);
       $('#t-historico').focus();
@@ -88,51 +68,23 @@
   $('#confirmar-nao').addEventListener('click', () => $('#confirmar').close());
 
   let atual = null;
-  function mostrarResultado(a, focar) {
+  // O resultado é o da página do GitHub (site/comum.js). Só «Mais opções» é da versão instalada
+  function mostrarResultado(a, focar, lingua) {
     atual = a;
-    const s = a.resumen;
-    const base = `/historico/${encodeURIComponent(a.id)}/`;
-    const linguas = ['es', 'pt'].map((l) => {
-      const r = (a.relatorios || {})[l];
-      if (!r) return a.estado === 'concluida' ? `<div class="relatorio-lingua"><h3>Relatório em ${LINGUAS[l]}</h3><p>Ainda não foi gerado.</p><button type="button" class="botao secundario pequeno" data-regenerar="${l}">Gerar o relatório em ${LINGUAS[l]}</button></div>` : '';
-      return `<div class="relatorio-lingua"><h3>Relatório em ${LINGUAS[l]}</h3><ul class="acoes">
-        ${r.auditor ? `<li><a class="ligacao-botao" href="${base}${r.auditor}" target="_blank" rel="noopener">Rever e criar o relatório final<span class="visualmente-oculto"> em ${LINGUAS[l]}</span>&nbsp;(abre num novo separador)</a></li>` : ''}
-        ${r.html ? `<li><a class="ligacao-botao" href="${base}${r.html}" target="_blank" rel="noopener">Abrir o relatório ${r.auditor ? 'automático' : 'HTML'}<span class="visualmente-oculto"> em ${LINGUAS[l]}</span>&nbsp;(abre num novo separador)</a></li>` : ''}
-        ${r.pdf ? `<li><a class="ligacao-botao" href="${base}${r.pdf}?descarregar" download>Descarregar PDF<span class="visualmente-oculto"> em ${LINGUAS[l]}</span></a></li>` : ''}
-        ${r.anexos ? `<li><a class="ligacao-botao" href="${base}${r.anexos}?descarregar" download>Descarregar anexos em PDF<span class="visualmente-oculto"> em ${LINGUAS[l]}</span></a></li>` : ''}
-        ${r.xlsx ? `<li><a class="ligacao-botao" href="${base}${r.xlsx}?descarregar" download>Descarregar Excel<span class="visualmente-oculto"> em ${LINGUAS[l]}</span></a></li>` : ''}
-        <li><button type="button" class="botao secundario pequeno" data-regenerar="${l}">Voltar a gerar<span class="visualmente-oculto"> o relatório em ${LINGUAS[l]}</span></button></li></ul></div>`;
-    }).join('');
-    $('#resultado').innerHTML = `
-      <p><strong>${esc(a.projeto)}</strong> · ${esc(data(a.criada))} · <span class="estado estado-${esc(a.estado)}">${esc(ESTADOS[a.estado] || a.estado)}</span></p>
-      <p class="sec">${esc(entradaTexto(a))}</p>
-      ${a.estado === 'erro' ? `<p class="mensagem erro">A auditoria terminou com um erro: ${esc(a.erro || 'ver o registo')}. O registo completo está em auditoria.log, na pasta da auditoria.</p>` : ''}
-      ${a.estado === 'cancelada' || a.estado === 'interrompida' ? '<p class="mensagem erro">A auditoria não chegou ao fim. Inicie-a de novo para obter resultados.</p>' : ''}
-      ${avisoIncompleta(a)}
-      ${s ? `<h3>Problemas distintos</h3><dl class="resumo">
-        <div><dt>Problemas confirmados pela ferramenta</dt><dd>${(s.entradas || s.patrones).confirmado}</dd></div>
-        <div><dt>Situações por confirmar</dt><dd>${(s.entradas || s.patrones).validar}</dd></div>${s.entradas && s.entradas.alarmes ? `<div><dt>Prováveis falsos alarmes</dt><dd>${s.entradas.alarmes}</dd></div>` : ''}
-        <div><dt>Descartados</dt><dd>${s.patrones.descartado}</dd></div>
-        <div><dt>Páginas analisadas</dt><dd>${s.paginas}</dd></div></dl>
-        <p>Por página: ${s.problemas.confirmado} confirmados, ${s.problemas.validar} por confirmar e ${s.problemas.descartado} descartados, a partir de ${s.resultadosBrutos} resultados das ferramentas.</p>
-        <h3>Critérios WCAG 2.2 A/AA (55)</h3><ul>${Object.entries(s.criterios).map(([k, v]) => `<li>${esc(CRITERIOS[k] || k)}: ${v}</li>`).join('')}</ul>
-        <p class="sec">Nenhum critério é marcado como conforme: a decisão final é do auditor.</p>` : ''}
-      ${a.evidencias && a.evidencias.total ? `<p>Evidências: ${a.evidencias.guardadas} capturas de ecrã guardadas (${a.evidencias.total - a.evidencias.guardadas} elementos não estavam visíveis).</p>` : ''}
-      ${s && s.paginasFalhadas ? `<p class="mensagem erro">Páginas não analisadas: ${s.paginasFalhadas}. O motivo está no início do relatório.</p>` : ''}
-      ${a.validacao ? `<h3>Testes manuais</h3><p>Faça os testes manuais, aponte os erros e gere o relatório final com tudo junto.</p><p><a class="botao" href="validar.html?auditoria=${encodeURIComponent(a.id)}">Fazer os testes manuais</a></p>` : ''}
-      ${linguas}
-      ${(() => { // O relatório do auditor; as auditorias antigas só têm o automático
-        const l = [a.idioma, 'es', 'pt'].find((x) => ((a.relatorios || {})[x] || {}).html); if (!l) return ''; const r = a.relatorios[l], nome = r.auditor ? 'Rever e criar o relatório final' : 'Relatório automático';
-        return `<h3>${nome}</h3><iframe class="moldura" title="${nome}: ${esc(a.projeto)}, em ${LINGUAS[l]}" src="${base}${r.auditor || r.html}"></iframe>`; })()}
-      ${a.ultimaRegeneracao && a.ultimaRegeneracao.estado === 'erro' ? `<p class="mensagem erro">A última regeneração falhou: ${esc(a.ultimaRegeneracao.erro || '')}</p>` : ''}
-      <p class="ajuda">Voltar a gerar usa os resultados guardados e a configuração atual de regras sensíveis e descartes; não repete a análise.</p>
-      <p class="sec">Pasta da auditoria: ${esc(a.pasta)}</p>`;
-    const moldura = $('#resultado .moldura');
-    // As ligações externas (W3C) não abrem dentro da moldura
-    if (moldura) moldura.addEventListener('load', () => { try { moldura.contentDocument.querySelectorAll('a[href^="http"]').forEach((x) => { x.target = '_blank'; x.rel = 'noopener'; }); } catch (e) { /* inacessível */ } });
-    $('#sec-resultado').hidden = false;
+    const base = `/historico/${encodeURIComponent(a.id)}/`, f = a.fichas.find((x) => x.idioma === lingua) || a.fichas[0], s = a.resumen, ev = a.evidencias || {};
+    const linguas = ['es', 'pt'].map((l) => (l !== f.idioma && a.fichas.some((x) => x.idioma === l) ? `<button type="button" class="botao secundario pequeno" data-lingua="${l}">Ver em ${LINGUAS[l]}</button>`
+      : `<button type="button" class="botao secundario pequeno" data-regenerar="${l}">${l === f.idioma && f.ficheiros.html ? 'Voltar a gerar' : 'Gerar'} em ${LINGUAS[l]}</button>`)).map((x) => `<li>${x}</li>`).join('');
+    const mais = `<details id="mais-opcoes"><summary>Mais opções</summary>
+      ${s ? `<ul class="acoes">${linguas}</ul><p class="ajuda">Gerar usa os resultados guardados e a configuração atual. Não repete a análise.</p>
+      <p>Por página: ${s.problemas.confirmado} confirmados, ${s.problemas.validar} por confirmar e ${s.problemas.descartado} descartados, a partir de ${s.resultadosBrutos} resultados das ferramentas. Problemas distintos descartados: ${s.patrones.descartado}.</p>` : ''}
+      ${ev.total ? `<p>Capturas guardadas: ${ev.guardadas} de ${ev.total}. Nas outras, o elemento não estava visível.</p>` : ''}
+      <p>Pasta da auditoria: ${esc(a.pasta)}</p></details>`;
+    $('#resultado').innerHTML = `${a.ultimaRegeneracao && a.ultimaRegeneracao.estado === 'erro' ? `<p class="mensagem erro">A última geração do relatório falhou: ${esc(a.ultimaRegeneracao.erro || '')}</p>` : ''}${window.Comum.resultado(f, { base, nota: nota(a), mais })}`;
+    window.Comum.moldura($('#resultado'));
+    $('#sec-resultado').hidden = false; document.title = `${a.projeto} · Auditoria WCAG 2.2 A/AA`;
     if (focar) $('#t-resultado').focus();
   }
+  $('#resultado').addEventListener('click', (e) => { const b = e.target.closest('[data-lingua]'); if (b && atual) mostrarResultado(atual, true, b.dataset.lingua); });
   $('#resultado').addEventListener('click', async (e) => {
     const b = e.target.closest('[data-regenerar]'); if (!b || !atual) return;
     if (emCurso) { anunciar('Já há um trabalho em curso. Espere que termine.'); return; }
@@ -148,6 +100,7 @@
     const b = $('#barra'), v = window.Progresso.valor(p, b.hasAttribute('value') ? b.value : 0);
     if (v == null) { b.removeAttribute('value'); } else { b.max = 100; b.value = v; }
     const a = window.Progresso.anuncio(p, t); if (a) anunciar(a);
+    if (t && !t.local) { t.paginas = window.Progresso.paginasDe(p) || t.paginas; t.atualizada = new Date().toISOString(); desenharHistorico(); }
   }
   function mostrarProgresso(t, focar) {
     emCurso = t;
@@ -160,7 +113,7 @@
     if (focar) $('#t-progresso').focus();
   }
   function esconderProgresso() {
-    emCurso = null;
+    emCurso = null; desenharHistorico();
     $('#sec-progresso').hidden = true;
     $('#iniciar').removeAttribute('aria-disabled');
     $('#registo').textContent = '';
@@ -174,10 +127,10 @@
     const livre = !foco || foco === document.body || foco === $('#principal') || $('#sec-progresso').contains(foco);
     if (!emCurso || !emCurso.local) esconderProgresso();
     const nome = f.tipo === 'regenerar' ? `Geração dos relatórios em ${LINGUAS[f.idioma]}` : 'Auditoria';
-    const res = f.auditoria && f.auditoria.resumen ? ` ${resumoCurto(f.auditoria)}.` : '';
+    const res = f.estado === 'concluida' && f.auditoria && f.auditoria.resumen ? ` ${resumoCurto(f.auditoria)}.` : '';
     anunciar(f.estado === 'concluida' ? `${nome} concluída${incompleta(f.auditoria) ? ', mas incompleta: parte dos testes não correu' : ''}.${res}` : f.estado === 'cancelada' ? `${nome} cancelada.` : f.estado === 'interrompida' ? `${nome} interrompida.` : `${nome} terminou com um erro.`);
     // Quem está a consultar outra auditoria fica onde está; a nova aparece na lista
-    if (f.auditoria && !(noResultado && atual && atual.id !== f.auditoria.id)) mostrarResultado(f.auditoria, livre || noResultado);
+    if (f.auditoria && !(noResultado && atual && atual.id !== f.auditoria.id)) mostrarResultado(f.auditoria, livre || noResultado, f.tipo === 'regenerar' ? f.idioma : undefined);
     else if (livre) $('#t-historico').focus();
     carregarHistorico();
   }
@@ -215,6 +168,7 @@
     try {
       const r = await api('GET', '/api/estado');
       $('#versao').textContent = `· versão ${r.versao}`;
+      const vo = r.voiceover; if (vo) { $('#voiceover').disabled = !vo.disponivel; if (!vo.disponivel) { $('#voiceover').checked = false; $('#ajuda-voiceover').textContent = vo.motivo; } }
       if (r.trabalho) { mostrarProgresso(r.trabalho, false); $('#registo').textContent = ''; r.linhas.forEach(juntarRegisto); }
     } catch (e) { /* servidor ainda a arrancar */ }
   }
@@ -227,6 +181,7 @@
   }
   function mostrarErros(lista) {
     const ul = $('#lista-erros');
+    if (lista.some((x) => ['pasta', 'paginas'].includes(x.campo))) $('#mais-ficheiros').open = true;
     for (const { campo, texto } of lista) {
       const el = campo && document.getElementById(campo); // sem campo: erro do servidor, não de um campo
       const id = `erro-${campo}`;
@@ -276,20 +231,21 @@
     e.preventDefault();
     limparErros(); if ($('#info-ficheiro').className) { $('#info-ficheiro').textContent = ''; $('#info-ficheiro').className = ''; }
     if (emCurso) { mostrarErros([{ campo: null, texto: 'Já há um trabalho em curso. Espere que termine ou cancele-o.' }]); return; }
-    const urls = $('#urls').value.split(/\s*\n\s*/).map((s) => s.trim()).filter(Boolean);
-    const ficheiro = $('#ficheiro').files[0] || null;
-    const pasta = [...$('#pasta').files];
-    const jsonPaginas = $('#paginas').files[0] || null;
+    const deUrls = origem() === 'urls'; // só conta a origem escolhida
+    const urls = deUrls ? $('#urls').value.split(/\s+/).filter(Boolean).map((u) => (/^[a-z][a-z0-9+.-]*:\/\//i.test(u) ? u : `https://${u}`)) : [];
+    const ficheiro = deUrls ? null : $('#ficheiro').files[0] || null;
+    const pasta = deUrls ? [] : [...$('#pasta').files];
+    const jsonPaginas = deUrls ? null : $('#paginas').files[0] || null;
     const erros = [];
     const maus = urls.filter((u) => { try { return !/^https?:$/.test(new URL(u).protocol); } catch (x) { return true; } });
-    if (maus.length) erros.push({ campo: 'urls', texto: `URL inválido: ${maus[0]}. Use endereços que comecem por https:// ou http://.` });
-    if (!urls.length && !ficheiro && !pasta.length) erros.push({ campo: 'urls', texto: 'Indique pelo menos um URL, ou carregue um ficheiro ZIP ou HTML, ou uma pasta.' });
+    if (maus.length) erros.push({ campo: 'urls', texto: `O endereço «${maus[0]}» não é válido. Exemplo: https://www.exemplo.pt/` });
+    if (deUrls && !urls.length) erros.push({ campo: 'urls', texto: 'Escreva pelo menos um endereço.' });
+    if (!deUrls && !ficheiro && !pasta.length) erros.push({ campo: 'ficheiro', texto: 'Escolha um ficheiro HTML ou ZIP, ou uma pasta.' });
     if (ficheiro && pasta.length) erros.push({ campo: 'pasta', texto: 'Escolha um ficheiro ou uma pasta, não os dois.' });
     if (ficheiro && !/\.(zip|html?)$/i.test(ficheiro.name)) erros.push({ campo: 'ficheiro', texto: 'O ficheiro tem de ser ZIP ou HTML.' });
     else if (ficheiro && !/\.zip$/i.test(ficheiro.name)) { const r = await validarHtml(ficheiro); if (r.erro) erros.push({ campo: 'ficheiro', texto: r.erro }); if (emCurso) return; }
-    const comLogin = $('#login').checked, loginUrl = $('#login-url').value.trim();
-    if (comLogin && !urls.length && (ficheiro || pasta.length)) erros.push({ campo: 'urls', texto: 'O login só se usa com endereços. Indique pelo menos um URL da área privada.' });
-    if (comLogin && loginUrl) { let ok = false; try { ok = /^https?:$/.test(new URL(loginUrl).protocol); } catch (x) { /* inválido */ } if (!ok) erros.push({ campo: 'login-url', texto: 'O endereço da página de login é inválido. Tem de começar por https:// ou http://.' }); }
+    const comLogin = deUrls && $('#login').checked, loginUrl = $('#login-url').value.trim();
+if (comLogin && loginUrl) { let ok = false; try { ok = /^https?:$/.test(new URL(loginUrl).protocol); } catch (x) { /* inválido */ } if (!ok) erros.push({ campo: 'login-url', texto: 'O endereço da página de login é inválido. Tem de começar por https:// ou http://.' }); }
     let paginas = null;
     if (jsonPaginas) {
       try { paginas = JSON.parse(await jsonPaginas.text()); if (!Array.isArray(paginas.paginas)) throw new Error(); } catch (x) { erros.push({ campo: 'paginas', texto: 'A lista de vistas não é um JSON válido com a propriedade «paginas».' }); }
@@ -309,7 +265,7 @@
         nomeEntrada = (pasta[0].webkitRelativePath || '').split('/')[0] || null;
       }
       atualizarProgresso({ fase: 'inicio' });
-      const { id } = await api('POST', '/api/auditorias', { urls, subida, nomeEntrada, paginas, idioma, projeto, login: comLogin ? { url: loginUrl } : null, evidencias: $('#evidencias').checked, leitor: $('#leitor').checked });
+      const { id } = await api('POST', '/api/auditorias', { urls, subida, nomeEntrada, paginas, idioma, projeto, login: comLogin ? { url: loginUrl } : null, evidencias: $('#evidencias').checked, leitor: $('#leitor').checked, voiceover: $('#voiceover').checked });
       if (emCurso && emCurso.local) { emCurso.id = id; emCurso.local = false; } // o evento «estado» pode ter-se perdido
     } catch (x) {
       if (emCurso && emCurso.local) esconderProgresso();
@@ -319,6 +275,10 @@
     }
   });
 
+  const origem = () => $('input[name="origem"]:checked').value;
+  const verOrigem = () => { for (const c of ['urls', 'ficheiro']) $(`#campo-${c}`).hidden = origem() !== c; };
+  for (const x of document.querySelectorAll('input[name="origem"]')) x.addEventListener('change', () => { limparErros(); verOrigem(); });
+  verOrigem(); // o browser pode repor a escolha ao recarregar
   $('#login').addEventListener('change', () => { $('#login-opcoes').hidden = !$('#login').checked; });
   $('#login-opcoes').hidden = !$('#login').checked; // o browser pode repor a caixa ao recarregar
   $('#login-continuar').addEventListener('click', async () => {

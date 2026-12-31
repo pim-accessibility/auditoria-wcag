@@ -70,8 +70,9 @@ test('auditoria: um site bloqueado nunca gera resultados', { timeout: 120000 }, 
 test('complementares: assinala cada caso, não inventa casos e nunca confirma', { timeout: 240000 }, async () => {
   const nv = path.join(tmp, 'nvda.json');
   fs.writeFileSync(nv, JSON.stringify({ version: '2026.1', paginas: [{ url: `${base}/casos`, leitura: ['heading, level 1, Título 1', 'button'], tab: ['link, Ajuda'], titulos: ['Título 1, heading, level 1'] }, { url: `${base}/limpa`, erro: 'teste' }] }));
+  const vo = path.join(tmp, 'vo.json'); fs.writeFileSync(vo, JSON.stringify({ version: '1', paginas: [{ url: `${base}/casos`, leitura: ['heading level 1 Título 1', 'button', 'link Ler mais'], tab: [], titulos: [] }] }));
   const dir = path.join(tmp, 't3'), pub = path.join(tmp, 'pub3');
-  const f = await executar({ pedido: { id: novoId(), urls: [`${base}/casos`, `${base}/limpa`], projeto: 'Casos', idioma: 'es', leitor: true, nvda: true }, trabalho: dir, publicar: pub, nvda: nv });
+  const f = await executar({ pedido: { id: novoId(), urls: [`${base}/casos`, `${base}/limpa`], projeto: 'Casos', idioma: 'es', leitor: true, nvda: true, voiceover: true }, trabalho: dir, publicar: pub, nvda: nv, voiceover: vo });
   assert.strictEqual(f.estado, 'concluida', f.erro);
   const r = JSON.parse(fs.readFileSync(path.join(dir, 'resultados.json')));
   const regras = (i) => new Set(r.registro.filter((x) => x.pagina === i && x.herramienta === 'playwright').map((x) => x.codigoRegla));
@@ -83,6 +84,9 @@ test('complementares: assinala cada caso, não inventa casos e nunca confirma', 
   assert.deepStrictEqual(r.criterios.filter((c) => c.estado === 'no-testado').map((c) => c.id), ['2.3.1', '3.2.6', '3.3.1', '3.3.7', '1.2.4', '3.3.3', '3.3.4', '4.1.3']); // 3.2.6: sem ligações de ajuda nas páginas de teste; 3.3.1: só há um lembrete; os outros: a regra só pede verificação manual, não avalia
   assert.strictEqual(r.escalas[0].vistas.length, 4); assert.ok(r.teclados[0].pasos.length >= 9); assert.ok(r.teclados[0].pasos.some((p) => p.nombre === 'Depois'));
   assert.strictEqual(r.resumen.nvda.paginas, 1); assert.strictEqual(r.resumen.nvda.indicios, 1);
+  assert.deepStrictEqual([f.resumen.voiceover.paginas, f.resumen.voiceover.indicios], [1, 2]);
+  const folhas = new (require('exceljs').Workbook)(); await folhas.xlsx.readFile(path.join(pub, 'informe-es.xlsx')); for (const n of ['NVDA', 'VoiceOver']) assert.ok(folhas.getWorksheet(n), n);
+  assert.match(fs.readFileSync(path.join(pub, 'informe-es.html'), 'utf8'), /VoiceOver leyó 1 página .*Sin lectura con VoiceOver en/s);
   assert.ok(fs.existsSync(path.join(pub, 'evidencias', 'p01-9002.jpg')));
   const h = fs.readFileSync(path.join(pub, 'informe-es.html'), 'utf8'); for (const x of ['id="resumen"', 'id="confirmados"', 'id="confirmar"', 'id="criterios"', 'id="detalle"', 'id="pruebas"', 'id="conclusion"', 'Teclado', 'Ampliación', 'Lector de pantalla']) assert.ok(h.includes(x), x); assert.doesNotMatch(h, /undefined/);
 });

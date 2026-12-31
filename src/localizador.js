@@ -17,6 +17,7 @@ const FONTE = `(function () {
 function andar(segmentos, entrar) {
   let raiz = document;
   for (let i = 0; i < segmentos.length; i++) {
+    if (!segmentos[i].startsWith('/')) return { el: null, resto: [] }; // elemento de um aviso já fechado
     let e = null, em = raiz;
     for (const passo of segmentos[i].split('/').slice(1)) {
       const m = /^(.+)\[(\d+)\]$/.exec(passo); if (!m) return { el: null, resto: [] };

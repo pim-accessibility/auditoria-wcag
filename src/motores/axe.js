@@ -11,10 +11,13 @@ const PREPARAR = `${FUENTE}\n;axe.configure({ allowedOrigins: ['<unsafe_all_orig
 const limite = (p, ms) => { let t; return Promise.race([p, new Promise((_, no) => { t = setTimeout(() => no(new Error('sem resposta')), ms); })]).finally(() => clearTimeout(t)); };
 const endereco = (f) => { const u = f.url(); try { const x = new URL(u); return /^https?:$/.test(x.protocol) ? x.origin + x.pathname : u.slice(0, 120); } catch (e) { return u.slice(0, 120) || '(sem endereço)'; } };
 
-async function correrAxe(page) {
+// «dentro»: localizador de um elemento, para analisar só essa parte
+async function correrAxe(page, dentro = null) {
   const avisos = [], principal = page.mainFrame();
   await principal.evaluate(PREPARAR);
-  const marcos = page.frames().filter((f) => f !== principal), com = [];
+  let marcos = page.frames().filter((f) => f !== principal); const com = [];
+  // Só uma parte da página: contam apenas os iframes que estão lá dentro
+  if (dentro) { const l = await Promise.all(marcos.map(async (f) => { try { let t = f; while (t.parentFrame() !== principal) t = t.parentFrame(); return await limite((await t.frameElement()).evaluate((e, x) => { const z = window.__loc(x); for (let n = e; n; n = n.parentElement || n.getRootNode().host) if (n === z) return true; return false; }, dentro), 5000); } catch (e) { return false; } })); marcos = marcos.filter((f, i) => l[i]); }
   // Um iframe sem área visível não tem conteúdo para analisar
   const visivel = async (f) => { try { const e = await f.frameElement(); return await e.evaluate((x) => { const r = x.getBoundingClientRect(); return r.width > 1 && r.height > 1 && x.checkVisibility({ visibilityProperty: true }); }); } catch (e) { return false; } };
   const falhou = async (f, porque, src) => { if (await visivel(f)) avisos.push(`axe: iframe não analisado (${porque}): ${endereco(src ? { url: () => src } : f)}`); };
@@ -23,12 +26,12 @@ async function correrAxe(page) {
   await Promise.all(marcos.map(async (f) => { try {
     if (await limite(porCarregar(f), 5000)) { const src = await (await f.frameElement()).evaluate((e) => e.src || ''); return await falhou(f, 'não carregou', src); }
     await limite(f.evaluate(PREPARAR), 10000); com.push(f); } catch (e) { await falhou(f, String(e.message).split('\n')[0].slice(0, 60)); } }));
-  const correr = (iframes) => page.evaluate(async ({ tags, iframes }) => {
-    const res = await window.axe.run(document, { runOnly: { type: 'tag', values: tags }, iframes, pingWaitTime: 2000 });
+  const correr = (iframes) => page.evaluate(async ({ tags, iframes, dentro }) => {
+    const res = await window.axe.run((dentro && window.__loc(dentro)) || document, { runOnly: { type: 'tag', values: tags }, iframes, pingWaitTime: 2000 });
     const nodo = (n) => ({ target: n.target, html: n.html, mensaje: n.failureSummary || '', datos: (n.any[0] && n.any[0].data) || null });
     const g = (l) => l.map((x) => ({ id: x.id, impacto: x.impact, nodos: x.nodes.map(nodo) }));
     return { violaciones: g(res.violations), incompletos: g(res.incomplete), correctos: g(res.passes), noAplicables: res.inapplicable.map((x) => x.id) };
-  }, { tags: ETIQUETAS, iframes });
+  }, { tags: ETIQUETAS, iframes, dentro });
   let ax;
   try { ax = await correr(true); }
   catch (e) {

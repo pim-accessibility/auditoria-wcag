@@ -1,7 +1,7 @@
 'use strict';
 // Fases da auditoria no GitHub:
 //   executar.js lote <pedido.json> <k> <pasta>                                 analisa o lote k (uma máquina por lote)
-//   executar.js <pedido.json> <trabalho> <publicar> [nvda.json] [pasta dos lotes] [pasta dos PDF]   junta os lotes, ou faz tudo se o pedido não tiver lotes
+//   executar.js <pedido.json> <trabalho> <publicar> [nvda.json] [pasta dos lotes] [pasta dos PDF] [voiceover.json]   junta os lotes, ou faz tudo se o pedido não tiver lotes
 // Corre a auditoria do pedido e prepara a pasta a publicar: relatórios, capturas, ZIP e ficha.json.
 // Uma auditoria falhada também é publicada, com o motivo, para a página nunca ficar à espera sem resposta.
 const fs = require('fs');
@@ -42,7 +42,7 @@ function juntarPdfs({ pedido: p, pasta, publicar, ficha }) {
   return nome;
 }
 
-async function executar({ pedido: p, trabalho, publicar, execucao, nvda, lotes, pdfs }) {
+async function executar({ pedido: p, trabalho, publicar, execucao, nvda, voiceover, lotes, pdfs }) {
   fs.mkdirSync(publicar, { recursive: true });
   const ficha = { id: p.id, pedido: p.pedido || null, issue: p.issue || null, projeto: p.projeto, ...(p.inicio ? { inicio: p.inicio } : {}), criada: new Date().toISOString(), idioma: p.idioma, urls: p.html ? [p.html.nome] : p.urls, estado: 'erro', execucao: execucao || null };
   let nomePdfs = null; if (p.pdfs && !p.erro) try { nomePdfs = juntarPdfs({ pedido: p, pasta: pdfs, publicar, ficha }); } catch (e) { ficha.pdfs = { estado: 'erro' }; console.error('PDF:', e.message); } // nunca impede o relatório das páginas
@@ -54,6 +54,11 @@ async function executar({ pedido: p, trabalho, publicar, execucao, nvda, lotes, 
       let f = nvda;
       if (!f || !fs.existsSync(f)) { f = `${trabalho}-nvda.json`; fs.writeFileSync(f, JSON.stringify({ erro: 'A execução em Windows falhou antes de o NVDA ler as páginas.', paginas: [] })); }
       args.push('--nvda', f);
+    }
+    if (p.voiceover) {
+      let f = voiceover;
+      if (!f || !fs.existsSync(f)) { f = `${trabalho}-voiceover.json`; fs.writeFileSync(f, JSON.stringify({ erro: 'A execução em Mac falhou antes de o VoiceOver ler as páginas.', paginas: [] })); }
+      args.push('--voiceover', f);
     }
     const r = await correr(args);
     if (r.codigo !== 0) ficha.erro = r.erro || 'A auditoria terminou com um erro. Ver o registo da execução.';
@@ -85,7 +90,7 @@ async function executar({ pedido: p, trabalho, publicar, execucao, nvda, lotes, 
 if (require.main === module) {
   const a = process.argv.slice(2), ler = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
   (a[0] === 'lote' ? analisarLote({ pedido: ler(a[1]), lote: a[2], pasta: a[3] })
-    : executar({ pedido: ler(a[0]), trabalho: a[1], publicar: a[2], nvda: a[3], lotes: a[4], pdfs: a[5], execucao: process.env.URL_EXECUCAO })
+    : executar({ pedido: ler(a[0]), trabalho: a[1], publicar: a[2], nvda: a[3], lotes: a[4], pdfs: a[5], voiceover: a[6], execucao: process.env.URL_EXECUCAO })
       .then((f) => console.log(`\n${f.estado}${f.erro ? `: ${f.erro}` : ''}`))).catch((e) => { console.error(e); process.exit(1); });
 }
 module.exports = { executar, analisarLote };

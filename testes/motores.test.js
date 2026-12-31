@@ -7,7 +7,7 @@ const fs = require('fs'); const os = require('os'); const path = require('path')
 const { chromeDisponivel } = require('../src/chrome');
 const navegador = require('../src/motores/navegador');
 const teclado = require('../src/motores/teclado');
-const { medirContraste } = require('../src/motores/contraste');
+const { medirContraste, semFoto, comFoto } = require('../src/motores/contraste');
 const { medirReflow } = require('../src/motores/reflow');
 const { correrAxe } = require('../src/motores/axe');
 const localizador = require('../src/localizador');
@@ -194,6 +194,19 @@ test('contraste: o pior decil conta fundos claros e escuros', async () => {
   // Texto cinzento sobre metade preto e metade branco: só o rácio por píxel vê o pior dos dois
   const p = await com('<p style="color:#808080;width:400px;background:linear-gradient(90deg,#000 80%,#fff 80%)"><span style="display:inline-block;width:400px;text-align:justify;text-align-last:justify">texto de lado a lado</span></p>'); const m = await medirContraste(p, X('p[1]'));
   assert.ok(m.sobreImagen && Math.abs(m.p90 - 3.95) < 0.05 && Math.abs(m.mediana - 5.32) < 0.05, JSON.stringify(m));
+});
+test('contraste: em grupo dá o mesmo que um a um e deixa por medir o que precisa de fotografia', { timeout: 60000 }, async () => {
+  const p = await com(`<div style="height:3000px"><p>Visível</p><p style="opacity:0">Transparente</p><p style="text-shadow:0 0 2px red">Sombra</p><button disabled>Não</button><p style="display:none">Escondido</p><p class="logo">Marca</p><p style="position:absolute;left:-500px;width:100px">Fora</p><h2 style="mix-blend-mode:multiply;font-size:30px">Mistura</h2></div><div style="position:fixed;left:0;right:0;top:50%;height:60px;background:#fff" id="aviso"></div><p style="margin:1000px 0">Tapado pelo aviso</p>`);
+  const xs = await p.evaluate(() => [...document.querySelectorAll('p,button,h2')].map((e) => window.__xp(e))), g = await semFoto(p, [...xs, '/html[1]/body[1]/p[99]']); let decididos = 0;
+  for (const x of xs) { const m = await medirContraste(p, x); if (g.has(x)) { decididos++; assert.deepStrictEqual(g.get(x), m, x); } else assert.ok(m && !m.inconclusa, x); }
+  assert.ok(decididos >= 7, `${decididos}`); assert.strictEqual(g.has('/html[1]/body[1]/p[99]'), false);
+});
+test('contraste: uma fotografia por ecrã dá o mesmo que uma por elemento e repõe a página', { timeout: 90000 }, async () => {
+  const linha = (i) => `<p style="color:hsl(${i * 37},60%,${20 + (i % 6) * 12}%);background:${i % 3 ? '#fff' : 'linear-gradient(90deg,#000,#ccc)'}">Texto número ${i} <a href="#" style="color:#${(i * 7919 % 4096).toString(16).padStart(3, '0')}">ligação ${i}</a></p>`;
+  const p = await com(`<header style="position:fixed;top:0;left:0;right:0;height:80px;background:#222;color:#999">Cabeçalho fixo</header>${Array.from({ length: 60 }, (_, i) => linha(i)).join('')}<div style="position:relative;height:60px"><b style="position:absolute;left:0;top:0;color:#777">Sobreposto</b><i style="position:absolute;left:5px;top:3px;color:#a00">Outro</i></div><p style="width:3000px;color:#888">Largo</p>`);
+  const xs = await p.evaluate(() => [...document.querySelectorAll('header,p,a,b,i')].map((e) => window.__xp(e))), antes = await p.evaluate(() => document.body.innerHTML);
+  const g = await comFoto(p, xs); assert.strictEqual(await p.evaluate(() => document.body.innerHTML), antes); assert.ok(g.size > 110, `${g.size} de ${xs.length}`);
+  for (const [x, v] of g) { const m = await medirContraste(p, x); for (const k of ['p90', 'mediana', 'minima']) assert.ok(Math.abs(m[k] - v[k]) <= 0.1, `${x} ${k}: ${m[k]} e ${v[k]}`); assert.deepStrictEqual({ ...v, p90: 0, mediana: 0, minima: 0 }, { ...m, p90: 0, mediana: 0, minima: 0 }); }
 });
 test('contraste: só conta o fundo debaixo das letras, nos dois sentidos', async () => {
   const f = (a, b) => `background:linear-gradient(90deg,${a} 50%,${b} 50%);width:800px;margin:0;color:#fff`;

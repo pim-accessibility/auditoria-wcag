@@ -16,18 +16,20 @@ Faça duplo clique no atalho. A ferramenta abre no browser, em `http://127.0.0.1
 
 ## Fazer uma auditoria
 
-1. Em **O que analisar**, escreva um ou mais URLs (um por linha) ou carregue:
-   - um **ficheiro ZIP** com o site ou protótipo;
+O ecrã é o mesmo da página do GitHub. A versão instalada tem a mais o login e o carregamento de ZIP e pastas. Em Mac, pode também ler as páginas com o VoiceOver. O NVDA e a validação dos PDF ligados nas páginas só existem na página do GitHub.
+
+1. Em **O que analisar**, escolha **Endereços** e escreva-os, um por linha, ou escolha **Ficheiro HTML** e carregue:
    - um **ficheiro HTML** (a ferramenta confirma que é HTML e avisa se faltarem CSS ou imagens);
-   - ou uma **pasta**.
+   - um **ficheiro ZIP** com o site ou protótipo;
+   - ou, em **Analisar uma pasta ou uma lista de vistas**, uma **pasta**.
 2. Para protótipos com várias vistas, âncoras ou sessão iniciada, carregue também a **lista de vistas** (JSON, como `exemplos/vistas.json`).
 3. Escolha a língua do relatório: **Espanhol** (por omissão) ou **Português**.
 4. Carregue em **Iniciar auditoria** e acompanhe o progresso. Várias páginas são analisadas ao mesmo tempo. Pode fechar o separador: a auditoria continua.
 
 ## Auditar páginas com login
 
-1. Escreva em **URLs a analisar** as páginas da área privada.
-2. Marque **Os URLs só se veem depois de fazer login**. Se quiser, indique o endereço da página de login.
+1. Escreva em **Endereços a analisar** as páginas da área privada.
+2. Marque **Os endereços só se veem depois de fazer login**. Se quiser, indique o endereço da página de login.
 3. Carregue em **Iniciar auditoria**. Abre-se uma janela do Chrome.
 4. Faça o login nessa janela. Quando vir a área privada, volte à ferramenta e carregue em **Já entrei, continuar**.
 
@@ -35,12 +37,30 @@ Se a sessão não servir, a ferramenta diz-lho e volta a pedir o login. Para des
 
 A palavra-passe não é lida e a sessão não fica gravada. Use uma **conta de teste**: os relatórios e as capturas mostram os dados que estiverem nas páginas.
 
+## Avisos de cookies
+
+A ferramenta analisa o aviso e depois fecha-o, para ver a página que está por baixo. Usa o botão que rejeita. Se não existir, usa o dos cookies necessários e, sem outra opção, aceita. O relatório diz que botão foi usado, ou avisa se não o conseguiu fechar.
+
+Do próprio aviso só se fazem testes automáticos: reveja à mão o teclado e o foco.
+
+## Ler com o VoiceOver (só em Mac)
+
+Prepare uma única vez:
+
+1. No Terminal, na pasta da ferramenta, escreva `npm run preparar-voiceover`.
+2. Abra o **Utilitário VoiceOver**, escolha **Geral** e ative **Permitir que o VoiceOver seja controlado com AppleScript**.
+3. Na primeira leitura, o Mac pode pedir autorização para controlar o computador. Aceite em **Definições do Sistema › Privacidade e segurança › Acessibilidade**.
+
+Depois, marque **Incluir o VoiceOver deste Mac** ao iniciar a auditoria. A leitura começa no fim da análise, em voz alta e numa janela própria. Enquanto durar, não use o teclado nem o rato. No fim, o VoiceOver desliga-se.
+
 ## Ver os resultados
 
-- **Rever e criar o relatório final** abre o relatório do auditor. Decida cada problema (**É erro**, **Não é erro**, **Não consegui verificar**), reveja os critérios e, em **Fechar revisão**, veja o que falta e descarregue o documento para entregar. Use **Guardar cópia** para continuar noutro computador.
-- **Abrir o relatório automático**, **Descarregar PDF** (o relatório automático, em versão curta), **Descarregar anexos em PDF** (o detalhe técnico) e **Descarregar Excel** aparecem quando a auditoria termina.
-- **Gerar o relatório em português/espanhol** cria a outra língua sem repetir a análise.
-- **Auditorias anteriores** lista tudo o que já fez. **Ver resultado** abre qualquer auditoria sem a repetir.
+O relatório do auditor aparece no próprio resultado.
+
+- **Rever a auditoria** abre-o na página inteira. Decida cada problema (**É erro**, **Não é erro**, **Não consegui verificar**), reveja os critérios e, em **Fechar revisão**, veja o que falta e descarregue o documento para entregar. Use **Guardar cópia** para continuar noutro computador.
+- **Abrir o relatório automático**, **Transferir PDF** (o relatório automático, em versão curta), **Transferir anexos em PDF** (o detalhe técnico), **Transferir Excel** e **Transferir tudo** (ZIP com os relatórios e as capturas) aparecem quando a auditoria termina.
+- **Mais opções** tem **Gerar em português/espanhol**, que cria a outra língua sem repetir a análise.
+- **Auditorias** lista a que está em curso e tudo o que já fez. Carregue no nome para abrir uma auditoria sem a repetir.
 
 Armadilhas de teclado, colar bloqueado, tabelas de dados largas e tamanho dos alvos ficam sempre **a validar**: confirme-os à mão. O conteúdo dos iframes é analisado pelo axe-core.
 

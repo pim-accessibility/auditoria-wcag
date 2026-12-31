@@ -7,6 +7,7 @@ const fs = require('fs');
 const path = require('path');
 const { chromium } = require('playwright');
 const carregar = require('./carregar');
+const { PREFIXO } = require('./cookies');
 const localizador = require('./localizador');
 const { limitador } = require('./paralelo');
 
@@ -51,7 +52,7 @@ const MARCAR = (r) => {
 const DESMARCAR = () => { const d = document.getElementById('__evidencia_marco'); if (d) d.remove(); };
 
 // Uma página que deixa de responder não prende as outras capturas
-const PRAZO = 120000;
+const PRAZO = 120000, MAX_POR_CARGA = 60;
 
 // «navegador»: browser já aberto (só se abre outro se faltar). «limite»: função correr partilhada pela auditoria (ver paralelo.js)
 async function capturar({ datos, paginas, chrome, saida, progreso = () => {}, navegador = null, limite: correr = limitador(1) }) {
@@ -70,16 +71,20 @@ async function capturar({ datos, paginas, chrome, saida, progreso = () => {}, na
   // Uma só carga por página e dimensão: primeiro as capturas normais e depois as que dão o foco, que pode alterar a página
   const grupos = new Map();
   for (const a of [...ordenados.filter((x) => !x.modo.foco), ...ordenados.filter((x) => x.modo.foco)]) {
-    const k = `${a.pagina}|${a.modo.vista.width}x${a.modo.vista.height}`;
+    // Os elementos do aviso de cookies só existem com ele aberto
+    const noAviso = !!a.xpath && a.xpath.startsWith(PREFIXO);
+    const k = `${a.pagina}|${a.modo.vista.width}x${a.modo.vista.height}${noAviso ? '|aviso' : ''}`; a.noAviso = noAviso;
     if (!grupos.has(k)) grupos.set(k, []);
     grupos.get(k).push(a);
   }
+  // Um grupo grande reparte-se por várias cargas, para não ficar um só lugar a trabalhar. As de foco ficam na última, depois das normais
+  for (const [k, g] of [...grupos]) { const n = Math.ceil(g.length / MAX_POR_CARGA); if (n > 1) { grupos.delete(k); const t = Math.ceil(g.length / n); for (let i = 0; i < n; i++) grupos.set(`${k}|${i}`, g.slice(i * t, (i + 1) * t)); } }
   const proprio = navegador && navegador.isConnected() ? null : await chromium.launch({ headless: true, ...(chrome ? { executablePath: chrome } : {}) });
   const b = proprio || navegador;
   let feitas = 0;
   const anotar = (a, reg) => { registos.set(a.clave, reg); progreso({ fase: 'evidencias', i: ++feitas, n: lista.length }); };
   const fotografar = async (grupo) => {
-    const pg = paginas[grupo[0].pagina];
+    const p0 = paginas[grupo[0].pagina], pg = grupo[0].noAviso ? { ...p0, manterCookies: true, consentimento: null, carga: null } : p0;
     let ctx = null, t = null, expirou = false; const porque = (e, n) => (expirou ? `sem resposta em ${PRAZO / 1000} s` : e.message.split('\n')[0].slice(0, n));
     const renovar = () => { clearTimeout(t); t = setTimeout(() => { expirou = true; ctx.close().catch(() => {}); }, PRAZO); };
     try {
@@ -95,7 +100,7 @@ async function capturar({ datos, paginas, chrome, saida, progreso = () => {}, na
           await page.evaluate(() => { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); });
           let caixa = null;
           if (a.xpath) {
-            const el = await localizador.manipular(page, a.xpath);
+            const el = await localizador.manipular(page, a.noAviso ? a.xpath.slice(PREFIXO.length) : a.xpath);
             if (!el) throw new Error('elemento não encontrado');
             await el.evaluate((e) => e.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' }));
             if (a.modo.foco) await el.focus();

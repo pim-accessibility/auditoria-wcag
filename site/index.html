@@ -5,11 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Auditoria WCAG 2.2 A/AA</title>
-<link rel="stylesheet" href="estilos.css?v=0.11.1">
+<link rel="stylesheet" href="estilos.css?v=0.14.0">
 <script src="validacao-nucleo.js" defer></script>
 <script src="ficheiro-html.js" defer></script>
-<script src="acompanhar.js" defer></script>
-<script src="app.js?v=0.11.1" defer></script>
+<script src="acompanhar.js?v=0.14.0" defer></script>
+<script src="comum.js?v=0.14.0" defer></script>
+<script src="app.js?v=0.14.0" defer></script>
 </head>
 <body>
 <a class="saltar" href="#principal">Saltar para o conteúdo principal</a>
@@ -62,6 +63,10 @@
         <input type="checkbox" id="nvda" checked aria-describedby="ajuda-nvda"><label for="nvda">Incluir o NVDA</label>
       </div>
       <p class="ajuda" id="ajuda-nvda">Lê as páginas com o NVDA num computador Windows do GitHub. A auditoria demora mais.</p>
+      <div class="campo opcao">
+        <input type="checkbox" id="voiceover" checked aria-describedby="ajuda-voiceover"><label for="voiceover">Incluir o VoiceOver</label>
+      </div>
+      <p class="ajuda" id="ajuda-voiceover">Lê as páginas com o VoiceOver num Mac do GitHub. A auditoria demora mais.</p>
       <div class="campo opcao">
         <input type="checkbox" id="pdfs" checked aria-describedby="ajuda-pdfs"><label for="pdfs">Validar os PDF ligados nas páginas</label>
       </div>

@@ -12,7 +12,7 @@ const servidor = require('../src/servidor');
 const RAIZ = path.join(__dirname, '..');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'interface-'));
 const app = path.join(tmp, 'app'), dados = path.join(tmp, 'dados'), site = path.join(tmp, 'site'), pode = path.join(tmp, 'pode-acabar');
-const LARGURAS = [1366, 320];
+const LARGURAS = [1366, 320], VER = '#historico a[href^="?auditoria="]';
 const criterios = { 'con-errores': 3, 'por-validar': 10, 'revision-pendiente': 20, 'sin-errores-auto': 20, 'sin-contenido': 2 };
 const resumen = { patrones: { confirmado: 2, validar: 3, descartado: 1 }, problemas: { confirmado: 2, validar: 3, descartado: 1 }, resultadosBrutos: 9, paginas: 2, paginasFalhadas: 1, criterios, buenasPracticas: 0, incompleta: { qualweb: [1], navegador: [0], avisos: 2 } };
 const RESULTADOS = { idioma: 'es', paginas: [{ nombre: 'Início' }, { nombre: 'Contacto <b>' }], resumen };
@@ -99,8 +99,8 @@ test('interface local: axe e contraste, com resultado, erros e diálogo', { time
   for (const l of LARGURAS) {
     const { ctx, page, erros } = await aberta(l, url, '#historico table');
     await verificar(page, `local ${l}`, falhas);
-    await page.click('[data-ver]'); await page.waitForSelector('#resultado .resumo');
-    assert.match(await page.textContent('#aviso-incompleta'), /QualWeb: Contacto <b>\.[\s\S]*navegador[^:]*: Início\.[\s\S]*aviso: 2/);
+    await page.click(VER); await page.waitForSelector('#resultado .resumo');
+    assert.match(await page.textContent('#aviso-incompleta'), /QualWeb: Contacto <b>[\s\S]*Playwright: Início[\s\S]*2 avisos/);
     await page.click('#iniciar'); await page.waitForSelector('#erros:not([hidden])');
     await page.evaluate(() => { document.querySelector('#sec-progresso').hidden = false; document.querySelector('#sec-progresso details').open = true; });
     await verificar(page, `local ${l} resultado`, falhas);
@@ -111,11 +111,23 @@ test('interface local: axe e contraste, com resultado, erros e diálogo', { time
 });
 test('interface local: mostra o relatório do auditor; sem ele, o automático', { timeout: 60000 }, async () => {
   const f = path.join(dados, HIST.id, 'informe-es-auditor.html'), { ctx, page, erros } = await aberta(1366, url, '#historico table');
-  const ver = async () => { await page.click('[data-ver]'); await page.waitForSelector('#resultado .moldura'); return page.getAttribute('.moldura', 'src'); };
+  const ver = async () => { await page.click(VER); await page.waitForSelector('#resultado .moldura'); return page.getAttribute('.moldura', 'src'); };
   try {
-    assert.match(await ver(), /informe-es\.html$/); fs.writeFileSync(f, RELATORIO); await page.reload(); await page.waitForSelector('[data-ver]');
+    assert.match(await ver(), /informe-es\.html$/); fs.writeFileSync(f, RELATORIO); await page.reload(); await page.waitForSelector(VER);
     assert.match(await ver(), /informe-es-auditor\.html$/); assert.strictEqual(await page.locator('#resultado a[href$="informe-es.html"]').count(), 1, 'o automático continua à mão'); assert.deepStrictEqual(erros, []);
   } finally { fs.rmSync(f, { force: true }); await ctx.close(); }
+});
+test('o resultado e a tabela são iguais na versão instalada e na página do GitHub', { timeout: 60000 }, async () => {
+  const ler = (page) => page.evaluate(() => { const v = (e) => e.textContent.replace(/\s+/g, ' ').trim(), r = document.querySelector('#resultado').cloneNode(true); r.querySelectorAll('#mais-opcoes, .mensagem').forEach((x) => x.remove());
+    return { titulos: [...r.querySelectorAll('h3')].map(v), botoes: [...r.querySelectorAll('a.botao')].map((e) => `${v(e)} [${e.className}]`), resumos: [...r.querySelectorAll('summary, dt')].map((e) => v(e).replace(/\(\d+\)$/, '')) , cabecalho: [...document.querySelectorAll('#historico thead th')].map(v), acoes: [...document.querySelectorAll('#historico button')].map((e) => v(e).split(' ').slice(0, 2).join(' ')).slice(0, 1), estilo: getComputedStyle(document.querySelector('#form button[type=submit]')).backgroundColor }; });
+  const x = path.join(dados, HIST.id, 'informe-es.xlsx'); fs.writeFileSync(x, 'x');
+  const a = await aberta(1366, `${url}?auditoria=${HIST.id}`, '#resultado .resumo'), b = await aberta(1366, `${srv.url}?auditoria=20270101-1000-a1b2c3`, '#resultado .resumo');
+  try {
+    const l = await ler(a.page); assert.ok(l.botoes.length > 4); assert.deepStrictEqual(l, await ler(b.page));
+    // O ZIP traz os relatórios
+    const z = await a.page.request.get(`${url}historico/${HIST.id}/relatorio.zip`); assert.deepStrictEqual(Object.keys((await require('jszip').loadAsync(await z.body())).files).sort(), ['informe-es.html', 'informe-es.pdf', 'informe-es.xlsx']);
+    assert.strictEqual((await a.page.request.get(`${url}historico/nao-existe/relatorio.zip`)).status(), 404);
+  } finally { fs.rmSync(x); await a.ctx.close(); await b.ctx.close(); }
 });
 test('checklist: axe e contraste', { timeout: 180000 }, async () => {
   const falhas = [];
@@ -185,7 +197,7 @@ test('ligação perdida: ao religar repõe o estado de um trabalho que já acabo
   try {
     await iniciarAuditoria(page, 'Perdida'); await fechar(); await esperarPorta(); await abrirInterface();
     await anuncio(page, 'interrompida'); assert.strictEqual(await page.isVisible('#sec-progresso'), false); assert.strictEqual(await page.getAttribute('#iniciar', 'aria-disabled'), null);
-    assert.match(await page.textContent('#resultado'), /Perdida[\s\S]*não chegou ao fim/);
+    assert.match(await page.textContent('#resultado'), /Perdida[\s\S]*não foi concluída\. Foi interrompida/);
   } finally { fs.writeFileSync(pode, ''); await ctx.close(); } // deixa sair a auditoria falsa que ficou órfã
 });
 const esperarPorta = () => new Promise((r) => setTimeout(r, 300));
@@ -220,7 +232,7 @@ test('página pública, ficheiro HTML: valida, envia no pedido e, se for grande,
 test('interface local, ficheiro HTML: recusa o que não é HTML e inicia a auditoria com um válido', { timeout: 60000 }, async () => {
   const { ctx, page, erros } = await aberta(1366, url, '#historico table');
   try {
-    await page.setInputFiles('#ficheiro', HTML_MAU); await page.waitForFunction(() => /não contém código HTML/.test(document.querySelector('#info-ficheiro').textContent));
+    await page.check('#origem-ficheiro'); assert.ok(await page.isHidden('#login')); await page.setInputFiles('#ficheiro', HTML_MAU); await page.waitForFunction(() => /não contém código HTML/.test(document.querySelector('#info-ficheiro').textContent));
     await page.click('#iniciar'); await page.waitForSelector('#erro-ficheiro'); assert.strictEqual(await page.getAttribute('#ficheiro', 'aria-invalid'), 'true');
     await page.setInputFiles('#ficheiro', HTML_BOM); await page.waitForFunction(() => /válido: pagina\.html/.test(document.querySelector('#info-ficheiro').textContent));
     fs.writeFileSync(pode, ''); await page.click('#iniciar'); await anuncio(page, 'concluída'); assert.match(await page.textContent('#resultado'), /HTML pagina\.html/); assert.deepStrictEqual(erros, []);
@@ -240,7 +252,7 @@ test('interface local, login: pede-o, espera por «Já entrei» e volta a pedir 
       await page.reload(); await page.waitForSelector('#login-espera:not([hidden])');
       await page.focus('#login-continuar'); await page.keyboard.press('Enter'); await page.waitForSelector('#login-espera', { state: 'hidden' }); assert.strictEqual(await page.evaluate(() => document.activeElement.id), 't-progresso');
       await page.waitForFunction(() => /A sessão não foi aceite/.test(document.querySelector('#fase').textContent)); await anuncio(page, 'A sessão não foi aceite');
-      fs.writeFileSync(pode, ''); await page.click('#login-continuar'); await anuncio(page, 'concluída'); assert.match(await page.textContent('#resultado'), /com login/); assert.ok(await page.isHidden('#sec-progresso')); assert.deepStrictEqual(erros, []);
+      fs.writeFileSync(pode, ''); await page.click('#login-continuar'); await anuncio(page, 'concluída'); assert.match(await page.textContent('#resultado'), /Páginas com login/); assert.ok(await page.isHidden('#sec-progresso')); assert.deepStrictEqual(erros, []);
     } finally { fs.rmSync(pode, { force: true }); await ctx.close(); }
   }
   assert.deepStrictEqual(falhas, []);

@@ -26,6 +26,10 @@ on:
         description: Ler as páginas com o NVDA (Windows)
         type: boolean
         default: true
+      voiceover:
+        description: Ler as páginas com o VoiceOver (Mac)
+        type: boolean
+        default: true
       pdfs:
         description: Validar os PDF ligados nas páginas
         type: boolean
@@ -33,7 +37,7 @@ on:
 
 permissions: {}
 
-# Fases: pedido → análise por lotes (em paralelo com o NVDA e os PDF) → relatório (junta tudo) → guardar → página
+# Fases: pedido → análise por lotes (em paralelo com o NVDA, o VoiceOver e os PDF) → relatório (junta tudo) → guardar → página
 jobs:
   pedido:
     # Só pedidos de quem tem acesso ao repositório: um visitante pode abrir issues, mas não gasta execuções nem publica relatórios
@@ -46,6 +50,7 @@ jobs:
       contents: read
     outputs:
       nvda: ${{ steps.ler.outputs.nvda }}
+      voiceover: ${{ steps.ler.outputs.voiceover }}
       pdfs: ${{ steps.ler.outputs.pdfs }}
       lotes: ${{ steps.ler.outputs.lotes }}
     steps:
@@ -93,6 +98,42 @@ jobs:
         with:
           name: nvda
           path: pedido/nvda.json
+          retention-days: 7
+
+  voiceover:
+    needs: pedido
+    if: needs.pedido.outputs.voiceover == 'true'
+    runs-on: macos-15-intel
+    timeout-minutes: 75
+    # Se o Mac ou o VoiceOver falharem, o resto da auditoria continua e o relatório diz que o VoiceOver não leu
+    continue-on-error: true
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+        working-directory: scripts/voiceover
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v8
+        with:
+          name: pedido
+          path: pedido
+      - run: npm ci
+      - run: npx playwright install webkit
+      # A permissão para enviar teclas nem sempre está pronta à primeira
+      - run: for i in 1 2 3; do npx guidepup setup --ci && exit 0; sleep 5; done; echo "A preparação falhou; tenta-se a leitura na mesma"
+      - run: npx guidepup install voiceover
+      - run: node ler.js ../../pedido/pedido.json ../../pedido/voiceover.json
+      - uses: actions/upload-artifact@v7
+        with:
+          name: voiceover
+          path: pedido/voiceover.json
           retention-days: 7
 
   # PDF ligados nas páginas: transferidos e validados à parte, com relatório próprio
@@ -218,7 +259,7 @@ jobs:
           overwrite: true
 
   relatorio:
-    needs: [pedido, nvda, pdf, analisar]
+    needs: [pedido, nvda, voiceover, pdf, analisar]
     if: ${{ !cancelled() && needs.pedido.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
@@ -243,6 +284,12 @@ jobs:
           name: nvda
           path: ${{ runner.temp }}
       - uses: actions/download-artifact@v8
+        if: needs.voiceover.result == 'success'
+        continue-on-error: true
+        with:
+          name: voiceover
+          path: ${{ runner.temp }}
+      - uses: actions/download-artifact@v8
         if: needs.pedido.outputs.pdfs == 'true'
         continue-on-error: true
         with:
@@ -265,7 +312,7 @@ jobs:
       - name: Juntar os lotes e gerar os relatórios
         env:
           URL_EXECUCAO: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: node scripts/github/executar.js "$RUNNER_TEMP/pedido.json" "$RUNNER_TEMP/trabalho" "$RUNNER_TEMP/publicar" "$RUNNER_TEMP/nvda.json" "$RUNNER_TEMP/lotes" "$RUNNER_TEMP/pdfs"
+        run: node scripts/github/executar.js "$RUNNER_TEMP/pedido.json" "$RUNNER_TEMP/trabalho" "$RUNNER_TEMP/publicar" "$RUNNER_TEMP/nvda.json" "$RUNNER_TEMP/lotes" "$RUNNER_TEMP/pdfs" "$RUNNER_TEMP/voiceover.json"
       - uses: actions/upload-artifact@v7
         with:
           name: publicar

@@ -17,6 +17,8 @@ const auditor = require('../src/informe/auditor');
 const versiones = require('../src/versiones');
 const TEXTOS = require('../src/informe/textos');
 const evidencias = require('../src/evidencias');
+const cookies = require('../src/cookies');
+const voiceover = require('../src/motores/voiceover');
 const carregar = require('../src/carregar');
 const login = require('../src/login');
 const nvda = require('../src/motores/nvda');
@@ -44,8 +46,11 @@ Opções:
   --formatos html,pdf,xlsx Formatos a gerar (por omissão: os três)
   --projeto <nome>         Nome do projeto no relatório
   --sem-evidencias         Não guarda as capturas de ecrã dos problemas
+  --manter-cookies         Não fecha o aviso de cookies antes da análise
   --sem-leitor             Não corre o leitor de ecrã virtual
   --nvda <ficheiro.json>   Junta ao relatório a leitura feita pelo NVDA (scripts/nvda/ler.js, em Windows)
+  --voiceover <ficheiro>   Junta a leitura feita pelo VoiceOver (scripts/voiceover/ler.js, em Mac)
+  --com-voiceover          Lê as páginas com o VoiceOver deste Mac, depois da análise. Ocupa o ecrã e fala em voz alta
   --paralelo <n>           Lugares de análise em paralelo, de 1 a ${MAX_PARALELO} (por omissão: conforme a máquina, ou variável
                            AUDITAR_PARALELO). Os resultados são os mesmos; 1 analisa uma página de cada vez
   --chrome <caminho>       Chrome/Chromium a usar (ou variável CHROME_PATH)
@@ -82,9 +87,12 @@ function args(argv) {
       case '--regenerar': o.regenerar = v; i++; break;
       case '--sem-evidencias': o.semEvidencias = true; break;
       case '--nvda': o.nvda = v; i++; break;
+      case '--voiceover': o.voiceover = v; i++; break;
       case '--paralelo': o.paralelo = Number(v); if (!/^\d+$/.test(v || '') || o.paralelo < 1 || o.paralelo > MAX_PARALELO) throw new Error(`--paralelo: indique um número inteiro de 1 a ${MAX_PARALELO}.`); i++; break;
       case '--lote': { const m = /^(\d+)\/(\d+)$/.exec(v || ''); o.lote = m && { k: +m[1], n: +m[2] }; if (!m || o.lote.k < 1 || o.lote.k > o.lote.n || o.lote.n > MAX_LOTES) throw new Error(`--lote: indique k/n, por exemplo 2/3, com n até ${MAX_LOTES}.`); i++; break; }
       case '--juntar': if (!v || v.startsWith('--')) throw new Error('--juntar: indique a pasta com os lotes.'); o.juntar = v; i++; break;
+      case '--manter-cookies': o.manterCookies = true; break;
+      case '--com-voiceover': o.comVoiceover = true; break;
       case '--sem-leitor': o.semLeitor = true; break;
       case '--ajuda': case '-h': case '--help': o.ajuda = true; break;
       default: throw new Error(`Opção desconhecida: ${a}`);
@@ -222,6 +230,8 @@ async function analisarPaginas({ paginas, total = paginas.length, qw, nav, n = 1
       p.escala = (rn.capturas || []).map((c) => { const f = `evidencias/p${String(p.indice + 1).padStart(2, '0')}-${ESCALAS[c.id]}.jpg`; fs.mkdirSync(path.join(saida, 'evidencias'), { recursive: true }); fs.writeFileSync(path.join(saida, f), c.buffer); return { id: c.id, archivo: f }; });
       delete rn.capturas;
       if (p.duvidaLogin) (rn.limites = rn.limites || []).push('sessão: a página mostra um pedido de palavra-passe; confirme na captura que é a área privada e não o login');
+      for (const c of cookies.limites(p)) { (rn.limites = rn.limites || []).push(c); escrever(`  ${p.nombre}: ${c}`); }
+      if (p.cookies && p.cookies.semAxe) (rn.avisos = rn.avisos || []).push(`axe: o aviso de cookies não foi analisado (${p.cookies.semAxe})`);
       if (p.login) { login.ocultarSegredos(rq, p.login); login.ocultarSegredos(rn, p.login); }
       porPagina.push({ indice: p.indice, qw: rq, nav: rn });
       feitas++; emCurso.delete(p);
@@ -243,7 +253,7 @@ async function analisarPaginas({ paginas, total = paginas.length, qw, nav, n = 1
 // As páginas alternam entre lotes: as mais pesadas costumam vir seguidas
 const doLote = (paginas, { k, n }) => paginas.filter((p, i) => i % n === k - 1);
 // O que se grava de cada página: nem o HTML, nem a sessão, nem os dados temporários de carga
-const limparPaginas = (paginas) => paginas.map(({ html: _h, almacenamiento: _a, login: _l, duvidaLogin: _d, carga: _c, ...r }) => r);
+const limparPaginas = (paginas) => paginas.map(({ html: _h, almacenamiento: _a, login: _l, consentimento: _s, axeAviso: _x, avisoAberto: _b, duvidaLogin: _d, carga: _c, ...r }) => r);
 
 // Grava-se depois de cada página: se o lote for interrompido, as que já terminaram não se perdem
 function gravarLote(saida, dados) {
@@ -292,7 +302,7 @@ async function regenerar(o) {
   const saida = path.resolve(o.saida || dir);
   fs.mkdirSync(saida, { recursive: true });
   const cfg = lerConfig();
-  const datos = consolidar({ paginas: r.paginas, porPagina: brutos.porPagina, sensibles: cfg.sensibles, descartes: cfg.descartes, base: brutos.base, nvda: brutos.nvda });
+  const datos = consolidar({ paginas: r.paginas, porPagina: brutos.porPagina, sensibles: cfg.sensibles, descartes: cfg.descartes, base: brutos.base, nvda: brutos.nvda, voiceover: brutos.voiceover });
   const limpo = { ...r, idioma, configuracion: cfg.texto, ...datos };
   const migracao = migrarIds(r, datos.patrones); if (migracao) limpo.migracao = migracao;
   fs.writeFileSync(path.join(saida, 'resultados.json'), JSON.stringify(limpo, null, 1));
@@ -314,10 +324,10 @@ async function concluir({ o, t0, fecha, saida, paginas, porPagina, base, proyect
   if (!porPagina.length) throw new Error(`Nenhuma página pôde ser analisada. ${[...new Set(paginas.map((p) => carregar.motivo(p.falha, 'pt')))].join(' ')}`);
   progreso({ fase: 'consolidar' });
   const cfg = lerConfig();
-  const leituraNvda = o.nvda ? nvda.leer(o.nvda) : null;
-  const datos = consolidar({ paginas, porPagina, sensibles: cfg.sensibles, descartes: cfg.descartes, base, nvda: leituraNvda });
+  const leituraNvda = o.nvda ? nvda.leer(o.nvda) : null, leituraVo = o.voiceover ? nvda.leer(o.voiceover, nvda.indicioVO) : null;
+  const datos = consolidar({ paginas, porPagina, sensibles: cfg.sensibles, descartes: cfg.descartes, base, nvda: leituraNvda, voiceover: leituraVo });
   const configTexto = cfg.texto;
-  fs.writeFileSync(path.join(saida, 'brutos.json'), JSON.stringify({ base, porPagina, nvda: leituraNvda }));
+  fs.writeFileSync(path.join(saida, 'brutos.json'), JSON.stringify({ base, porPagina, nvda: leituraNvda, voiceover: leituraVo }));
   const limpo = { proyecto, fecha, idioma: o.idioma, versiones, configuracion: configTexto, paginas: limparPaginas(paginas), ...datos };
   fs.writeFileSync(path.join(saida, 'resultados.json'), JSON.stringify(limpo, null, 1));
   gravarValidacao(saida, limpo);
@@ -418,6 +428,7 @@ async function principal() {
 
   // ---- Motores. O limite é um só para toda a auditoria: cada motor pede-lhe os lugares de que precisa
   const viewport = { width: 1366, height: 768 }, n = capacidad(o.paralelo), limite = limitador(n);
+  if (o.manterCookies) for (const p of paginas) p.manterCookies = true;
   const escolhidas = o.lote ? doLote(paginas, o.lote) : paginas;
   const lote = o.lote && ((porPagina) => gravarLote(saida, { lote: o.lote, idioma: o.idioma, proyecto, paginas, porPagina }));
   if (lote) lote([]);
@@ -431,6 +442,14 @@ async function principal() {
     const q = qw; qw = null; await q.cerrar();
     if (lote) { console.log(`Lote ${o.lote.k} de ${o.lote.n} concluído em ${((Date.now() - t0) / 1000).toFixed(0)} s: ${porPagina.length} de ${escolhidas.length} página(s) analisada(s). Resultados em ${saida}`); return; }
     if (srv) juntarEmFalta(srv.emFalta, paginas, porPagina);
+    if (o.comVoiceover) {
+      const e = voiceover.estado(), lidas = paginas.filter((p) => !p.falha && p.url), avisar = (i) => progreso({ fase: 'voiceover', i: i + 1, n: lidas.length });
+      if (e.disponivel) console.log(`A ler ${lidas.length} página(s) com o VoiceOver. Não use o teclado nem o rato até terminar.`);
+      o.voiceover = e.disponivel ? await voiceover.ler(lidas, { avisar, escrever: (l) => console.log(lidas.reduce((t, p) => (p.login ? login.ocultarSegredos(t, p.login) : t), l)) }) : { erro: e.motivo, paginas: [] };
+      // O endereço de cada página volta a ser o pedido, para a leitura não perder a ligação à página
+      for (const p of paginas) if (p.login) login.ocultarSegredos(o.voiceover, p.login);
+      (o.voiceover.paginas || []).forEach((x, i) => { if (lidas[i]) x.url = lidas[i].mostrar || lidas[i].url; });
+    }
     // O browser da análise fica aberto para as capturas e o PDF
     await concluir({ o, t0, fecha, saida, paginas, porPagina, base: srv ? srv.url : null, proyecto, chrome, browser: nav.navegador, limite });
   } finally { if (qw) await qw.cerrar(); if (nav) await nav.cerrar(); if (srv) await srv.cerrar(); }

@@ -36,13 +36,13 @@ Para apagar, use **Remover** ou **Remover todas** e confirme no GitHub com **Cre
 | Peça | Função |
 | --- | --- |
 | `site/` | Página com o formulário, os botões e o relatório |
-| `.github/workflows/auditar.yml` | Lê o pedido, analisa as páginas por lotes enquanto o NVDA as lê, junta tudo num relatório e publica-o |
+| `.github/workflows/auditar.yml` | Lê o pedido, analisa as páginas por lotes enquanto o NVDA e o VoiceOver as leem, junta tudo num relatório e publica-o |
 | `.github/workflows/pagina.yml` | Publica a página e os relatórios no GitHub Pages |
 | `.github/workflows/apagar.yml` | Remove auditorias |
 | `.github/workflows/testes.yml` | Corre todos os testes a cada alteração, repartidos por grupos, em Linux e macOS |
 | Ramo `relatorios` | Relatórios guardados |
 
-**Lotes:** a partir de 4 páginas, a análise reparte-se por 2 a 4 máquinas. Até 3 páginas não se repartem, porque preparar mais máquinas demoraria mais do que poupa. Com NVDA, há sempre pelo menos um lote numa máquina à parte, que analisa enquanto o Windows lê. Sem NVDA, a máquina do relatório faz tudo. As comparações entre páginas, como a ajuda (3.2.6) e a navegação (3.2.3), fazem-se no fim, com todas as páginas. Se um lote falhar, as páginas dele aparecem como não analisadas e a auditoria como incompleta.
+**Lotes:** a partir de 4 páginas, a análise reparte-se por 2 a 4 máquinas. Até 3 páginas não se repartem, porque preparar mais máquinas demoraria mais do que poupa. Com NVDA ou VoiceOver, há sempre pelo menos um lote numa máquina à parte, que analisa enquanto eles leem. Sem leitores reais nem PDF, a máquina do relatório faz tudo. As comparações entre páginas, como a ajuda (3.2.6) e a navegação (3.2.3), fazem-se no fim, com todas as páginas. Se um lote falhar, as páginas dele aparecem como não analisadas e a auditoria como incompleta.
 
 A página não pede nem guarda palavras-passe ou tokens: o pedido é criado com a sua sessão do GitHub.
 
@@ -54,6 +54,8 @@ A página não pede nem guarda palavras-passe ou tokens: o pedido é criado com 
 | Teclado | Percurso com Tab: ordem, nomes, foco visível, foco tapado, armadilhas e elementos só para rato | Anexo 3; percurso completo no Excel |
 | Font scaling | Zoom a 200 %, só texto a 200 % (1.4.4) e espaçamento do texto (1.4.12) | Anexo 3, com o nome do ficheiro de cada captura |
 | NVDA | Leitura contínua, títulos e Tab com o NVDA real, em Windows | Anexo 3; transcrição no Excel |
+| VoiceOver | Leitura contínua, títulos e Tab com o VoiceOver real, em Mac | Anexo 3; transcrição no Excel |
+| Avisos de cookies | Analisa o aviso com o axe e fecha-o antes de analisar a página, de preferência com o botão que rejeita | O que a ferramenta não chegou a testar |
 | Leitor virtual | Simulador, em todas as auditorias | Anexo 3; transcrição no Excel |
 | 55 critérios A e AA | Estado de cada um e o que verificar manualmente | C4 (o que falta rever) e Anexo 1 (todos) |
 | Interação | Abre menus, percorre-os com Tab e escreve uma letra nos campos de pesquisa, sem enviar nada | B, C e Anexo 2 |
@@ -94,6 +96,12 @@ Os testes estão em `site/testes.json`. A lista foi comparada com a [checklist d
 
 Corre num Windows do GitHub através do [Guidepup](https://github.com/guidepup/guidepup) (`scripts/nvda`). Se falhar, o resto da auditoria continua e o relatório diz porquê. Os anúncios aparecem em inglês. Limites por página: 400 anúncios, 60 títulos e 80 paragens de Tab. Na versão do computador não corre; pode juntar uma leitura feita em Windows com `--nvda ficheiro.json`.
 
+## VoiceOver
+
+Corre num Mac do GitHub com o WebKit, o motor do Safari (`scripts/voiceover`), com os mesmos limites do NVDA. Se falhar, o resto da auditoria continua e o relatório diz porquê.
+
+Na versão instalada é uma opção, desligada por omissão (`--com-voiceover`). Usa o Chrome para testes, que não se confunde com o Chrome da pessoa. Precisa de `npm run preparar-voiceover` e da permissão indicada em `INSTRUCOES.md`. A sessão de um login passa para a leitura em memória e nunca é gravada.
+
 ## Leitor de ecrã virtual
 
 Percorre cada página com o [Guidepup Virtual Screen Reader](https://github.com/guidepup/virtual-screen-reader) e recolhe os indícios (elementos sem nome e ligações com texto genérico), que aparecem no Anexo 3 do relatório, e a transcrição, que fica no Excel. Os títulos e as regiões ficam em `resultados.json`. É um simulador: os indícios não alteram o estado dos critérios nem substituem o teste com NVDA ou VoiceOver. Desativa-se no formulário ou com `--sem-leitor`.
@@ -119,10 +127,10 @@ Guia rápido de uso: [INSTRUCOES.md](INSTRUCOES.md).
 ## Utilização com a interface (recomendado)
 
 1. **Abrir:** faça duplo clique no atalho **Auditoria WCAG** do ambiente de trabalho. A ferramenta arranca em segundo plano e abre `http://127.0.0.1:4787/` no browser. Se já estiver aberta, o atalho só abre o browser: nunca há duas instâncias.
-2. **Nova auditoria:** indique um ou mais URLs (um por linha) e/ou carregue um ficheiro ZIP, um ficheiro HTML ou uma pasta. Um ficheiro HTML é validado antes da análise. Para protótipos com várias vistas, âncoras ou sessão iniciada, carregue também a **lista de vistas** (JSON, ver abaixo). Escolha a língua do relatório (espanhol por omissão) e carregue em **Iniciar auditoria**.
+2. **Nova auditoria:** escolha **Endereços** (um por linha) ou **Ficheiro HTML** (um HTML, um ZIP ou uma pasta). Um ficheiro HTML é validado antes da análise. Para protótipos com várias vistas, âncoras ou sessão iniciada, carregue também a **lista de vistas** (JSON, ver abaixo). Escolha a língua do relatório (espanhol por omissão) e carregue em **Iniciar auditoria**.
 3. **Progresso:** a página mostra a fase, as páginas concluídas e as que estão em análise; o registo completo está em «Registo da execução». Pode fechar o separador e voltar: a auditoria continua.
-4. **Resultado:** resumo dos problemas distintos e do estado dos 55 critérios, com ligações para abrir o relatório HTML e descarregar o PDF e o Excel. **Voltar a gerar** ou **Gerar o relatório em português/espanhol** refaz os relatórios a partir dos resultados guardados, sem repetir a análise (com a configuração atual de regras sensíveis e descartes).
-5. **Auditorias anteriores:** tabela com todas as auditorias guardadas; **Ver resultado** abre-as sem as executar de novo.
+4. **Resultado:** resumo dos problemas distintos e do estado dos 55 critérios, com o relatório do auditor na própria página e botões para transferir PDF, Excel e ZIP. É o mesmo código da página do GitHub (`site/comum.js`). Em **Mais opções**, **Voltar a gerar** ou **Gerar** noutra língua refaz os relatórios a partir dos resultados guardados, sem repetir a análise (com a configuração atual de regras sensíveis e descartes).
+5. **Auditorias:** tabela com a auditoria em curso e as guardadas; o nome abre-as sem as executar de novo.
 6. **Fechar:** botão **Fechar a ferramenta** no topo da página. Se houver uma auditoria em curso, pede confirmação antes de a cancelar. Também pode usar `npm run parar`.
 
 Cada auditoria fica numa pasta própria em `~/Auditorias-WCAG` (`C:\Users\<utilizador>\Auditorias-WCAG` no Windows):
@@ -193,7 +201,7 @@ node bin/auditar.js --url https://a.pt/ --url https://a.pt/b --lote 2/2 --saida 
 node bin/auditar.js --juntar lotes --saida relatorio-exemplo
 ```
 
-`--lote` só aceita endereços (`--url`): os ficheiros locais e a sessão não saem da máquina. Cada lote grava `lote.json` depois de cada página, por isso um lote interrompido conserva o que já fez. A língua, os formatos e o `--nvda` indicam-se na junção.
+`--lote` só aceita endereços (`--url`): os ficheiros locais e a sessão não saem da máquina. Cada lote grava `lote.json` depois de cada página, por isso um lote interrompido conserva o que já fez. A língua, os formatos, o `--nvda` e o `--voiceover` indicam-se na junção.
 
 ### Páginas com login
 
@@ -276,9 +284,9 @@ Os resultados iguais (mesma página, mesmo elemento, mesmo critério, mesma regr
 - Avalia a página depois de carregar, os menus que consegue abrir com um clique (até oito) e os submenus que abrem ao passar o rato (até oito). Não procura menus dentro de componentes com shadow DOM, nem lê folhas de estilo de outro domínio: quando isso conta, o relatório di-lo. Erros de formulário e passos de compra precisam de teste manual.
 - Uma mudança na regra de decisão muda o identificador do problema: ao regenerar uma auditoria antiga, as decisões manuais já tomadas ficam «a reconfirmar».
 - O QualWeb está mapeado para a WCAG 2.1. Os critérios novos da 2.2 vêm das verificações Playwright e do axe, ou ficam para validação manual.
-- O VoiceOver não está incluído.
+- O VoiceOver lê com o WebKit no GitHub e com o Chrome para testes na versão instalada. O Safari da pessoa não é usado, por isso confirme nele os casos importantes.
 - Alguns sites bloqueiam servidores na cloud. Essas páginas aparecem como «não analisadas», com o motivo, e nunca como resultados.
-- Os banners de cookies não são fechados: a página é avaliada como aparece a um visitante novo.
+- Os avisos de cookies fecham-se quando se reconhece o botão. A página avalia-se já com a escolha feita, por isso outras janelas de primeira visita podem não aparecer. O teclado e o foco no próprio aviso não se testam. Com `--manter-cookies`, a página avalia-se como aparece a um visitante novo.
 - `npm audit` assinala o `extract-zip`, sem correção disponível. Vem do Puppeteer, incluído no QualWeb, e só serve para descarregar um Chromium que esta ferramenta não descarrega.
 - O atalho foi testado em Linux e macOS 13 (aplicação criada com `osacompile`). Em Windows (atalho `.lnk` com `wscript`) deve ser confirmado na primeira utilização.
 - Num ZIP ou pasta com várias subpastas, é analisada a pasta com HTML mais próxima da raiz e o que está dentro dela. Pastas ao lado dessa ficam de fora: use a lista de vistas ou carregue-as à parte.

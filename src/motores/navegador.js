@@ -13,7 +13,7 @@ const complementares = require('./complementares');
 const { correrAxe } = require('./axe');
 const nomeVisivel = require('./nome-visivel');
 const { NOME_DO_CONTEUDO } = require('../decisao');
-const { medirContraste, FONTE_COR } = require('./contraste');
+const { medirContraste, semFoto, comFoto, FONTE_COR } = require('./contraste');
 const { medirReflow } = require('./reflow');
 const teclado = require('./teclado');
 
@@ -151,6 +151,8 @@ async function crear({ chrome, viewport, leitor = true, limite: correr = limitad
       // ---- 2. axe-core (solo etiquetas WCAG A/AA), con los iframes
       await paso('axe', async ({ resultados, ejecucion, correctos, avisos }) => {
         const ax = await correrAxe(page); avisos.push(...ax.avisos);
+        // O aviso de cookies foi analisado antes de se fechar: os seus resultados juntam-se aos da página
+        const av = pagina.axeAviso; if (av) { avisos.push(...av.avisos); for (const k of ['violaciones', 'incompletos', 'correctos']) for (const x of av[k]) { const y = ax[k].find((z) => z.id === x.id); if (y) y.nodos.push(...x.nodos); else ax[k].push(x); ax.noAplicables = ax.noAplicables.filter((id) => id !== x.id); } }
         // Um elemento «sem nome» que afinal tem texto: estava escondido ou a aparecer quando a regra correu
         const semNome = ax.violaciones.filter((x) => NOME_DO_CONTEUDO.has(`axe:${x.id}`)).flatMap((x) => x.nodos).filter((n) => n.xpath && !n.xpath.includes('>>>'));
         const comTexto = semNome.length ? await page.evaluate((xs) => xs.map((x) => {
@@ -220,8 +222,10 @@ async function crear({ chrome, viewport, leitor = true, limite: correr = limitad
       await paso('contraste', async ({ resultados, avisos, limites, ej }) => {
         const aMedir = new Map();
         for (const x of [...rq.resultados, ...registros.axe.resultados])
-          if (REGLAS_CONTRASTE.has(x.regla) && x.elemento.xpath) aMedir.set(x.elemento.xpath, true);
-        let erros = 0; const medir = (xp) => { viva.renovar(); return medirContraste(page, xp).catch(() => { erros++; return null; }); }; // un elemento que falla no impide medir los demás
+          if (REGLAS_CONTRASTE.has(x.regla) && x.elemento.xpath && x.elemento.xpath.startsWith('/')) aMedir.set(x.elemento.xpath, true);
+        const emGrupo = async (l) => { const m = await semFoto(page, l, viva.renovar); for (const [k, v] of await comFoto(page, l.filter((x) => !m.has(x)), viva.renovar)) m.set(k, v); return m; };
+        if (pagina.axeAviso) Object.assign(medidas, pagina.axeAviso.medidas);
+        let erros = 0, feitas = await emGrupo([...aMedir.keys()]); const medir = async (xp) => { viva.renovar(); return feitas.has(xp) ? feitas.get(xp) : medirContraste(page, xp).catch(() => { erros++; return null; }); }; // un elemento que falla no impide medir los demás
         for (const xp of aMedir.keys()) { const m = await medir(xp); if (m) medidas[xp] = m; }
         // Texto sobre imagen que ninguna regla marcó (el QualWeb puede darlo por correcto sin ver la imagen)
         const MAX_CANDIDATOS = 200;
@@ -244,6 +248,7 @@ async function crear({ chrome, viewport, leitor = true, limite: correr = limitad
         }, { ya: [...aMedir.keys()], MAX: MAX_CANDIDATOS });
         const truncado = candidatos.length > MAX_CANDIDATOS; if (truncado) { candidatos.pop(); limites.push(`contraste: só foram medidos os primeiros ${MAX_CANDIDATOS} textos sobre imagem`); }
         let bajoMinimo = 0, inconclusos = 0;
+        feitas = await emGrupo(candidatos);
         for (const xp of candidatos) {
           const m = await medir(xp); if (!m || !m.sobreImagen) continue;
           medidas[xp] = m;

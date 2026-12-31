@@ -2,6 +2,7 @@
 // Excel: primeiro o resumo, B, C, C4 e os testes, com o mesmo conteúdo do relatório (modelo.js); depois o detalhe técnico, com uma linha por problema e página, por ocorrência e por resultado bruto.
 const ExcelJS = require('exceljs');
 const TEXTOS = require('./textos');
+const { reais } = require('../motores/nvda');
 const { POR_ID } = require('../mapeo');
 const { nombreRegla, linhasIncompleta, faltanTexto } = require('./html');
 const { modelo } = require('./modelo');
@@ -113,8 +114,8 @@ async function generar({ datos, paginas, idioma, proyecto, fecha, versiones, rut
   const x = t.extra; const AVISO = { ordem: x.ordem, invisivel: x.invisivel, retirado: x.retirado, 'sem-nome': x.semnome };
   if ((datos.teclados || []).length) hoja(x.tec, [[t.col.pagina, 'pag', 24], ['N', 'n', 7], [x.papel, 'p', 16], [x.nom, 'nom', 50], [x.avi, 'a', 18], ['XPath', 'x', 60]],
     datos.teclados.flatMap((k) => k.pasos.map((f, i) => ({ pag: nomPag(k.pagina), n: i + 1, p: f.papel, nom: f.nombre, a: f.aviso ? AVISO[f.aviso] : '', x: f.xpath }))));
-  if (datos.nvda && datos.nvda.paginas.length) hoja('NVDA', [[t.col.pagina, 'pag', 24], [x.vis, 'v', 22], ['N', 'n', 7], [t.leitor.an, 'f', 70], [t.leitor.tp, 'i', 36]],
-    datos.nvda.paginas.flatMap((p) => [[x.nvl, p.lectura], [x.nvt, p.tabulacion], [x.nvh, p.titulos.map((f) => ({ frase: f }))]].flatMap(([v, l]) => l.map((f, i) => ({ pag: nomPag(p.pagina), v, n: i + 1, f: f.frase, i: f.indicio ? (f.indicio === 'sem-nome' ? t.leitor.sn : f.indicio === 'endereco' ? t.leitor.ed : t.leitor.ng) : '' })))));
+  for (const { nome, dados } of reais(datos)) if (dados.paginas.length) hoja(nome, [[t.col.pagina, 'pag', 24], [x.vis, 'v', 22], ['N', 'n', 7], [t.leitor.an, 'f', 70], [t.leitor.tp, 'i', 36]],
+    dados.paginas.flatMap((p) => [[x.nvl, p.lectura], [x.nvt, p.tabulacion], [nome === 'NVDA' ? x.nvh : x.voh, p.titulos.map((f) => ({ frase: f }))]].flatMap(([v, l]) => l.map((f, i) => ({ pag: nomPag(p.pagina), v, n: i + 1, f: f.frase, i: f.indicio ? (f.indicio === 'sem-nome' ? t.leitor.sn : f.indicio === 'endereco' ? t.leitor.ed : t.leitor.ng) : '' })))));
 
   // Reglas ejecutadas (para saber qué se probó realmente)
   hoja(t.excel.ejecucion, [[t.col.pagina, 'pag', 24], [t.col.herramienta, 'h', 11], [t.col.regla, 'r', 28], [t.col.criterio, 'c', 16], [t.col.resultado, 'res', 14], ['N', 'n', 40]],

@@ -45,6 +45,8 @@ async function lerPagina({ page, nvda, C, teclas, mod, url }) {
   const resp = await page.goto(url, { waitUntil: 'load', timeout: 45000 }).catch((e) => { if (!/Timeout/i.test(e.message)) throw e; return null; });
   if (resp && resp.status() >= 400) return { url, erro: `HTTP ${resp.status()}` };
   await page.waitForTimeout(2000);
+  // Com o aviso de cookies aberto, o NVDA só lia o aviso
+  const pg = { url }; if (await require('../../src/cookies').tratar(page, pg)) { await page.goto(url, { waitUntil: 'load', timeout: 45000 }); await page.waitForTimeout(2000); }
   const amb = { nvda, page, C, teclas, mod };
   await irParaConteudo(amb);
   const fim = Date.now() + LIMITES.ms;
@@ -67,7 +69,7 @@ async function lerPagina({ page, nvda, C, teclas, mod, url }) {
     if (!chave || vistos.has(chave) || n === focos) break; // saiu da página ou deu a volta
     focos = n; vistos.add(chave); const f = limpar((await nvda.spokenPhraseLog()).join(', ')); tab.push(f || '(silêncio)');
   }
-  return { url, cortado: leitura.cortado, leitura: leitura.frases, titulos: titulos.frases, tab };
+  return { url, cortado: leitura.cortado || !!pg.avisoAberto, leitura: leitura.frases, titulos: titulos.frases, tab };
 }
 
 async function principal(pedido, { guidepup, chromium }) {

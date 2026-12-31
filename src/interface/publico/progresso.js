@@ -17,6 +17,7 @@
       case 'login-verificar': return 'A confirmar a sessão';
       case 'pagina': case 'pagina-concluida': return `A analisar a página ${p.i} de ${p.n}: ${p.nombre}`;
       case 'pagina-falhada': return `Página ${p.i} de ${p.n} não analisada: ${p.motivo}`;
+      case 'voiceover': return `A ler com o VoiceOver a página ${p.i} de ${p.n}. Não use o teclado nem o rato`;
       case 'consolidar': return 'A consolidar os resultados';
       case 'evidencias': return `A guardar capturas de ecrã: ${p.i} de ${p.n}`;
       case 'informes': return `A gerar os relatórios em ${LINGUAS[p.idioma] || p.idioma}`;
@@ -28,7 +29,7 @@
   function valor(p, anterior) {
     if (!p || p.fase === 'envio') return null;
     const v = dePagina(p) ? 5 + 70 * ((p.feitas === undefined ? p.i - 1 : p.feitas) / p.n)
-      : p.fase === 'consolidar' ? 76 : p.fase === 'evidencias' ? 77 + 15 * (p.i / p.n) : p.fase === 'informes' ? 93 : p.fase === 'fin' ? 100 : 2;
+      : p.fase === 'voiceover' ? 75 : p.fase === 'consolidar' ? 76 : p.fase === 'evidencias' ? 77 + 15 * (p.i / p.n) : p.fase === 'informes' ? 93 : p.fase === 'fin' ? 100 : 2;
     return Math.max(Math.round(v), anterior || 0);
   }
   // O que o leitor de ecrã deve ouvir, ou null: o início, cada página terminada e as mudanças de fase
@@ -41,5 +42,15 @@
     }
     return texto(p, t);
   }
-  return { texto, valor, anuncio };
+  // Páginas já analisadas, para a tabela; null nas fases que não as contam
+  function paginasDe(p) { if (!p || !dePagina(p) || !p.n) return null; const vistas = p.feitas === undefined ? p.i - 1 : p.feitas; return { vistas, feitas: vistas - (p.falhadas || 0), total: p.n }; }
+  // Estado do trabalho em curso, com as palavras da tabela. As tarefas são as páginas e o relatório
+  function estado(p, paginas) {
+    if (p && p.fase === 'voiceover') return { estado: 'executar', detalhe: 'Páginas analisadas. Falta a leitura com o VoiceOver' };
+    if (p && p.fase === 'login') return { estado: 'aguardar', detalhe: 'Falta fazer o login' };
+    if (!p || (!dePagina(p) && !paginas)) return { estado: 'iniciar', detalhe: '' };
+    const total = paginas.total + 1, feitas = dePagina(p) ? paginas.vistas : p.fase === 'fin' ? total : paginas.total;
+    return { estado: dePagina(p) ? 'analisar' : 'relatorio', detalhe: '', progresso: { feitas, total, percentagem: Math.floor((100 * feitas) / total) } };
+  }
+  return { texto, valor, anuncio, paginasDe, estado };
 });

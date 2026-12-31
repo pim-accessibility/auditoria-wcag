@@ -9,11 +9,14 @@ const crypto = require('crypto');
 const { spawn, execFileSync } = require('child_process');
 const JSZip = require('jszip');
 const FicheiroHtml = require('../../site/ficheiro-html');
+const voiceover = require('../motores/voiceover');
+const { motivo } = require('../carregar');
 
 const RAIZ = path.join(__dirname, '..', '..');
 const AUDITAR = path.join(RAIZ, 'bin', 'auditar.js');
 const PUBLICO = path.join(__dirname, 'publico');
 const SITE = path.join(__dirname, '..', '..', 'site'); // a página dos testes manuais é a mesma que está no GitHub
+const Progresso = require('./publico/progresso');
 const VERSAO = require(path.join(RAIZ, 'package.json')).version;
 const PORTA = Number(process.env.AUDITORIA_PORTA) || 4787;
 const DADOS = path.resolve(process.env.AUDITORIA_DADOS || path.join(os.homedir(), 'Auditorias-WCAG'));
@@ -54,17 +57,32 @@ function relatorios(dir) {
   }
   return out;
 }
+// A mesma ficha que a página do GitHub recebe, para as duas mostrarem o resultado da mesma maneira. Uma por cada língua com relatório
+function ficha(meta, r, rel, idioma) {
+  const e = meta.entrada || {}, f = rel[idioma] || {}, feita = meta.estado === 'concluida', local = (u) => !u || /^https?:\/\/(127\.0\.0\.1|localhost)[:/]/.test(u);
+  const paginas = (r && r.paginas) || [], nome = (p) => (local(p.url) ? p.nombre : p.url);
+  const erros = { cancelada: 'Foi cancelada.', interrompida: 'Foi interrompida antes de acabar. Inicie-a de novo.' };
+  // O relatório do auditor existe desde a 0.12.0: nas anteriores não falta
+  const v = String(meta.versao || '').split('.').map(Number), esperados = ['pdf', 'xlsx', ...(v[0] > 0 || v[1] >= 12 ? ['auditor'] : [])];
+  return {
+    id: meta.id, projeto: meta.projeto, inicio: meta.criada, criada: meta.terminada || meta.criada, terminada: meta.terminada, idioma, estado: feita && !r ? 'erro' : meta.estado,
+    erro: erros[meta.estado] || (feita && !r ? 'Os resultados já não estão na pasta da auditoria.' : meta.erro || ''),
+    urls: paginas.length ? paginas.map(nome) : [...(e.urls || []), ...(e.ficheiros ? [e.ficheiros.nome] : [])],
+    resumen: r ? r.resumen : null, falhadas: paginas.filter((p) => p.falha).map((p) => ({ url: nome(p), motivo: p.falha.codigo ? motivo(p.falha, 'pt') : String(p.falha) })),
+    ficheiros: { ...f, zip: 'relatorio.zip' }, emFalta: feita && f.html ? esperados.filter((x) => !f[x]) : []
+  };
+}
 function auditoria(id) {
   const dir = path.join(DADOS, id);
   const meta = lerJson(path.join(dir, 'auditoria.json'));
   if (!meta) return null;
   const r = lerJson(path.join(dir, 'resultados.json'));
-  const ev = lerJson(path.join(dir, 'evidencias', 'indice.json'), {});
+  const ev = lerJson(path.join(dir, 'evidencias', 'indice.json'), {}), rel = relatorios(dir), linguas = [...new Set([meta.idioma, 'es', 'pt'])].filter((l) => (rel[l] || {}).html);
   return {
-    ...meta, pasta: dir, relatorios: relatorios(dir), validacao: fs.existsSync(path.join(dir, 'validacao.json')),
+    fichas: (linguas.length ? linguas : [meta.idioma || 'es']).map((l) => ({ ...ficha(meta, r, rel, l), manuais: fs.existsSync(path.join(dir, 'validacao.json')) })),
+    ...meta, pasta: dir, relatorios: rel,
     resumen: r ? r.resumen : meta.resumen || null,
-    nomesPaginas: r && r.resumen && r.resumen.incompleta ? (r.paginas || []).map((p) => p.nombre) : undefined, // para dizer quais ficaram incompletas
-    evidencias: { guardadas: Object.values(ev).filter((v) => v.archivo).length, total: Object.keys(ev).length }
+evidencias: { guardadas: Object.values(ev).filter((v) => v.archivo).length, total: Object.keys(ev).length }
   };
 }
 function historico() {
@@ -90,7 +108,7 @@ function apagarSubida(id) { if (/^[a-f0-9]{18}$/.test(id || '')) try { fs.rmSync
 let trabalho = null, aFechar = false;
 const clientes = new Set();
 function emitir(tipo, dados) { const msg = `event: ${tipo}\ndata: ${JSON.stringify(dados)}\n\n`; for (const c of clientes) c.write(msg); }
-const resumoTrabalho = (t = trabalho) => t && { id: t.id, tipo: t.tipo, idioma: t.idioma, estado: t.estado, progresso: t.progresso, inicio: t.inicio, projeto: t.projeto };
+const resumoTrabalho = (t = trabalho) => t && { id: t.id, tipo: t.tipo, idioma: t.idioma, estado: t.estado, progresso: t.progresso, inicio: t.inicio, projeto: t.projeto, paginas: t.paginas || null };
 
 // Ocupa o lugar de imediato, sem esperas pelo meio: dois pedidos simultâneos nunca passam os dois
 function reservar(dados) {
@@ -115,7 +133,7 @@ function executar(t, { id, tipo, idioma, projeto, args }) {
     const partes = resto.split(/\r?\n/); resto = partes.pop();
     for (const l of partes) {
       if (l.startsWith('@@PROGRESO ')) {
-        try { t.progresso = JSON.parse(l.slice(11)); emitir('progresso', t.progresso); } catch (e) { /* linha incompleta */ }
+        try { t.progresso = JSON.parse(l.slice(11)); t.paginas = Progresso.paginasDe(t.progresso) || t.paginas; emitir('progresso', t.progresso); } catch (e) { /* linha incompleta */ }
       } else if (l.trim()) {
         log.write(l + '\n'); t.linhas.push(l); if (t.linhas.length > 400) t.linhas.shift();
         emitir('linha', l);
@@ -259,6 +277,7 @@ async function novaAuditoria(corpo, t) {
     if (comLogin) { args.push('--login'); if (comLogin.url) args.push(comLogin.url); }
     if (corpo.evidencias === false) args.push('--sem-evidencias');
     if (corpo.leitor === false) args.push('--sem-leitor');
+    if (corpo.voiceover === true) args.push('--com-voiceover');
     if (t.cancelado) throw new Error('A auditoria foi cancelada.'); // cancelada enquanto se preparavam os ficheiros
     gravarMeta(id, { id, projeto, criada: agora.toISOString(), estado: 'em-curso', idioma, entrada, evidencias: corpo.evidencias !== false, versao: VERSAO });
     executar(t, { id, tipo: 'auditoria', idioma, projeto, args });
@@ -298,12 +317,12 @@ async function tratar(req, res) {
 
   if (req.method === 'GET' && (p === '/' || p === '/index.html')) return enviarFicheiro(res, path.join(PUBLICO, 'index.html'), { cabecalhos: { 'Content-Security-Policy': CSP_APP } });
   if (req.method === 'GET' && p === '/validar.html') return enviarFicheiro(res, path.join(SITE, 'validar.html'), { cabecalhos: { 'Content-Security-Policy': CSP_VALIDAR } });
-  if (req.method === 'GET' && /^\/(validar\.js|validar\.css|validacao-nucleo\.js|ficheiro-html\.js|testes\.json|criterios\.json|vendor\/exceljs\.min\.js)$/.test(p)) return enviarFicheiro(res, path.join(SITE, ...p.slice(1).split('/')));
-  if (req.method === 'GET' && /^\/(app\.js|progresso\.js|estilos\.css)$/.test(p)) return enviarFicheiro(res, path.join(PUBLICO, p.slice(1)));
+  if (req.method === 'GET' && /^\/(validar\.js|validar\.css|validacao-nucleo\.js|ficheiro-html\.js|acompanhar\.js|comum\.js|estilos\.css|testes\.json|criterios\.json|vendor\/exceljs\.min\.js)$/.test(p)) return enviarFicheiro(res, path.join(SITE, ...p.slice(1).split('/')));
+  if (req.method === 'GET' && /^\/(app\.js|progresso\.js|local\.css)$/.test(p)) return enviarFicheiro(res, path.join(PUBLICO, p.slice(1)));
 
   if (p === '/favicon.ico') { res.writeHead(204); return res.end(); }
   if (p === '/api/identidade') return json(res, 200, { app: 'auditoria-wcag', versao: VERSAO, pid: process.pid });
-  if (p === '/api/estado') return json(res, 200, { trabalho: resumoTrabalho(), linhas: trabalho ? trabalho.linhas.slice(-200) : [], dados: DADOS, versao: VERSAO });
+  if (p === '/api/estado') return json(res, 200, { trabalho: resumoTrabalho(), linhas: trabalho ? trabalho.linhas.slice(-200) : [], dados: DADOS, versao: VERSAO, voiceover: voiceover.estado() });
 
   if (p === '/api/eventos') {
     res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store', Connection: 'keep-alive' });
@@ -393,6 +412,16 @@ async function tratar(req, res) {
     return json(res, 200, { ok: true });
   }
 
+  // Tudo num ZIP, como na página do GitHub: relatórios e capturas. Faz-se na altura, sem ocupar espaço na pasta
+  m = /^\/historico\/([^/]+)\/relatorio\.zip$/.exec(p);
+  if (m && req.method === 'GET') {
+    const dir = idValido(m[1]) ? path.join(DADOS, m[1]) : null; let nomes = [];
+    try { nomes = [...fs.readdirSync(dir).filter((n) => /^informe-[\w-]+\.(html|pdf|xlsx)$/.test(n)), ...(fs.existsSync(path.join(dir, 'evidencias')) ? fs.readdirSync(path.join(dir, 'evidencias')).filter((n) => /\.jpg$/.test(n)).map((n) => `evidencias/${n}`) : [])]; } catch (e) { /* não existe */ }
+    if (!nomes.length) return erro(res, 404, 'Auditoria não encontrada.');
+    const zip = new JSZip(); for (const n of nomes) zip.file(n, await fs.promises.readFile(path.join(dir, n)), { compression: /\.(jpg|xlsx)$/.test(n) ? 'STORE' : 'DEFLATE' });
+    res.writeHead(200, { 'Content-Type': 'application/zip', 'Content-Disposition': `attachment; filename="auditoria-${m[1]}.zip"`, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+    zip.generateNodeStream({ streamFiles: true }).on('error', () => res.destroy()).pipe(res); return;
+  }
   // Relatórios e evidências de uma auditoria do histórico
   m = /^\/historico\/([^/]+)\/(.+)$/.exec(p);
   if (m && req.method === 'GET') {
