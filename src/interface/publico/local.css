@@ -1,0 +1,2 @@
+/* Só o que a versão instalada tem a mais. O resto do estilo é site/estilos.css, o mesmo da página do GitHub */
+input[type="url"] { display: block; width: 100%; max-width: 40rem; font: inherit; padding: .5rem; border: 1px solid var(--linha); border-radius: 4px; color: var(--texto); background: var(--fundo); }

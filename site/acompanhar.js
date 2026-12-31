@@ -2,8 +2,8 @@
 // Estado, progresso e tempos de cada auditoria, a partir das fases reais da execução no GitHub (auditar.yml) e da ficha publicada.
 // Sem DOM nem rede, para se poder testar; usado por app.js. Nada é estimado: a percentagem conta tarefas terminadas.
 (function (raiz, fazer) { if (typeof module === 'object' && module.exports) module.exports = fazer(); else raiz.Acompanhar = fazer(); })(typeof self !== 'undefined' ? self : this, () => {
-  const ESTADOS = { aguardar: 'A aguardar', iniciar: 'A iniciar', executar: 'Em execução', analisar: 'A analisar páginas', relatorio: 'A gerar relatório', concluida: 'Concluída', 'com-erros': 'Concluída com erros', falhou: 'Falhou' };
-  const FINAIS = ['concluida', 'com-erros', 'falhou'];
+  const ESTADOS = { aguardar: 'A aguardar', iniciar: 'A iniciar', executar: 'Em execução', analisar: 'A analisar páginas', relatorio: 'A gerar relatório', concluida: 'Concluída', 'com-erros': 'Concluída com erros', falhou: 'Falhou', cancelada: 'Cancelada', interrompida: 'Interrompida' };
+  const FINAIS = ['concluida', 'com-erros', 'falhou', 'cancelada', 'interrompida'];
   const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
   const terminou = (j) => !!j && j.status === 'completed';
   const correu = (j) => terminou(j) && j.conclusion !== 'skipped';
@@ -62,7 +62,7 @@
   // Auditoria publicada
   function daFicha(f) {
     const base = { inicio: inicioDe(f), fim: f.terminada || f.criada, atualizada: f.terminada || f.criada, progresso: null, paginas: null };
-    if (f.estado !== 'concluida') return { ...base, estado: 'falhou', detalhe: f.erro || '' };
+    if (f.estado !== 'concluida') return { ...base, estado: ['cancelada', 'interrompida'].includes(f.estado) ? f.estado : 'falhou', detalhe: f.erro || '' };
     const s = f.resumen || {}, falhadas = (f.falhadas || []).length, total = (f.urls || []).length || s.paginas || 0, feitas = Math.max(0, total - falhadas), motivos = [];
     if (falhadas) motivos.push(`${plural(falhadas, 'página não analisada', 'páginas não analisadas')}`);
     if (s.incompleta) {
@@ -72,7 +72,7 @@
     }
     if (s.nvda && s.nvda.paginas < feitas) motivos.push(`o NVDA leu ${s.nvda.paginas} de ${plural(feitas, 'página', 'páginas')}`);
     if (f.pdfs && f.pdfs.estado === 'erro') motivos.push('os PDF não foram validados'); else if (f.pdfs && f.pdfs.estado === 'incompleta') motivos.push(f.pdfs.porAnalisar ? `${f.pdfs.porAnalisar} PDF por analisar` : 'análise parcial dos PDF');
-    if ((f.emFalta || []).length) motivos.push(`sem ${f.emFalta.map((x) => ({ pdf: 'PDF', xlsx: 'Excel' }[x] || x)).join(' nem ')}`);
+    if ((f.emFalta || []).length) motivos.push(`sem ${f.emFalta.map((x) => ({ pdf: 'PDF', xlsx: 'Excel', auditor: 'o relatório do auditor' }[x] || x)).join(' nem ')}`);
     return { ...base, paginas: { feitas, total }, estado: motivos.length || s.incompleta ? 'com-erros' : 'concluida', detalhe: motivos.join('; ') };
   }
 

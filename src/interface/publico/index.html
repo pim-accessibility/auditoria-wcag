@@ -5,9 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Auditoria WCAG 2.2 A/AA</title>
 <link rel="stylesheet" href="estilos.css">
+<link rel="stylesheet" href="local.css">
 <script src="validacao-nucleo.js" defer></script>
 <script src="ficheiro-html.js" defer></script>
 <script src="progresso.js" defer></script>
+<script src="acompanhar.js" defer></script>
+<script src="comum.js" defer></script>
 <script src="app.js" defer></script>
 </head>
 <body>
@@ -20,12 +23,12 @@
 </header>
 <main id="principal" class="contentor" tabindex="-1">
   <h1>Auditoria de acessibilidade WCAG 2.2 A/AA</h1>
-  <p class="aviso">A ferramenta nunca declara um critério como conforme. Os resultados são para validar pelo auditor.</p>
   <p id="anuncio" class="visualmente-oculto" role="status"></p>
   <div id="mensagem-fecho" role="alert" class="mensagem" hidden></div>
 
   <section aria-labelledby="t-nova" id="sec-nova">
     <h2 id="t-nova">Nova auditoria</h2>
+    <p class="aviso">Os endereços, os ficheiros e os relatórios ficam só neste computador.</p>
     <form id="form" novalidate>
       <div id="erros" class="caixa-erros" role="group" aria-labelledby="t-erros" tabindex="-1" hidden>
         <h3 id="t-erros">Corrija o seguinte antes de iniciar</h3>
@@ -34,47 +37,55 @@
 
       <fieldset>
         <legend>O que analisar</legend>
-        <p class="ajuda" id="ajuda-entrada">Indique URLs, carregue ficheiros, ou ambos.</p>
-        <div class="campo">
-          <label for="urls">URLs a analisar</label>
-          <p class="ajuda" id="ajuda-urls">Um por linha, a começar por https:// ou http://.</p>
-          <textarea id="urls" name="urls" rows="3" spellcheck="false" autocomplete="url" aria-describedby="ajuda-entrada ajuda-urls"></textarea>
+        <div class="opcoes">
+          <div class="opcao"><input type="radio" id="origem-urls" name="origem" value="urls" checked><label for="origem-urls">Endereços</label></div>
+          <div class="opcao"><input type="radio" id="origem-ficheiro" name="origem" value="ficheiro"><label for="origem-ficheiro">Ficheiro HTML</label></div>
         </div>
+      </fieldset>
+      <div id="campo-urls">
         <div class="campo">
-          <label for="ficheiro">Ficheiro ZIP ou HTML</label>
-          <p class="ajuda" id="ajuda-ficheiro">Um ZIP com o HTML e os recursos (CSS, JS, imagens), ou um único ficheiro HTML.</p>
+          <label for="urls">Endereços a analisar</label>
+          <p class="ajuda" id="ajuda-urls">Um por linha. Exemplo: https://www.exemplo.pt/</p>
+          <textarea id="urls" name="urls" rows="3" spellcheck="false" autocapitalize="none" aria-describedby="ajuda-urls"></textarea>
+        </div>
+        <fieldset>
+          <legend>Páginas com login</legend>
+          <div class="opcao">
+            <input type="checkbox" id="login" name="login" aria-describedby="ajuda-login">
+            <label for="login">Os endereços só se veem depois de fazer login</label>
+          </div>
+          <p class="ajuda" id="ajuda-login">Abre-se uma janela do Chrome para fazer o login à mão. A ferramenta não lê a palavra-passe e a sessão não fica gravada.</p>
+          <div id="login-opcoes" hidden>
+            <div class="campo">
+              <label for="login-url">Endereço da página de login (opcional)</label>
+              <p class="ajuda" id="ajuda-login-url">Se ficar vazio, abre-se o primeiro endereço. Se este endereço também estiver na lista, é avaliado como o vê quem ainda não entrou.</p>
+              <input type="url" id="login-url" name="login-url" autocomplete="off" spellcheck="false" aria-describedby="ajuda-login-url">
+            </div>
+            <p class="aviso">Use uma conta de teste: os relatórios e as capturas mostram o que está nas páginas, incluindo dados pessoais.</p>
+          </div>
+        </fieldset>
+      </div>
+      <div id="campo-ficheiro" hidden>
+        <div class="campo">
+          <label for="ficheiro">Ficheiro HTML a analisar</label>
+          <p class="ajuda" id="ajuda-ficheiro">Um ficheiro .html ou .htm, ou um ZIP com o HTML e os recursos (CSS, JavaScript, imagens).</p>
           <input type="file" id="ficheiro" name="ficheiro" accept=".zip,.html,.htm" aria-describedby="ajuda-ficheiro">
           <p id="info-ficheiro" role="status"></p>
         </div>
-        <div class="campo">
-          <label for="pasta">Ou uma pasta</label>
-          <p class="ajuda" id="ajuda-pasta">Escolha a pasta do site ou do protótipo. São enviadas todas as subpastas.</p>
-          <input type="file" id="pasta" name="pasta" webkitdirectory multiple aria-describedby="ajuda-pasta">
-        </div>
-        <div class="campo">
-          <label for="paginas">Lista de vistas (opcional)</label>
-          <p class="ajuda" id="ajuda-paginas">Ficheiro JSON com as páginas, âncoras e a sessão de teste, como exemplos/vistas.json. Sem ele são analisados todos os ficheiros HTML.</p>
-          <input type="file" id="paginas" name="paginas" accept=".json,application/json" aria-describedby="ajuda-paginas">
-        </div>
-      </fieldset>
-
-      <fieldset>
-        <legend>Páginas com login</legend>
-        <div class="opcao">
-          <input type="checkbox" id="login" name="login" aria-describedby="ajuda-login">
-          <label for="login">Os URLs só se veem depois de fazer login</label>
-        </div>
-        <p class="ajuda" id="ajuda-login">Abre-se uma janela do Chrome para fazer o login à mão. A ferramenta não lê a palavra-passe e a sessão não fica gravada.</p>
-        <div id="login-opcoes" hidden>
+        <details id="mais-ficheiros">
+          <summary>Analisar uma pasta ou uma lista de vistas</summary>
           <div class="campo">
-            <label for="login-url">Endereço da página de login (opcional)</label>
-            <p class="ajuda" id="ajuda-login-url">Se ficar vazio, abre-se o primeiro URL. Se este endereço também estiver na lista de URLs, é avaliado como o vê quem ainda não entrou.</p>
-            <input type="url" id="login-url" name="login-url" autocomplete="off" spellcheck="false" aria-describedby="ajuda-login-url">
+            <label for="pasta">Pasta do site ou do protótipo</label>
+            <p class="ajuda" id="ajuda-pasta">Em vez do ficheiro. São enviadas todas as subpastas.</p>
+            <input type="file" id="pasta" name="pasta" webkitdirectory multiple aria-describedby="ajuda-pasta">
           </div>
-          <p class="aviso">Use uma conta de teste: os relatórios e as capturas mostram o que está nas páginas, incluindo dados pessoais.</p>
-        </div>
-      </fieldset>
-
+          <div class="campo">
+            <label for="paginas">Lista de vistas (opcional)</label>
+            <p class="ajuda" id="ajuda-paginas">Ficheiro JSON com as páginas, âncoras e a sessão de teste, como exemplos/vistas.json. Sem ele são analisados todos os ficheiros HTML.</p>
+            <input type="file" id="paginas" name="paginas" accept=".json,application/json" aria-describedby="ajuda-paginas">
+          </div>
+        </details>
+      </div>
       <div class="campo">
         <label for="projeto">Nome do projeto (opcional)</label>
         <input type="text" id="projeto" name="projeto" autocomplete="off" maxlength="120">
@@ -89,15 +100,15 @@
       </fieldset>
 
       <div class="campo opcao">
-        <input type="checkbox" id="evidencias" name="evidencias" checked aria-describedby="ajuda-evidencias">
-        <label for="evidencias">Guardar capturas de ecrã como evidência</label>
-      </div>
-      <p class="ajuda" id="ajuda-evidencias">Acrescenta alguns minutos à auditoria. As capturas ficam na pasta da auditoria e aparecem nos relatórios.</p>
-
-      <div class="campo opcao">
         <input type="checkbox" id="leitor" name="leitor" checked>
         <label for="leitor">Incluir o leitor de ecrã virtual</label>
       </div>
+      <p class="ajuda">O NVDA só funciona em Windows. Para o incluir num site público, use a página do GitHub.</p>
+      <div class="campo opcao">
+        <input type="checkbox" id="evidencias" name="evidencias" checked aria-describedby="ajuda-evidencias">
+        <label for="evidencias">Guardar capturas de ecrã como evidência</label>
+      </div>
+      <p class="ajuda" id="ajuda-evidencias">Desmarque para uma primeira análise mais rápida.</p>
 
       <button type="submit" id="iniciar" class="botao">Iniciar auditoria</button>
     </form>
@@ -131,7 +142,8 @@
   </section>
 
   <section aria-labelledby="t-historico" id="sec-historico">
-    <h2 id="t-historico" tabindex="-1">Auditorias anteriores</h2>
+    <h2 id="t-historico" tabindex="-1">Auditorias</h2>
+    <p class="ajuda">O estado atualiza-se sozinho. A percentagem conta tarefas terminadas, não tempo.</p>
     <p class="ajuda" id="pasta-dados"></p>
     <div id="historico"><p>A carregar…</p></div>
   </section>

@@ -119,10 +119,10 @@ Guia rápido de uso: [INSTRUCOES.md](INSTRUCOES.md).
 ## Utilização com a interface (recomendado)
 
 1. **Abrir:** faça duplo clique no atalho **Auditoria WCAG** do ambiente de trabalho. A ferramenta arranca em segundo plano e abre `http://127.0.0.1:4787/` no browser. Se já estiver aberta, o atalho só abre o browser: nunca há duas instâncias.
-2. **Nova auditoria:** indique um ou mais URLs (um por linha) e/ou carregue um ficheiro ZIP, um ficheiro HTML ou uma pasta. Um ficheiro HTML é validado antes da análise. Para protótipos com várias vistas, âncoras ou sessão iniciada, carregue também a **lista de vistas** (JSON, ver abaixo). Escolha a língua do relatório (espanhol por omissão) e carregue em **Iniciar auditoria**.
+2. **Nova auditoria:** escolha **Endereços** (um por linha) ou **Ficheiro HTML** (um HTML, um ZIP ou uma pasta). Um ficheiro HTML é validado antes da análise. Para protótipos com várias vistas, âncoras ou sessão iniciada, carregue também a **lista de vistas** (JSON, ver abaixo). Escolha a língua do relatório (espanhol por omissão) e carregue em **Iniciar auditoria**.
 3. **Progresso:** a página mostra a fase, as páginas concluídas e as que estão em análise; o registo completo está em «Registo da execução». Pode fechar o separador e voltar: a auditoria continua.
-4. **Resultado:** resumo dos problemas distintos e do estado dos 55 critérios, com ligações para abrir o relatório HTML e descarregar o PDF e o Excel. **Voltar a gerar** ou **Gerar o relatório em português/espanhol** refaz os relatórios a partir dos resultados guardados, sem repetir a análise (com a configuração atual de regras sensíveis e descartes).
-5. **Auditorias anteriores:** tabela com todas as auditorias guardadas; **Ver resultado** abre-as sem as executar de novo.
+4. **Resultado:** resumo dos problemas distintos e do estado dos 55 critérios, com o relatório do auditor na própria página e botões para transferir PDF, Excel e ZIP. É o mesmo código da página do GitHub (`site/comum.js`). Em **Mais opções**, **Voltar a gerar** ou **Gerar** noutra língua refaz os relatórios a partir dos resultados guardados, sem repetir a análise (com a configuração atual de regras sensíveis e descartes).
+5. **Auditorias:** tabela com a auditoria em curso e as guardadas; o nome abre-as sem as executar de novo.
 6. **Fechar:** botão **Fechar a ferramenta** no topo da página. Se houver uma auditoria em curso, pede confirmação antes de a cancelar. Também pode usar `npm run parar`.
 
 Cada auditoria fica numa pasta própria em `~/Auditorias-WCAG` (`C:\Users\<utilizador>\Auditorias-WCAG` no Windows):

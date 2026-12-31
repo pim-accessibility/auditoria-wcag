@@ -41,5 +41,14 @@
     }
     return texto(p, t);
   }
-  return { texto, valor, anuncio };
+  // Páginas já analisadas, para a tabela; null nas fases que não as contam
+  function paginasDe(p) { if (!p || !dePagina(p) || !p.n) return null; const vistas = p.feitas === undefined ? p.i - 1 : p.feitas; return { vistas, feitas: vistas - (p.falhadas || 0), total: p.n }; }
+  // Estado do trabalho em curso, com as palavras da tabela. As tarefas são as páginas e o relatório
+  function estado(p, paginas) {
+    if (p && p.fase === 'login') return { estado: 'aguardar', detalhe: 'Falta fazer o login' };
+    if (!p || (!dePagina(p) && !paginas)) return { estado: 'iniciar', detalhe: '' };
+    const total = paginas.total + 1, feitas = dePagina(p) ? paginas.vistas : p.fase === 'fin' ? total : paginas.total;
+    return { estado: dePagina(p) ? 'analisar' : 'relatorio', detalhe: '', progresso: { feitas, total, percentagem: Math.floor((100 * feitas) / total) } };
+  }
+  return { texto, valor, anuncio, paginasDe, estado };
 });
