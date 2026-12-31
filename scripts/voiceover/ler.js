@@ -35,7 +35,7 @@ async function irParaConteudo({ guidepup, voiceOver, page, aplicacao }) {
   await page.evaluate(() => { const m = document.createElement('input'); m.id = '__marca_vo__'; m.readOnly = true; m.tabIndex = -1; m.setAttribute('aria-label', 'Marca'); m.style.cssText = 'position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)'; document.body.prepend(m); });
   await tecla(K.Enter); await voiceOver.interact({ capture: false }); await pausa(100); await voiceOver.clearSpokenPhraseLog();
 }
-const semAjuda = (f) => limpar(f).split(/(?<=\.)\s+/).filter((p) => !AJUDA.test(p)).join(' ').replace(/\.\s*$/, '');
+const semAjuda = (f) => limpar(String(f || '').replace(/\.?\s*To get missing image descriptions, open the context menu\.?/gi, '')).split(/(?<=\.)\s+/).filter((p) => !AJUDA.test(p)).join(' ').replace(/\.\s*$/, '');
 
 const CHAVE = () => { let e = document.activeElement; while (e && e.shadowRoot && e.shadowRoot.activeElement) e = e.shadowRoot.activeElement; if (!e || e === document.body) return null; const p = []; for (let a = e; a; a = a.parentElement || (a.getRootNode().host || null)) p.push([...(a.parentElement ? a.parentElement.children : [a])].indexOf(a)); return p.join('.'); };
 const LARGAR = () => { window.scrollTo(0, 0); if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); };
@@ -73,7 +73,8 @@ async function lerPagina({ page, voiceOver, navegar, tecla, pagina, limites = LI
     const chave = await page.evaluate(CHAVE).catch(() => null);
     if (!chave && !tab.length && ++fora < 4) continue; // as primeiras paragens podem ser da janela
     if (!chave || vistos.has(chave)) break; // saiu da página ou deu a volta
-    vistos.add(chave); tab.push((await voiceOver.spokenPhraseLog()).map(semAjuda).filter(Boolean).join(', ') || '(silêncio)');
+    vistos.add(chave); const f = (await voiceOver.spokenPhraseLog()).map(semAjuda).filter(Boolean).join(', ');
+    tab.push(!i && /\bMarca\b/.test(f) ? '(anúncio não captado)' : f || '(silêncio)'); // no Chrome, a primeira frase ainda pode ser a do campo provisório
   }
   return { url, cortado: leitura.cortado, leitura: leitura.frases, titulos: titulos.frases, tab };
 }

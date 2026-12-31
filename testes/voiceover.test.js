@@ -8,6 +8,7 @@ test('voiceover: indícios', () => {
   for (const x of ['link', 'button', 'image', 'link image', 'border_top.gif image', 'edit text', 'visited link', 'link 3 of 6', 'edit text blank']) assert.strictEqual(indicioVO(x), 'sem-nome', x);
   for (const x of ['link Ler mais', 'link Read more…', 'visited link here', 'link Ler mais 2 of 6']) assert.strictEqual(indicioVO(x), 'nome-generico', x);
   for (const x of ['link image W3C logo', 'link Overview', 'heading level 1 Horário', 'Demo starts here', 'Guardar button', 'button Guardar', 'Read more about images']) assert.strictEqual(indicioVO(x), null, x);
+  assert.strictEqual(indicioVO(semAjuda('Unlabeled image Unlabeled image To get missing image descriptions, open the context menu')), 'sem-nome'); assert.strictEqual(indicioVO(semAjuda('Unlabeled image Unlabeled image W3C logo. To get missing image descriptions, open the context menu')), null);
   assert.strictEqual(semAjuda('You are currently on a link, inside of web content. To click this link, press Control-Option-Space.'), ''); assert.strictEqual(semAjuda('link Ajuda. You are currently on a link.'), 'link Ajuda');
 });
 test('voiceover: pronto só em Mac, preparado e com permissão; diz sempre o que falta', () => {
