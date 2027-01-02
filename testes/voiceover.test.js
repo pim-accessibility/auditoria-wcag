@@ -66,3 +66,11 @@ test('voiceover: os erros do Guidepup dizem o que fazer', async () => {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'vo-')), f = path.join(d, 'a.js');
   try { fs.writeFileSync(f, "process.on('message',()=>process.send({resultado:{erro:null,paginas:[{url:'a',erro:'VoiceOver not running'}]}},()=>process.exit(0)))"); const r = await vo.ler([], { escrever: () => {}, script: f }); assert.strictEqual(r.erro, null); assert.match(r.paginas[0].erro, /não arrancou/); } finally { fs.rmSync(d, { recursive: true, force: true }); }
 });
+test('voiceover: a lista de títulos insiste enquanto faltarem títulos visíveis, e volta ao início uma vez', async () => {
+  const ler = async (voltas, esperados) => { let n = -1, k = 0, log = [], lido = false; const v = { next: async () => { log = [lido ? 'Fim da leitura da página' : 'Horário']; lido = true; }, nextHeading: async () => { const l = voltas[Math.min(n - 1, voltas.length - 1)]; log = [k < l.length ? l[k++] : 'Heading not found']; }, press: async () => { log = []; }, clearSpokenPhraseLog: async () => { log = []; }, spokenPhraseLog: async () => log };
+    const r = await lerPagina({ voiceOver: v, tecla: 'Tab', pagina: { url: 'http://x.pt/' }, navegar: async () => { n++; k = 0; }, page: { on() {}, goto: async () => null, waitForTimeout: async () => {}, title: async () => 'T', url: () => 'http://x.pt/', frames: () => [], evaluate: async (fn) => (/role="heading"/.test(String(fn)) ? { titulos: esperados, tab: false } : /innerText/.test(String(fn)) ? ['horário'] : null) } }); return [r.titulos, r.cortado]; };
+  const nf = 'Heading not found', l = (x) => `Last heading ${x}`;
+  assert.deepStrictEqual(await ler([['A', l('A'), 'B', nf, nf, 'C', l('C'), '', l('C')]], 3), [['A', 'B', 'C'], false], 'um fim antes de tempo não pára a lista');
+  assert.deepStrictEqual(await ler([['A'], ['A', 'B', 'C']], 3), [['A', 'B', 'C'], false], 'segunda volta');
+  assert.deepStrictEqual(await ler([['A', 'B'], ['A']], 3), [['A', 'B'], true], 'fica a volta que leu mais, e diz que falta');
+});
