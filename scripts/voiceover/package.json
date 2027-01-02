@@ -1,6 +1,6 @@
 {
   "name": "auditoria-wcag-voiceover",
-  "version": "0.14.2",
+  "version": "0.14.3",
   "private": true,
   "description": "Leitura das páginas com o VoiceOver real, em macOS",
   "engines": { "node": ">=22" },

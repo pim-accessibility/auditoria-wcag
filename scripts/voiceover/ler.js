@@ -65,11 +65,12 @@ async function recolher(voiceOver, comando, max, fimMs, { fim = () => false, sal
   return { frases: out, cortado: true };
 }
 
-// O VoiceOver diz «Last heading» no fim de cada bloco da página, não só no fim dela: ao insistir, passa ao bloco seguinte. Só acaba quando
-// diz que não há mais, ou quando repete «Last heading» sem ter lido nenhum título novo pelo meio
-function fimTitulos() {
-  const ultimo = (f) => /^(last heading|últim[oa] (título|cabeçalho|encabezado))/i.test(f); let seguidos = 0;
-  return { fim: (f) => { if (/not found|não encontrad|no encontrad/i.test(f)) return true; if (ultimo(f)) seguidos++; else if (f) seguidos = 0; return seguidos >= 2; }, saltar: ultimo };
+// O VoiceOver diz «Last heading» no fim de cada bloco da página, não só no fim dela: ao insistir, passa ao bloco seguinte. Às vezes também diz que
+// não há mais antes de tempo. Enquanto faltarem títulos dos que se veem na página («esperados»), insiste-se mais
+const INSISTIR = 8;
+function fimTitulos(esperados = 0) {
+  const acabou = (f) => /not found|não encontrad|no encontrad/i.test(f), ultimo = (f) => /^(last heading|últim[oa] (título|cabeçalho|encabezado))/i.test(f); let falhas = 0, lidos = 0;
+  return { fim: (f) => { if (acabou(f) || ultimo(f)) falhas += acabou(f) && lidos >= esperados ? 2 : 1; else if (f) { falhas = 0; lidos++; } return falhas >= (lidos >= esperados ? 2 : INSISTIR); }, saltar: (f) => acabou(f) || ultimo(f) };
 }
 // «recarregar»: no Chrome, o cursor volta ao sítio onde estava, que depois da leitura é o fim da página, e os títulos e o Tab ficavam vazios.
 // Com a página acabada de abrir, começa sempre no início
@@ -88,7 +89,11 @@ async function lerPagina({ page, voiceOver, navegar, tecla, pagina, recarregar =
   const palavras = await page.evaluate(() => [...new Set((document.body.innerText.toLowerCase().match(/[\p{L}]{5,}/gu) || []))].slice(0, 400)), dito = leitura.frases.join(' ').toLowerCase();
   if (!leitura.frases.length || (palavras.length && !palavras.some((p) => dito.includes(p)))) return { url, erro: 'O VoiceOver não chegou ao conteúdo da página.' };
   await topo(true);
-  const titulos = perdida ? { frases: [], cortado: true } : await recolher(voiceOver, () => voiceOver.nextHeading(), limites.titulos, ate(0.75), { depois, ...fimTitulos() });
+  const ha = perdida ? {} : await page.evaluate(HA).catch(() => null) || {}, lerTitulos = () => recolher(voiceOver, () => voiceOver.nextHeading(), limites.titulos, ate(0.75), { depois, ...fimTitulos(ha.titulos) });
+  let titulos = perdida ? { frases: [], cortado: true } : await lerTitulos();
+  const faltamTitulos = () => titulos.frases.length < Math.min(ha.titulos || 0, limites.titulos);
+  // Uma segunda volta, se faltarem títulos: fica a que leu mais
+  if (!perdida && faltamTitulos() && Date.now() < ate(0.7)) { await topo(true); if (!perdida) { const outra = await lerTitulos(); if (outra.frases.length > titulos.frases.length) titulos = outra; } }
   if (!perdida) await topo(true);
   // Ao entrar na página, o VoiceOver pode pôr o foco na primeira ligação: volta-se atrás, para o Tab não a saltar
   if (recarregar && !perdida) await page.evaluate(() => { const m = document.getElementById('__marca_vo__'); if (m) m.focus(); });
@@ -101,7 +106,7 @@ async function lerPagina({ page, voiceOver, navegar, tecla, pagina, recarregar =
     vistos.add(chave); const f = (await voiceOver.spokenPhraseLog()).map(semAjuda).filter(Boolean).join(', ');
     tab.push(!i && (!f || /\bMarca\b/.test(f)) ? '(anúncio não captado)' : f || '(silêncio)'); // no Chrome, a primeira frase ainda pode ser a do campo provisório
   }
-  const ha = await page.evaluate(HA).catch(() => null) || {}, faltam = titulos.frases.length < (ha.titulos || 0) || (ha.tab && !tab.length);
+  const faltam = titulos.frases.length < (ha.titulos || 0) || (ha.tab && !tab.length);
   return { url, cortado: leitura.cortado || titulos.cortado || !tudo || !!faltam || !!pagina.avisoAberto, leitura: leitura.frases, titulos: titulos.frases, tab };
 }
 
