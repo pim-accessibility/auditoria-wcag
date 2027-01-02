@@ -214,7 +214,7 @@ function modelo({ datos, paginas, idioma, evidencias: ev = {} }) {
   const naPagina = (l, i) => l.flatMap((p) => p.e.gs.filter((g) => g.paginas.includes(i)).map((g) => g.id)), linhaPagina = (nome, i) => ({ nome, confirmados: naPagina(confirmados, i), validar: naPagina(validar, i), alarmes: naPagina(alarmes, i) });
   const porPagina = analisadas.map((i) => linhaPagina(nomPag(i), i)); if (problemas.some((p) => p.paginas.includes(null))) porPagina.push(linhaPagina(r.entrePaginas, null));
   // Limites: iguais em várias páginas dizem-se uma vez
-  const limites = traduzirLimites((datos.avisosPagina || []).flatMap((a) => (a.limites || []).map((x) => ({ pagina: a.pagina, texto: x }))), idioma).map((l) => ({ onde: emPaginas(l.paginas), texto: l.texto }));
+  const limites = traduzirLimites([...(datos.avisosPagina || []).flatMap((a) => (a.limites || []).map((x) => ({ pagina: a.pagina, texto: x }))), ...(datos.limitesGenerales || []).map((x) => ({ pagina: null, texto: x }))], idioma).map((l) => ({ onde: emPaginas(l.paginas), texto: l.texto }));
 
   // ---------- conclusão
   const C = r.conclusao, nPag = analisadas.length, incompleta = !!datos.resumen.incompleta;

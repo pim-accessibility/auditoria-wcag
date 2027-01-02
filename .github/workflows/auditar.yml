@@ -347,8 +347,10 @@ jobs:
           node -e '
             const f = require(process.argv[1]); const [dono, repo] = process.env.GITHUB_REPOSITORY.split("/");
             const url = `https://${dono}.github.io/${repo}/?auditoria=${f.id}`;
+            // As mesmas contagens do relatório. As fichas antigas só têm «patrones»
+            const n = (f.resumen && (f.resumen.entradas || f.resumen.patrones)) || {};
             console.log(f.estado === "concluida"
-              ? `Auditoria concluída: ${f.resumen.patrones.confirmado} erros confirmados e ${f.resumen.patrones.validar} a validar (problemas distintos).\n\n[Ver o relatório](${url})\n\nA página pode demorar um ou dois minutos a atualizar.`
+              ? `Auditoria concluída: ${n.confirmado} problemas confirmados pela ferramenta e ${n.validar} situações por confirmar (problemas distintos).\n\n[Ver o relatório](${url})\n\nA página pode demorar um ou dois minutos a atualizar.`
               : `A auditoria não foi concluída. ${f.erro}`);
           ' "$RUNNER_TEMP/publicar/ficha.json" > "$RUNNER_TEMP/resposta.md"
           gh issue comment "$NUMERO" --repo "$GITHUB_REPOSITORY" --body-file "$RUNNER_TEMP/resposta.md"

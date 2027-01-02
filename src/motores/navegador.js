@@ -300,6 +300,7 @@ async function crear({ chrome, viewport, leitor = true, limite: correr = limitad
         // Escondido de verdad (recortado a 1 px o fuera de la pantalla a propósito), no solo por el nombre de la clase
         const escondido = (xp) => page.evaluate((x) => { const n = window.__loc(x); if (!n) return false; for (let a = n, i = 0; a && i < 3; a = a.parentElement, i++) { const s = getComputedStyle(a), b = a.getBoundingClientRect(); if (/hidden|clip/.test(s.overflow) && (b.width <= 2 || b.height <= 2)) return true; if (/^rect\((0|1)(px)?,? (0|1)(px)?,? (0|1)(px)?,? (0|1)(px)?\)$/.test(s.clip) || /^inset\((50|100)%/.test(s.clipPath)) return true; } return false; }, xp).catch(() => false);
         for (const e of rf.cortados) resultados.push(r('reflow-320', { veredicto: 'revisar', escondido: await escondido(e.xpath), mensaje: `La página no se desplaza en horizontal y este contenido queda ${e.fuera ? 'totalmente fuera de la pantalla' : 'cortado'} a ${rf.visible} px: va de ${e.izquierda} a ${e.derecha} px. Comprobar si se pierde información o si hay otra forma de llegar a ella.`, elemento: { xpath: e.xpath, html: e.html } }));
+        for (const [n, total, o] of [[rf.fallos.length, rf.totalFallos, 'elementos que alargam a página'], [rf.excepciones.length, rf.totalExcepciones, 'conteúdos com possível exceção']]) if (total > n) limites.push(`reflow: só se listam os primeiros ${n} de ${total} ${o}`);
         const truncado = rf.totalCortados > rf.cortados.length; if (truncado) limites.push(`reflow: só se listam os primeiros ${rf.cortados.length} de ${rf.totalCortados} conteúdos cortados`);
         ej('reflow-320', rf.fallos.length && rf.perdida ? 'failed' : rf.fallos.length || rf.excepciones.length || rf.cortados.length ? 'warning' : 'passed', { ancho: rf.ancho, desplaza: rf.desplaza, truncado });
       });
@@ -392,8 +393,9 @@ async function crear({ chrome, viewport, leitor = true, limite: correr = limitad
 
     const partes = [...ORDEN.map((n) => registros[n]).filter(Boolean), comp], juntar = (k) => partes.flatMap((c) => c[k]);
     const avisos = juntar('avisos').map((a) => (expiradas.has(pagina) ? a.replace(/Target page, context or browser has been closed/, `etapa interrompida, sem resposta em ${prazo / 1000} s`) : a));
-    const limites = [...(rq.limites || []), ...juntar('limites')]; if (carga && !limites.some((y) => y.startsWith('carga:'))) limites.splice((rq.limites || []).length, 0, carga);
-    return { resultados: juntar('resultados'), ejecucion: juntar('ejecucion'), correctos: juntar('correctos'), xpaths, medidas, ayuda, avisos, limites, lectura, teclado: extra.teclado, escala: extra.escala, navegacion: extra.navegacion, capturas: extra.capturas };
+    // Um só aviso de carga por página. O de não ter acabado de carregar vale mais do que o de não ter estabilizado
+    const doQw = (rq.limites || []).filter((y) => !(carga && carregar.NAO_CARREGOU.test(carga) && y.startsWith('carga:'))), limites = [...doQw, ...juntar('limites')]; if (carga && !limites.some((y) => y.startsWith('carga:'))) limites.splice(doQw.length, 0, carga);
+    return { resultados: juntar('resultados'), ejecucion: juntar('ejecucion'), correctos: juntar('correctos'), xpaths, medidas, ayuda, avisos, limites, lectura, teclado: extra.teclado, escala: extra.escala, navegacion: extra.navegacion, lengua: extra.lengua || null, capturas: extra.capturas };
   }
 
   return { navegador, abrir, analizar, verificar, cerrar: () => navegador.close() };

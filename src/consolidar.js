@@ -75,6 +75,18 @@ function marcarEnderecos(patrones, nvdaPaginas, paginas, leitor = 'NVDA') {
     for (const f of [...x.lectura, ...x.tabulacion]) { const l = partes(String(f.frase || ''), leitor); if (l.includes('link') && l.some((q) => q === s || (q.length > 12 && q.endsWith('...') && s.startsWith(q.slice(0, -3))))) { f.indicio = 'endereco'; f.xpath = o.xpath; (o.nvda = o.nvda || []).push({ pagina: x.pagina, frase: s, ...(leitor === 'NVDA' ? {} : { leitor }) }); g.nvdaEndereco = true; } }
   }
 }
+// Páginas que se pueden comparar entre sí: el mismo anfitrión y la misma lengua. Una página sin lengua conocida (también las auditorías antiguas)
+// va con las demás de su sitio si todas las conocidas son de la misma lengua
+function gruposComparables(paginas, porPagina) {
+  const host = (p) => { for (const u of [p.redirecionada, p.url]) try { return new URL(u).host; } catch (e) { /* sin dirección */ } return ''; };
+  const lengua = (pp) => (/^([a-z]{2,3})(?![a-z])/i.exec((pp.nav.lengua || '').trim()) || ['', ''])[1].toLowerCase();
+  const sitios = new Map(); for (const pp of porPagina) { const h = host(paginas[pp.indice]); sitios.set(h, [...(sitios.get(h) || []), pp]); }
+  return [...sitios.values()].flatMap((l) => {
+    const conocidas = new Set(l.map(lengua).filter(Boolean)), m = new Map();
+    for (const pp of l) { const k = conocidas.size === 1 ? '' : lengua(pp); m.set(k, [...(m.get(k) || []), pp]); }
+    return [...m.values()];
+  });
+}
 function consolidar({ paginas, porPagina, sensibles, descartes, base, nvda, voiceover = null }) {
   const registro = [];
   // O QualWeb pode trazer o XPath já resolvido (mesmo null); senão, resolve-se pelo seletor
@@ -169,32 +181,38 @@ function consolidar({ paginas, porPagina, sensibles, descartes, base, nvda, voic
   }
   const problemas = [...grupos.values()].map((p) => ({ ...p, motivos: [...p.motivos], reglas: [...p.reglas.values()], ocurrencias: [...p.ocurrencias.values()], sugerencias: [...p.sugerencias] }));
 
+  // Solo se comparan páginas del mismo sitio y de la misma lengua: las versiones en otra lengua u otro dominio tienen sus propios menús y nombres
+  const grupos4 = gruposComparables(paginas, porPagina), ejecucionExtra = [], limitesGenerales = [], MAX_CASOS = 50;
+
   // 4. Ayuda coherente (3.2.6): comparar la secuencia entre páginas
-  const seq = porPagina.filter((pp) => pp.nav.ayuda && pp.nav.ayuda.length).map((pp) => ({ pagina: pp.indice, s: pp.nav.ayuda.join(' | ') }));
-  const distintas = [...new Set(seq.map((x) => x.s))];
-  const ejecucionExtra = [];
-  if (seq.length > 1) {
-    ejecucionExtra.push({ pagina: null, herramienta: 'playwright', regla: 'playwright:ayuda-coherente', criteriosPropios: ['3.2.6'], resultado: distintas.length > 1 ? 'warning' : 'passed', n: { paginas: seq.length, secuencias: distintas.length } });
-    if (distintas.length > 1) problemas.push({ clave: 'ayuda', pagina: null, criterios: ['3.2.6'], grupo: 'playwright:ayuda-coherente', estado: 'validar', motivos: ['herramienta-no-decide'], categoria: null, reglas: [{ herramienta: 'playwright', regla: 'playwright:ayuda-coherente', nombre: 'Orden de la ayuda entre páginas' }], ocurrencias: distintas.map((s) => ({ xpath: null, selector: null, html: s, fuentes: [{ herramienta: 'playwright', regla: 'playwright:ayuda-coherente', mensaje: `Páginas: ${seq.filter((x) => x.s === s).map((x) => paginas[x.pagina].nombre).join(', ')}` }] })), sugerencias: [], justificaciones: [] });
+  const ayudas = grupos4.map((l) => l.filter((pp) => pp.nav.ayuda && pp.nav.ayuda.length).map((pp) => ({ pagina: pp.indice, s: pp.nav.ayuda.join(' | ') }))).filter((seq) => seq.length > 1).map((seq) => ({ seq, distintas: [...new Set(seq.map((x) => x.s))] }));
+  if (ayudas.length) {
+    const varias = ayudas.filter((x) => x.distintas.length > 1);
+    ejecucionExtra.push({ pagina: null, herramienta: 'playwright', regla: 'playwright:ayuda-coherente', criteriosPropios: ['3.2.6'], resultado: varias.length ? 'warning' : 'passed', n: { paginas: ayudas.reduce((n, x) => n + x.seq.length, 0), secuencias: ayudas.reduce((n, x) => n + x.distintas.length, 0) } });
+    if (varias.length) problemas.push({ clave: 'ayuda', pagina: null, criterios: ['3.2.6'], grupo: 'playwright:ayuda-coherente', estado: 'validar', motivos: ['herramienta-no-decide'], categoria: null, reglas: [{ herramienta: 'playwright', regla: 'playwright:ayuda-coherente', nombre: 'Orden de la ayuda entre páginas' }], ocurrencias: varias.flatMap(({ seq, distintas }) => distintas.map((s) => ({ xpath: null, selector: null, html: s, fuentes: [{ herramienta: 'playwright', regla: 'playwright:ayuda-coherente', mensaje: `Páginas: ${seq.filter((x) => x.s === s).map((x) => paginas[x.pagina].nombre).join(', ')}` }] }))), sugerencias: [], justificaciones: [] });
   }
 
   // 4b. Navegación (3.2.3) e identificación (3.2.4) coherentes entre páginas del mismo sitio
-  const navs = porPagina.filter((pp) => pp.nav.navegacion && pp.nav.navegacion.length > 1);
+  const navs = grupos4.map((l) => l.filter((pp) => pp.nav.navegacion && pp.nav.navegacion.length > 1)).filter((l) => l.length > 1);
   const entrePaginas = (regla, criterio, casos, comparadas) => {
     ejecucionExtra.push({ pagina: null, herramienta: 'playwright', regla: `playwright:${regla}`, criteriosPropios: [criterio], resultado: casos.length ? 'warning' : 'passed', n: { paginas: comparadas, casos: casos.length } });
-    if (casos.length) problemas.push({ clave: regla, pagina: null, criterios: [criterio], grupo: `playwright:${regla}`, estado: 'validar', motivos: ['herramienta-no-decide'], categoria: null, reglas: [{ herramienta: 'playwright', regla: `playwright:${regla}` }], ocurrencias: casos.slice(0, 50).map((c) => ({ xpath: null, selector: null, html: c.texto, fuentes: [{ herramienta: 'playwright', regla: `playwright:${regla}`, mensaje: c.mensaje }] })), sugerencias: [], justificaciones: [] });
+    if (casos.length > MAX_CASOS) limitesGenerales.push(`${regla}: só se listam os primeiros ${MAX_CASOS} de ${casos.length} casos`);
+    if (casos.length) problemas.push({ clave: regla, pagina: null, criterios: [criterio], grupo: `playwright:${regla}`, estado: 'validar', motivos: ['herramienta-no-decide'], categoria: null, reglas: [{ herramienta: 'playwright', regla: `playwright:${regla}` }], ocurrencias: casos.slice(0, MAX_CASOS).map((c) => ({ xpath: null, selector: null, html: c.texto, fuentes: [{ herramienta: 'playwright', regla: `playwright:${regla}`, mensaje: c.mensaje }] })), sugerencias: [], justificaciones: [] });
   };
-  if (navs.length > 1) {
-    const orden = [];
+  if (navs.length) {
+    const orden = [], iguales = [], comparadas = navs.reduce((n, l) => n + l.length, 0);
     const unicos = (pp) => [...new Map(pp.nav.navegacion.map((x) => [x.h, x.n])).keys()];
-    const primera = unicos(navs[0]);
-    for (const pp of navs.slice(1)) { const l = unicos(pp); const com = primera.filter((h) => l.includes(h)); const aqui = l.filter((h) => com.includes(h)); if (com.length > 1 && com.join() !== aqui.join()) orden.push({ texto: aqui.join(' → '), mensaje: `${paginas[pp.indice].nombre}: orden distinto al de ${paginas[navs[0].indice].nombre}.` }); }
-    entrePaginas('navegacion-coherente', '3.2.3', orden, navs.length);
-    const nombres = new Map();
-    for (const pp of navs) for (const x of pp.nav.navegacion) { if (!nombres.has(x.h)) nombres.set(x.h, new Map()); const m = nombres.get(x.h); const k = x.n.toLowerCase(); if (!m.has(k)) m.set(k, { n: x.n, p: new Set() }); m.get(k).p.add(pp.indice); }
-    // Solo si ninguna página usa los dos nombres: dentro de una misma página puede ser intencionado
-    const dif = [...nombres].filter(([, m]) => m.size > 1 && [...m.values()].some((a) => [...m.values()].some((b) => a !== b && ![...a.p].some((i) => b.p.has(i)))));
-    entrePaginas('identificacion-coherente', '3.2.4', dif.map(([h, m]) => ({ texto: h, mensaje: [...m.values()].map((v) => `«${v.n.slice(0, 80)}» (${[...v.p].map((i) => paginas[i].nombre).join(', ')})`).join(' / ') })), navs.length);
+    for (const l of navs) {
+      const primera = unicos(l[0]);
+      for (const pp of l.slice(1)) { const u = unicos(pp); const com = primera.filter((h) => u.includes(h)); const aqui = u.filter((h) => com.includes(h)); if (com.length > 1 && com.join() !== aqui.join()) orden.push({ texto: aqui.join(' → '), mensaje: `${paginas[pp.indice].nombre}: orden distinto al de ${paginas[l[0].indice].nombre}.` }); }
+      const nombres = new Map();
+      for (const pp of l) for (const x of pp.nav.navegacion) { if (!nombres.has(x.h)) nombres.set(x.h, new Map()); const m = nombres.get(x.h); const k = x.n.toLowerCase(); if (!m.has(k)) m.set(k, { n: x.n, p: new Set() }); m.get(k).p.add(pp.indice); }
+      // Solo si ninguna página usa los dos nombres: dentro de una misma página puede ser intencionado
+      const dif = [...nombres].filter(([, m]) => m.size > 1 && [...m.values()].some((a) => [...m.values()].some((b) => a !== b && ![...a.p].some((i) => b.p.has(i)))));
+      iguales.push(...dif.map(([h, m]) => ({ texto: h, mensaje: [...m.values()].map((v) => `«${v.n.slice(0, 80)}» (${[...v.p].map((i) => paginas[i].nombre).join(', ')})`).join(' / ') })));
+    }
+    entrePaginas('navegacion-coherente', '3.2.3', orden, comparadas);
+    entrePaginas('identificacion-coherente', '3.2.4', iguales, comparadas);
   }
 
   // 5. Identificadores, severidad propuesta y estado de trabajo
@@ -295,7 +313,7 @@ function consolidar({ paginas, porPagina, sensibles, descartes, base, nvda, voic
   const resumir = (l, ps) => ({ version: l.version, erro: l.erro, paginas: ps.filter((x) => !x.erro).length, indicios: ps.reduce((s, x) => s + [...x.lectura, ...x.tabulacion].filter((f) => f.indicio).length, 0) });
   if (nvda) resumen.nvda = resumir(nvda, nvdaPaginas);
   if (voiceover) resumen.voiceover = resumir(voiceover, voPaginas);
-  return { avisosPagina, problemas, patrones: listaPatrones, criterios, registro, ejecucion, resumen, lecturas, teclados: deNav('teclado'), escalas: deNav('escala'), nvda: nvda ? { ...nvda, paginas: nvdaPaginas } : null, voiceover: voiceover ? { ...voiceover, paginas: voPaginas } : null };
+  return { avisosPagina, limitesGenerales, problemas, patrones: listaPatrones, criterios, registro, ejecucion, resumen, lecturas, teclados: deNav('teclado'), escalas: deNav('escala'), nvda: nvda ? { ...nvda, paginas: nvdaPaginas } : null, voiceover: voiceover ? { ...voiceover, paginas: voPaginas } : null };
 }
 
 function cmpSC(a, b) { const x = (a || '9.9.9').split('.').map(Number), y = (b || '9.9.9').split('.').map(Number); return x[0] - y[0] || x[1] - y[1] || x[2] - y[2]; }

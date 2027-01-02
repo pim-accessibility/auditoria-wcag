@@ -31,6 +31,7 @@
     return [f && `${f.tipo === 'zip' ? 'ZIP' : f.tipo === 'html' ? 'HTML' : 'Pasta'} ${f.nome} (${f.n} ${f.n === 1 ? 'ficheiro' : 'ficheiros'})`, e.login && 'Páginas com login'].filter(Boolean).join(' · ');
   }
   const resumoCurto = (a) => `confirmados: ${(a.resumen.entradas || a.resumen.patrones).confirmado} · por confirmar: ${(a.resumen.entradas || a.resumen.patrones).validar}`;
+  const deQuantas = (r) => `${r.feitas} de ${r.total} ${r.total === 1 ? 'página' : 'páginas'}`;
   const incompleta = (a) => (a && a.resumen && a.resumen.incompleta) || null;
   // Primeiro a auditoria em curso, depois as guardadas
   function linhas() {
@@ -74,7 +75,8 @@
     const base = `/historico/${encodeURIComponent(a.id)}/`, f = a.fichas.find((x) => x.idioma === lingua) || a.fichas[0], s = a.resumen, ev = a.evidencias || {};
     const linguas = ['es', 'pt'].map((l) => (l !== f.idioma && a.fichas.some((x) => x.idioma === l) ? `<button type="button" class="botao secundario pequeno" data-lingua="${l}">Ver em ${LINGUAS[l]}</button>`
       : `<button type="button" class="botao secundario pequeno" data-regenerar="${l}">${l === f.idioma && f.ficheiros.html ? 'Voltar a gerar' : 'Gerar'} em ${LINGUAS[l]}</button>`)).map((x) => `<li>${x}</li>`).join('');
-    const mais = `<details id="mais-opcoes"><summary>Mais opções</summary>
+    const rec = a.recuperavel;
+    const mais = `${rec ? `<p><button type="button" class="botao" data-recuperar>Gerar relatório com o que foi analisado (${deQuantas(rec)})</button></p>${rec.feitas < rec.total ? '<p class="ajuda">As outras páginas aparecem no relatório como não analisadas. Não repete a análise.</p>' : ''}` : ''}<details id="mais-opcoes"><summary>Mais opções</summary>
       ${s ? `<ul class="acoes">${linguas}</ul><p class="ajuda">Gerar usa os resultados guardados e a configuração atual. Não repete a análise.</p>
       <p>Por página: ${s.problemas.confirmado} confirmados, ${s.problemas.validar} por confirmar e ${s.problemas.descartado} descartados, a partir de ${s.resultadosBrutos} resultados das ferramentas. Problemas distintos descartados: ${s.patrones.descartado}.</p>` : ''}
       ${ev.total ? `<p>Capturas guardadas: ${ev.guardadas} de ${ev.total}. Nas outras, o elemento não estava visível.</p>` : ''}
@@ -91,6 +93,12 @@
     try { await api('POST', `/api/auditorias/${encodeURIComponent(atual.id)}/regenerar`, { idioma: b.dataset.regenerar }); } catch (x) { mostrarMensagem(x.message, true); }
   });
 
+  $('#resultado').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-recuperar]'); if (!b || !atual) return;
+    if (emCurso) { anunciar('Já há um trabalho em curso. Espere que termine.'); return; }
+    try { await api('POST', `/api/auditorias/${encodeURIComponent(atual.id)}/recuperar`); } catch (x) { mostrarMensagem(x.message, true); }
+  });
+
   // ---------- progresso em direto
   let emCurso = null;
   function atualizarProgresso(p, t) {
@@ -105,7 +113,7 @@
   function mostrarProgresso(t, focar) {
     emCurso = t;
     $('#sec-progresso').hidden = false;
-    $('#t-progresso').textContent = t.tipo === 'regenerar' ? `A regenerar os relatórios em ${LINGUAS[t.idioma]}` : `Auditoria em curso: ${t.projeto || ''}`;
+    $('#t-progresso').textContent = t.tipo === 'regenerar' ? `A regenerar os relatórios em ${LINGUAS[t.idioma]}` : t.tipo === 'recuperar' ? `A gerar o relatório com o que foi analisado: ${t.projeto || ''}` : `Auditoria em curso: ${t.projeto || ''}`;
     $('#iniciar').setAttribute('aria-disabled', 'true');
     $('#cancelar').hidden = t.tipo === 'regenerar';
     $('#barra').removeAttribute('value'); // cada trabalho começa do zero
@@ -126,9 +134,10 @@
     const noResultado = $('#resultado').contains(foco);
     const livre = !foco || foco === document.body || foco === $('#principal') || $('#sec-progresso').contains(foco);
     if (!emCurso || !emCurso.local) esconderProgresso();
-    const nome = f.tipo === 'regenerar' ? `Geração dos relatórios em ${LINGUAS[f.idioma]}` : 'Auditoria';
+    const nome = f.tipo === 'regenerar' ? `Geração dos relatórios em ${LINGUAS[f.idioma]}` : f.tipo === 'recuperar' ? 'Geração do relatório' : 'Auditoria';
+    const rec = f.tipo === 'auditoria' && f.auditoria && f.auditoria.recuperavel, guardadas = rec ? ` Pode gerar o relatório com o que foi analisado: ${deQuantas(rec)}.` : '';
     const res = f.estado === 'concluida' && f.auditoria && f.auditoria.resumen ? ` ${resumoCurto(f.auditoria)}.` : '';
-    anunciar(f.estado === 'concluida' ? `${nome} concluída${incompleta(f.auditoria) ? ', mas incompleta: parte dos testes não correu' : ''}.${res}` : f.estado === 'cancelada' ? `${nome} cancelada.` : f.estado === 'interrompida' ? `${nome} interrompida.` : `${nome} terminou com um erro.`);
+    anunciar(f.estado === 'concluida' ? `${nome} concluída${incompleta(f.auditoria) ? ', mas incompleta: parte dos testes não correu' : ''}.${res}` : `${f.estado === 'cancelada' ? `${nome} cancelada.` : f.estado === 'interrompida' ? `${nome} interrompida.` : `${nome} terminou com um erro.`}${guardadas}`);
     // Quem está a consultar outra auditoria fica onde está; a nova aparece na lista
     if (f.auditoria && !(noResultado && atual && atual.id !== f.auditoria.id)) mostrarResultado(f.auditoria, livre || noResultado, f.tipo === 'regenerar' ? f.idioma : undefined);
     else if (livre) $('#t-historico').focus();
@@ -139,7 +148,7 @@
     try {
       const a = await api('GET', `/api/auditorias/${encodeURIComponent(t.id)}`);
       if (emCurso !== t) return;
-      const estado = t.tipo === 'regenerar' ? (a.ultimaRegeneracao || {}).estado || 'erro' : a.estado;
+      const estado = t.tipo === 'regenerar' ? (a.ultimaRegeneracao || {}).estado || 'erro' : t.tipo === 'recuperar' && a.estado !== 'concluida' ? (a.ultimaRegeneracao ? 'erro' : 'cancelada') : a.estado;
       terminar({ tipo: t.tipo, idioma: t.idioma, estado, auditoria: a });
     } catch (x) { if (emCurso === t) { esconderProgresso(); anunciar('O trabalho em curso já terminou.'); carregarHistorico(); } }
   }

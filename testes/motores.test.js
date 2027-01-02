@@ -322,6 +322,33 @@ test('complementares: os cortes por quantidade ficam nos limites e no critério'
   assert.deepStrictEqual(avisos, []); for (const x of [/6000 textos/, /1500 elementos com eventos/, /5000 elementos da página/]) assert.strictEqual(limites.filter((l) => x.test(l)).length, 1, `${x} ${limites}`);
   for (const x of ['zoom-200', 'texto-200', 'espaciado-texto', 'gesto', 'solo-raton', 'hover-foco']) { const e = ejs.find((y) => y.regla === x); assert.ok(e.n.truncado && e.resultado === 'warning', x); }
 });
+test('carga que nunca acaba: a página é analisada com aviso no relatório; um erro 500 ou um bloqueio com um recurso pendurado são recusados', { timeout: 120000 }, async () => {
+  const { analisarPaginas } = require('../bin/auditar'), { consolidar } = require('../src/consolidar'), antes = carregar.prazos.carga; carregar.prazos.carga = 2500;
+  const PRESA = '<h1>Presa</h1><p>Texto</p><img src="/nunca" alt="Foto">';
+  const s = http.createServer((q, r) => { if (q.url === '/nunca') return; const [c, h] = { '/500': [500, {}], '/desafio': [200, { 'cf-mitigated': 'challenge' }] }[q.url] || [200, {}]; r.writeHead(c, { 'content-type': 'text/html', ...h }); r.end(doc(q.url === '/boa' ? '<h1>Boa</h1>' : PRESA)); });
+  const u = await ouvir(s), paginas = ['presa', '500', 'desafio', 'boa'].map((n, indice) => ({ indice, nombre: n, url: `${u}/${n}`, mostrar: `${u}/${n}` }));
+  const vazio = { evaluar: async (p) => ({ resultados: [], correctos: [], ejecucion: [{ pagina: p.indice, herramienta: 'qualweb', regla: 'qualweb:x', act: null, criteriosPropios: ['3.1.1'], resultado: 'passed', n: {} }] }) };
+  try {
+    const porPagina = await analisarPaginas({ paginas, qw: vazio, nav, n: 1, saida: tmp, escrever: () => {}, avisar: () => {} });
+    assert.deepStrictEqual(paginas.map((p) => (p.falha || {}).codigo), [undefined, 'http', 'bloqueio', undefined]); assert.strictEqual(paginas[1].falha.detalhe, 500);
+    const avisos = porPagina.map((x) => x.nav.limites.filter((l) => /^carga:/.test(l))); assert.strictEqual(avisos[0].length, 1, avisos[0].join()); assert.match(avisos[0][0], carregar.NAO_CARREGOU); assert.deepStrictEqual(avisos[1], []);
+    const datos = consolidar({ paginas: [paginas[0]], porPagina: [porPagina[0]], sensibles: { categorias: [] }, descartes: { descartes: [] }, base: null, nvda: null });
+    for (const [idioma, re] of [['pt', /a página não terminou de carregar em 2\.5 s/g], ['es', /la página no terminó de cargar en 2\.5 s/g]]) assert.strictEqual((require('../src/informe/html').generar({ datos, paginas: [paginas[0]], idioma, proyecto: 'P', fecha: 'f', versiones: {}, config: 'c' }).match(re) || []).length, 1, idioma);
+  } finally { carregar.prazos.carga = antes; s.closeAllConnections(); s.close(); }
+});
+test('bloqueio pelo título: os ecrãs conhecidos são recusados, um título normal que começa igual não', async () => {
+  const ver = (t) => carregar.conferir({ title: async () => t, url: () => 'https://x.pt/' }, null, {}).then(() => 'passa', (e) => e.codigo);
+  for (const t of ['Just a moment...', 'Just a moment…', 'Um momento…', 'Un momento, por favor...', 'Attention Required! | Cloudflare', 'Access Denied', 'Acesso negado', 'Access denied | www.exemplo.pt used Cloudflare to restrict access', 'Access denied - exemplo.pt', '403 Forbidden', 'Forbidden', 'Request Rejected', 'Security check', 'Are you a robot?', 'Pardon Our Interruption']) assert.strictEqual(await ver(t), 'bloqueio', t);
+  for (const t of ['Um momento para si | Spa do Porto', 'Un momento para ti', 'Just a moment of peace: podcast', 'Access denied: a história dos direitos digitais', 'Security check-up dos serviços', 'Forbidden City, guia de viagem', 'Acesso negado à habitação | Jornal']) assert.strictEqual(await ver(t), 'passa', t);
+});
+test('listas cortadas: o total fica registado e é dito (elementos largos, exceções e ligações dos menus)', { timeout: 180000 }, async () => {
+  const r = await reflow(Array.from({ length: 30 }, (_, i) => `<div style="width:${800 + i}px">largo ${i}</div>`).join('') + `<table><tr>${LARGA}</tr></table>`.repeat(28)); assert.deepStrictEqual([r.fallos.length, r.totalFallos, r.excepciones.length, r.totalExcepciones], [25, 30, 25, 28]);
+  const t = doc(`<nav>${Array.from({ length: 230 }, (_, i) => `<a href="https://x.pt/${i}">ligação ${i}</a> `).join('')}</nav>`), s = http.createServer((q, x) => x.writeHead(200, { 'content-type': 'text/html' }).end(q.url === '/menu' ? t : doc(Array.from({ length: 30 }, (_, i) => `<div style="width:${800 + i}px">largo ${i}</div>`).join('')))), u = await ouvir(s);
+  try {
+    const m = await nav.analizar({ indice: 0, url: `${u}/menu` }, { resultados: [], correctos: [] }); assert.strictEqual(m.navegacion.length, 200); assert.strictEqual(m.lengua, 'pt'); assert.ok(m.limites.includes('navegação: só se compararam as primeiras 200 de 230 ligações dos menus'), m.limites.join());
+    const l = await nav.analizar({ indice: 1, url: `${u}/larga` }, { resultados: [], correctos: [] }); assert.ok(l.limites.includes('reflow: só se listam os primeiros 25 de 30 elementos que alargam a página'), l.limites.join()); assert.strictEqual(l.resultados.filter((x) => x.codigoRegla === 'reflow-320').length, 25);
+  } finally { s.closeAllConnections(); s.close(); }
+});
 test('análise: colar bloqueado e exceções do critério ficam a validar', { timeout: 120000 }, async () => {
   const f = await nav.analizar({ indice: 0, url: `${base}/colar` }, { resultados: [], correctos: [] });
   assert.strictEqual(f.resultados.find((x) => x.codigoRegla === 'pegar-bloqueado').veredicto, 'revisar');

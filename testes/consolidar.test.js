@@ -241,6 +241,29 @@ test('--regenerar: aceita dados antigos, conserva o aviso e grava o mapa; o PDF 
   }
   const m = sair(['--regenerar', path.join(dir, 'resultados.json'), '--formatos', 'docx']); assert.strictEqual(m.status, 1); assert.match(m.stderr, /docx/);
 });
+test('--regenerar: as línguas que já têm relatório saem todas com os números novos, com a versão que as gerou e sem apagar a original', () => {
+  const dir = path.join(tmp, 'linguas'); fs.mkdirSync(dir); const porPagina = [caso()], paginas = pags(1);
+  fs.writeFileSync(path.join(dir, 'brutos.json'), JSON.stringify({ base: null, porPagina, nvda: null })); fs.writeFileSync(path.join(dir, 'resultados.json'), JSON.stringify({ proyecto: 'P', fecha: '2026-01-01 10:00', idioma: 'es', versiones: { ...versiones, herramienta: '0.9.9' }, paginas, ...cons(porPagina, { paginas }) }));
+  for (const f of ['informe-es.html', 'informe-es.xlsx']) fs.writeFileSync(path.join(dir, f), 'antigo');
+  const r = sair(['--regenerar', path.join(dir, 'resultados.json'), '--idioma', 'pt', '--formatos', 'html']); assert.strictEqual(r.status, 0, r.stderr); const ver = (n) => fs.readFileSync(path.join(dir, n), 'utf8');
+  for (const [l, re] of [['es', /se volvió a generar[^<]*0\.9\.9/], ['pt', /foi gerado de novo[^<]*0\.9\.9/]]) for (const n of [`informe-${l}.html`, `informe-${l}-auditor.html`]) { assert.match(ver(n), re, n); assert.ok(ver(n).includes(versiones.herramienta), n); }
+  assert.notStrictEqual(ver('informe-es.xlsx'), 'antigo'); assert.ok(!fs.existsSync(path.join(dir, 'informe-pt.xlsx')), 'só os formatos pedidos ou que já lá estavam');
+  const d = JSON.parse(ver('resultados.json')); assert.strictEqual(d.versiones.herramienta, '0.9.9'); assert.strictEqual(d.regeneracion.herramienta, versiones.herramienta); assert.strictEqual(d.fecha, '2026-01-01 10:00'); assert.deepStrictEqual(fs.readdirSync(dir).filter((x) => /\.tmp$|anterior/.test(x)), []);
+});
+test('comparação entre páginas: só no mesmo anfitrião e na mesma língua; uma lista cortada diz quantos são', () => {
+  const nav = (i, lengua, n, ayuda) => { const p = pp(i); p.nav.navegacion = n.map(([h, x]) => ({ h, n: x })); p.nav.ayuda = ayuda; if (lengua !== undefined) p.nav.lengua = lengua; return p; };
+  const A = [['https://x.pt/a', 'Início'], ['https://x.pt/b', 'Contactos']], B = [['https://x.pt/b', 'Contacts'], ['https://x.pt/a', 'Home']], regras = (d) => d.problemas.map((p) => p.grupo.split(':')[1]).sort(), TODAS = ['ayuda-coherente', 'identificacion-coherente', 'navegacion-coherente'];
+  const duas = (l1, l2, paginas) => cons([nav(0, l1, A, ['tel']), nav(1, l2, B, ['mail'])], { paginas: paginas || pags(2) });
+  assert.deepStrictEqual(regras(duas('pt', 'pt-PT')), TODAS); assert.deepStrictEqual(regras(duas('pt', 'en')), []);
+  assert.deepStrictEqual(regras(duas(undefined, undefined)), TODAS, 'auditorias antigas'); assert.deepStrictEqual(regras(duas('pt', '')), TODAS, 'língua desconhecida');
+  const outro = pags(2); outro[1].url = 'https://outro.pt/1'; assert.deepStrictEqual(regras(duas('pt', 'pt', outro)), []);
+  const redir = pags(2); redir[1].redirecionada = 'https://outro.pt/1'; assert.deepStrictEqual(regras(duas('pt', 'pt', redir)), []);
+  // Duas línguas, cada uma com as suas páginas: a segunda compara-se entre si
+  const q = cons([nav(0, 'pt', A, []), nav(1, 'pt', A, []), nav(2, 'en', B, []), nav(3, 'en', [B[1], B[0]], [])]); assert.deepStrictEqual(regras(q), ['navegacion-coherente']); assert.match(q.problemas[0].ocurrencias[0].fuentes[0].mensaje, /^Página 4: orden distinto al de Página 3\.$/);
+  const M = (x) => Array.from({ length: 60 }, (_, k) => [`https://x.pt/${k}`, `${x}${k}`]), m = cons([nav(0, 'pt', M('a'), []), nav(1, 'pt', M('b'), [])]);
+  assert.strictEqual(m.problemas[0].ocurrencias.length, 50); assert.deepStrictEqual(m.limitesGenerales, ['identificacion-coherente: só se listam os primeiros 50 de 60 casos']);
+  for (const [l, re] of [['pt', /Várias páginas[^<]*(<[^>]+>)*[^<]*só se listam 50 de 60 casos/], ['es', /Varias páginas[^<]*(<[^>]+>)*[^<]*solo se listan 50 de 60 casos/]]) assert.match(html.generar({ ...dadosInf(m, l), paginas: pags(2), config: 'c' }), re);
+});
 test('avisos e limites: uma falha impede «sem erros» em todos os critérios; um limite só no critério afetado', () => {
   const est = (d, id) => d.criterios.find((c) => c.id === id).estado;
   assert.strictEqual(est(cons([pp(0)]), '3.1.1'), 'sin-errores-auto');

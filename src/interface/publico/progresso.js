@@ -22,7 +22,8 @@
       case 'evidencias': return `A guardar capturas de ecrã: ${p.i} de ${p.n}`;
       case 'informes': return `A gerar os relatórios em ${LINGUAS[p.idioma] || p.idioma}`;
       case 'fin': return 'A terminar';
-      default: return t && t.tipo === 'regenerar' ? `A regenerar os relatórios em ${LINGUAS[t.idioma]}` : 'A preparar…';
+      default: if (t && t.tipo === 'recuperar') return 'A gerar o relatório com o que foi analisado';
+        return t && t.tipo === 'regenerar' ? `A regenerar os relatórios em ${LINGUAS[t.idioma]}` : 'A preparar…';
     }
   }
   // Peso aproximado de cada fase na barra (as páginas ocupam a maior parte do tempo). «anterior» garante que nunca recua

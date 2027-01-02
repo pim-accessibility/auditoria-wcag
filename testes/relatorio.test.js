@@ -194,3 +194,21 @@ test('evidência: o que a ferramenta observou aparece na língua do relatório; 
   const { observacoes } = require('../src/informe/observacoes'), f = (m, i = 'pt') => observacoes([{ fuentes: [{ regla: 'playwright:x', mensaje: m }] }], i).lista;
   assert.deepStrictEqual(f('Ancho del documento 325 px en un viewport de 320 px.').map((x) => x.texto), ['A página ocupa 325 px num ecrã de 320 px.']); const o = f('Texto nuevo.'); assert.deepStrictEqual([o[0].texto, o[0].lingua], ['Texto nuevo.', 'es']); assert.ok(!f('Texto nuevo.', 'es')[0].lingua);
 });
+test('limites novos: ditos nas duas línguas e uma só vez; a 1.2.1 também afeta pessoas cegas', () => {
+  const l = ['carga: a página não terminou de carregar em 45 s; foi analisada como estava e pode faltar conteúdo', 'reflow: só se listam os primeiros 25 de 40 elementos que alargam a página', 'reflow: só se listam os primeiros 25 de 30 conteúdos com possível exceção', 'navegação: só se compararam as primeiras 200 de 260 ligações dos menus'];
+  const d = () => dados([], { avisosPagina: [0, 1].map((pagina) => ({ pagina, avisos: [], limites: l })) });
+  for (const [i, res] of [['pt', [/a página não terminou de carregar em 45 s\. Foi analisada como estava e pode faltar conteúdo/g, /só se listam 25 de 40 elementos que alargam/g, /só se listam 25 de 30 conteúdos que podem ter exceção/g, /as primeiras 200 de 260 ligações/g]], ['es', [/la página no terminó de cargar en 45 s\. Se analizó como estaba y puede faltar contenido/g, /solo se listan 25 de 40 elementos que ensanchan/g, /solo se listan 25 de 30 contenidos que pueden tener excepción/g, /los primeros 200 de 260 enlaces/g]]]) { const h = inf(d(), i); for (const re of res) assert.strictEqual((h.match(re) || []).length, 1, `${i} ${re}`); }
+  for (const [i, re] of [['pt', /surdas[^<]*cegas/], ['es', /sordas[^<]*ciegas/]]) assert.match(inf(dados([pat(1, 'validar', ['1.2.1'], 'axe:audio-caption')]), i), re);
+});
+test('data com fuso: o relatório do auditor mostra-a por extenso; as antigas continuam iguais', () => {
+  const auditor = require('../src/informe/auditor'), g = (fecha) => auditor.generar({ datos: dados(), paginas: pags(), idioma: 'pt', proyecto: 'P', fecha, versiones: {}, saida: '/nao/existe' });
+  assert.ok(g('2027-01-02 09:30 (UTC+01:00)').includes('02/01/2027, 09:30 (UTC+01:00)')); assert.ok(g('2026-01-01 10:00').includes('01/01/2026, 10:00')); assert.ok(!g('2026-01-01 10:00').includes('10:00 (UTC'));
+});
+test('resposta ao pedido no GitHub: as contagens do relatório; fichas antigas usam as que têm', () => {
+  const fs = require('fs'), path = require('path'), yml = fs.readFileSync(path.join(__dirname, '../.github/workflows/auditar.yml'), 'utf8'), codigo = /node -e '\n([\s\S]*?)\n\s*' "\$RUNNER_TEMP\/publicar\/ficha\.json"/.exec(yml)[1], f = path.join(fs.mkdtempSync(path.join(require('os').tmpdir(), 'ficha-')), 'ficha.json');
+  const diz = (x) => { fs.writeFileSync(f, JSON.stringify(x)); return require('child_process').execFileSync(process.execPath, ['-e', codigo, f], { encoding: 'utf8', env: { ...process.env, GITHUB_REPOSITORY: 'a/b' } }); };
+  try {
+    const resumen = { patrones: { confirmado: 9, validar: 8 } }; assert.match(diz({ id: 'i', estado: 'concluida', resumen: { ...resumen, entradas: { confirmado: 3, validar: 4 } } }), /3 problemas confirmados pela ferramenta e 4 situações por confirmar/);
+    assert.match(diz({ id: 'i', estado: 'concluida', resumen }), /9 problemas confirmados pela ferramenta e 8 situações/); assert.match(diz({ id: 'i', estado: 'erro', erro: 'E' }), /não foi concluída\. E/);
+  } finally { fs.rmSync(path.dirname(f), { recursive: true, force: true }); }
+});
