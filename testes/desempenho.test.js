@@ -152,6 +152,15 @@ test('teclado: mudança de página ou popup centenas de ms depois do foco deteta
   const f = await nav.analizar({ indice: 0, url: `${base}/salta` }, { resultados: [], correctos: [] });
   assert.deepStrictEqual(f.resultados.filter((x) => x.codigoRegla === 'cambio-al-foco').map((x) => x.elemento.xpath), [X('a[2]')]); assert.strictEqual(f.teclado.cambio, 'url');
 });
+test('teclado: uma janela pedida entre a última leitura e a procura de temporizadores não se perde, mesmo que o browser a anuncie tarde', { timeout: 30000 }, async () => {
+  await aberta(async (x) => {
+    await corpo(x, `<a href="#a">a</a><a href="#b" onfocus="setTimeout(()=>window.open('${base}/dentro'),400)">b</a>`);
+    const { page } = x, avaliar = page.evaluate.bind(page), ouvir = page.on.bind(page); let esperou = false;
+    page.evaluate = async (f, a) => { if (!esperou && typeof f === 'function' && /marcado\(/.test(String(f))) { esperou = true; await page.waitForTimeout(600); } return avaliar(f, a); };
+    page.on = (ev, f) => ouvir(ev, ev === 'popup' ? (p) => setTimeout(f, 1000, p) : f);
+    const p = await teclado.percorrer(page); assert.strictEqual(esperou, true); assert.strictEqual(p.cambio, 'popup'); assert.strictEqual(p.causa && p.causa.xpath, X('a[2]'));
+  }, '/calma');
+});
 test('teclado: compara com o endereço da carga e não com o do início do percurso', { timeout: 30000 }, async () => {
   await aberta(async (x) => { await corpo(x, '<a href="#a">a</a>'); assert.strictEqual((await teclado.percorrer(x.page, { url: `${base}/outra` })).cambio, 'url'); assert.strictEqual((await teclado.percorrer(x.page)).cambio, null); }, '/calma');
 });

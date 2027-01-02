@@ -149,7 +149,7 @@ async function percorrer(page, { max = 300, pausa = 60, medir = null, url: carre
     }
     // O percurso é mais rápido do que uma mudança pedida com atraso: antes de acabar, espera pelos temporizadores que o foco deixou e pelo que foi anunciado e não chegou
     if (!cambio) {
-      for (let i = 0; i < 5 && !cambio; i++) { const ms = await page.evaluate((t) => window.__calma.marcado(t), ATRASO).catch(() => 1); if (!ms) break; await page.waitForTimeout(ms); espera = pausa; await ver(); }
+      for (let i = 0; i < 5 && !cambio; i++) { const ms = await page.evaluate((t) => window.__calma.marcado(t), ATRASO).catch(() => 1); if (ms) await page.waitForTimeout(ms); espera = pausa; await ver(); if (!ms) break; } // sem temporizadores, lê-se uma última vez: o último pode ter disparado depois da leitura anterior
       if (!cambio && anunciada) { await ate(3000, () => cambio || page.url().split('#')[0] !== url); if (!cambio && page.url().split('#')[0] !== url) cambio = 'url'; }
     }
   } finally { page.off('popup', popup); await page.evaluate(LIMPAR).catch(() => {}); }
