@@ -143,6 +143,11 @@ test('atalho macOS: funciona numa pasta com espaços e acentos', { skip: process
   fs.writeFileSync(path.join(app, 'bin/iniciar.js'), `require('fs').writeFileSync(${JSON.stringify(marca)}, __dirname)`);
   const r = spawnSync(process.execPath, [path.join(app, 'scripts/instalar-atalho.js')], { env: { ...process.env, HOME: casa }, encoding: 'utf8' }); assert.strictEqual(r.status, 0, r.stderr);
   const feito = path.join(casa, 'Desktop', 'Auditoria WCAG.app'); assert.ok(fs.existsSync(feito));
+  const correr = () => spawnSync(process.execPath, [path.join(app, 'scripts/instalar-atalho.js')], { env: { ...process.env, HOME: casa }, encoding: 'utf8' }).status;
+  const id = () => spawnSync('codesign', ['-dv', feito], { encoding: 'utf8' }).stderr, nasceu = () => fs.statSync(feito).ino;
+  assert.match(id(), /Identifier=com\.pim-accessibility\.auditoria-wcag/); assert.strictEqual(spawnSync('codesign', ['-v', feito]).status, 0, 'assinatura válida');
+  const antes = nasceu(); assert.strictEqual(correr(), 0); assert.strictEqual(nasceu(), antes, 'um atalho igual não se recria');
+  spawnSync('osacompile', ['-o', feito, '-e', 'return 1']); assert.strictEqual(correr(), 0); assert.match(id(), /Identifier=com\.pim-accessibility/, 'um atalho antigo é substituído');
   const o = spawnSync('osascript', [path.join(feito, 'Contents/Resources/Scripts/main.scpt')], { encoding: 'utf8' }); assert.strictEqual(o.status, 0, o.stderr); assert.ok(fs.existsSync(marca));
 });
 

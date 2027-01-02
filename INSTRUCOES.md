@@ -49,7 +49,12 @@ Prepare uma única vez:
 
 1. No Terminal, na pasta da ferramenta, escreva `npm run preparar-voiceover`.
 2. Abra o **Utilitário VoiceOver**, escolha **Geral** e ative **Permitir que o VoiceOver seja controlado com AppleScript**.
-3. Na primeira leitura, o Mac pode pedir autorização para controlar o computador. Aceite em **Definições do Sistema › Privacidade e segurança › Acessibilidade**.
+3. Ligue o VoiceOver uma vez com **Cmd + F5**. Se aparecer a janela de boas-vindas, marque para não a voltar a mostrar e escolha **Usar VoiceOver**. Desligue-o com **Cmd + F5**.
+4. Se instalou uma versão anterior à 0.14.2, feche a ferramenta, corra `npm run atalho` e feche as **Definições do Sistema**.
+5. Em **Definições do Sistema › Privacidade e segurança › Acessibilidade**, adicione **Auditoria WCAG** com **+** e ligue o interruptor. Se já lá estava de uma versão anterior, retire-a primeiro com **−**.
+6. Abra a ferramenta pelo atalho **Auditoria WCAG**. Na primeira leitura, aceite os pedidos do Mac para controlar o VoiceOver e o System Events.
+
+Se a ferramenta continuar a dizer que não pode enviar teclas, corra `tccutil reset PostEvent com.pim-accessibility.auditoria-wcag` no Terminal, feche-a e volte a abri-la pelo atalho.
 
 Depois, marque **Incluir o VoiceOver deste Mac** ao iniciar a auditoria. A leitura começa no fim da análise, em voz alta e numa janela própria. Enquanto durar, não use o teclado nem o rato. No fim, o VoiceOver desliga-se.
 

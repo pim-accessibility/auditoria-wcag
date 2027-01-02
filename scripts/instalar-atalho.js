@@ -23,11 +23,19 @@ function ambienteDeTrabalho() {
   return path.join(os.homedir(), 'Desktop');
 }
 
+// Sem identificador próprio, o macOS não reconhece a autorização de Acessibilidade dada ao atalho, e o VoiceOver não recebe teclas
+const ID = 'com.pim-accessibility.auditoria-wcag';
+const ler = (cmd, args) => { try { return execFileSync(cmd, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch (e) { return null; } };
 function macos(dir) {
   const app = path.join(dir, `${NOME}.app`);
   const script = `do shell script quoted form of ${JSON.stringify(NODE)} & " " & quoted form of ${JSON.stringify(LAUNCHER)} & " > /dev/null 2>&1"`;
+  const plist = path.join(app, 'Contents/Info.plist'), buddy = '/usr/libexec/PlistBuddy';
+  // Um atalho igual fica como está: criá-lo de novo podia obrigar a repetir a autorização
+  if (fs.existsSync(app) && ler(buddy, ['-c', 'Print :CFBundleIdentifier', plist]) === ID && ler('osadecompile', [app]) === script) return app;
   fs.rmSync(app, { recursive: true, force: true });
   execFileSync('osacompile', ['-o', app, '-e', script]);
+  execFileSync(buddy, ['-c', `Add :CFBundleIdentifier string ${ID}`, plist]);
+  execFileSync('xattr', ['-cr', app]); execFileSync('codesign', ['--force', '--deep', '-s', '-', app], { stdio: 'ignore' });
   return app;
 }
 
@@ -62,5 +70,5 @@ function linux(dir) {
 const dir = ambienteDeTrabalho();
 fs.mkdirSync(dir, { recursive: true });
 const criado = process.platform === 'darwin' ? macos(dir) : process.platform === 'win32' ? windows(dir) : linux(dir);
-console.log(`Atalho criado: ${criado}`);
+console.log(`Atalho pronto: ${criado}`);
 console.log('Abra-o para iniciar a ferramenta. Para a fechar, use o botão «Fechar a ferramenta» na própria interface.');

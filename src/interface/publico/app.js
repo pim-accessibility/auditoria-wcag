@@ -168,7 +168,7 @@
     try {
       const r = await api('GET', '/api/estado');
       $('#versao').textContent = `· versão ${r.versao}`;
-      const vo = r.voiceover; if (vo) { $('#voiceover').disabled = !vo.disponivel; if (!vo.disponivel) { $('#voiceover').checked = false; $('#ajuda-voiceover').textContent = vo.motivo; } }
+      const vo = r.voiceover; if (vo) { $('#voiceover').disabled = !vo.disponivel; if (!vo.disponivel) { $('#voiceover').checked = false; $('#ajuda-voiceover').textContent = vo.motivo; } else if (vo.aviso) $('#ajuda-voiceover').textContent += ` ${vo.aviso}`; }
       if (r.trabalho) { mostrarProgresso(r.trabalho, false); $('#registo').textContent = ''; r.linhas.forEach(juntarRegisto); }
     } catch (e) { /* servidor ainda a arrancar */ }
   }

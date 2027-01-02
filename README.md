@@ -98,9 +98,9 @@ Corre num Windows do GitHub através do [Guidepup](https://github.com/guidepup/g
 
 ## VoiceOver
 
-Corre num Mac do GitHub com o WebKit, o motor do Safari (`scripts/voiceover`), com os mesmos limites do NVDA. Se falhar, o resto da auditoria continua e o relatório diz porquê.
+Corre num Mac do GitHub com o WebKit, o motor do Safari (`scripts/voiceover`), com os mesmos limites do NVDA. Se falhar, o resto da auditoria continua e o relatório diz porquê. Se ler menos títulos do que os visíveis na página, ou não parar em nada com Tab, a leitura conta como incompleta.
 
-Na versão instalada é uma opção, desligada por omissão (`--com-voiceover`). Usa o Chrome para testes, que não se confunde com o Chrome da pessoa. Precisa de `npm run preparar-voiceover` e da permissão indicada em `INSTRUCOES.md`. A sessão de um login passa para a leitura em memória e nunca é gravada.
+Na versão instalada é uma opção, desligada por omissão (`--com-voiceover`). Usa o Chrome para testes, que não se confunde com o Chrome da pessoa. Precisa de `npm run preparar-voiceover` e das autorizações indicadas em `INSTRUCOES.md`. O macOS dá-as ao atalho, que tem identificador próprio: aberta a partir do Terminal, a ferramenta não pode enviar teclas ao VoiceOver. A sessão de um login passa para a leitura em memória e nunca é gravada.
 
 ## Leitor de ecrã virtual
 
