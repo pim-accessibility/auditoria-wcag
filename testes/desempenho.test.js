@@ -154,9 +154,9 @@ test('teclado: mudança de página ou popup centenas de ms depois do foco deteta
 });
 test('teclado: uma janela pedida entre a última leitura e a procura de temporizadores não se perde, mesmo que o browser a anuncie tarde', { timeout: 30000 }, async () => {
   await aberta(async (x) => {
-    await corpo(x, `<a href="#a">a</a><a href="#b" onfocus="setTimeout(()=>window.open('${base}/dentro'),400)">b</a>`);
+    await corpo(x, `<a href="#a">a</a><a href="#b" onfocus="setTimeout(()=>window.open('${base}/dentro'),1200)">b</a>`);
     const { page } = x, avaliar = page.evaluate.bind(page), ouvir = page.on.bind(page); let esperou = false;
-    page.evaluate = async (f, a) => { if (!esperou && typeof f === 'function' && /marcado\(/.test(String(f))) { esperou = true; await page.waitForTimeout(600); } return avaliar(f, a); };
+    page.evaluate = async (f, a) => { if (!esperou && typeof f === 'function' && /marcado\(/.test(String(f))) { esperou = true; await page.waitForTimeout(1400); } return avaliar(f, a); };
     page.on = (ev, f) => ouvir(ev, ev === 'popup' ? (p) => setTimeout(f, 1000, p) : f);
     const p = await teclado.percorrer(page); assert.strictEqual(esperou, true); assert.strictEqual(p.cambio, 'popup'); assert.strictEqual(p.causa && p.causa.xpath, X('a[2]'));
   }, '/calma');
