@@ -243,6 +243,8 @@ async function repor(page, pagina) { const resp = await abrir(page, pagina.url),
 
 // Um só aviso por carga. O de a página não ter acabado de carregar explica os outros
 const semFim = (page) => !!(emCurso.get(page) || {}).semFim, NAO_CARREGOU = /^carga: a página não terminou de carregar/;
+// De dois avisos de carga da mesma página fica um: não ter acabado de carregar diz mais do que não ter estabilizado
+const piorCarga = (a, b) => (!a || (b && NAO_CARREGOU.test(b) && !NAO_CARREGOU.test(a)) ? b || null : a);
 const limiteDe = (page, limite) => (semFim(page) ? `carga: a página não terminou de carregar em ${prazos.carga / 1000} s; foi analisada como estava e pode faltar conteúdo` : limite);
 
 async function abrir(page, url) {
@@ -279,4 +281,4 @@ async function verificar(page, pagina) {
   return { urlFinal: page.url(), titulo, limite };
 }
 
-module.exports = { FONTE_CALMA, assentar, mudarVista, abrir, carregar, estabilizar, vigiar, injetarSessao, opcoesSessao, semParametros, mesmoEndereco, desvio, conferir, verificar, motivo, ErroPagina, curto, repor, semFim, NAO_CARREGOU, prazos };
+module.exports = { FONTE_CALMA, assentar, mudarVista, abrir, carregar, estabilizar, vigiar, injetarSessao, opcoesSessao, semParametros, mesmoEndereco, desvio, conferir, verificar, motivo, ErroPagina, curto, repor, semFim, NAO_CARREGOU, piorCarga, prazos };

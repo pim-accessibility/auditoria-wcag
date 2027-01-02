@@ -65,7 +65,7 @@ async function iniciar() {
   // A mesma pasta já está aberta noutra porta: é essa que se mostra
   if (d && d.responde && d.porta !== PORTA) { console.log(`A ferramenta já está aberta em ${endereco(d.porta)}, com a mesma pasta de dados.`); return abrirBrowser(endereco(d.porta)); }
 
-  fs.mkdirSync(DADOS, { recursive: true });
+  fs.mkdirSync(DADOS, { recursive: true, mode: 0o700 }); // só se ainda não existir: pode ter dados de clientes
   const log = fs.openSync(path.join(DADOS, 'interface.log'), 'a');
   const filho = spawn(process.execPath, [path.join(__dirname, 'interface.js')], { detached: true, stdio: ['ignore', log, log], windowsHide: true, env: process.env });
   filho.unref();
@@ -76,6 +76,7 @@ async function iniciar() {
     if ((await estado(PORTA)).tipo === 'nossa') { console.log(`Ferramenta aberta em ${URL_APP}`); return abrirBrowser(); }
     if (acabou) break;
   }
+  const preso = await trinco.dono(DADOS); if (preso && !preso.responde) return falhar(trinco.explicar(DADOS, preso));
   return falhar(`A ferramenta não arrancou. Veja o ficheiro ${path.join(DADOS, 'interface.log')}.`);
 }
 

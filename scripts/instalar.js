@@ -31,13 +31,19 @@ function ajuda({ instalado, erro, outros, plataforma }) {
 async function instalar({ chromium = instalarChromium, provar: prova = provar, sistema = () => candidatos().filter((p) => fs.existsSync(p)), gravar = gravarEscolha, atalho = criarAtalho, env = process.env, plataforma = process.platform, versaoNode = process.versions.node, avisar = console.log } = {}) {
   if (parseInt(versaoNode, 10) < NODE_MINIMO) { avisar(`\nEste computador tem o Node.js ${versaoNode} e a ferramenta precisa do ${NODE_MINIMO} ou superior. Instale a versão LTS (https://nodejs.org/) e volte a correr «npm run instalar».`); return 1; }
   const instalado = chromium(); let erro = null, escolhido;
-  if (instalado) { avisar('\nA confirmar que o browser abre…'); erro = await prova(undefined); }
-  if (!instalado || erro) {
-    const doAmbiente = env.CHROME_PATH && fs.existsSync(env.CHROME_PATH) ? env.CHROME_PATH : null, outros = [];
-    for (const caminho of new Set([doAmbiente, ...sistema()].filter(Boolean))) { const e = await prova(caminho); if (!e) { escolhido = caminho; break; } outros.push({ caminho, erro: e }); }
+  // Enquanto CHROME_PATH estiver definida, é esse que as auditorias usam: é esse que tem de abrir, e não outro
+  const doAmbiente = env.CHROME_PATH || null;
+  if (doAmbiente) {
+    avisar('\nA confirmar que o browser indicado em CHROME_PATH abre…');
+    const e = fs.existsSync(doAmbiente) ? await prova(doAmbiente) : 'o ficheiro não existe.';
+    if (e) { avisar(`\nO browser indicado na variável CHROME_PATH não abre: ${doAmbiente}\nMotivo: ${plataforma === 'linux' && faltamBibliotecas(e) ? `faltam bibliotecas do sistema. Em Ubuntu, Debian e semelhantes: ${DEPENDENCIAS}` : resumir(e)}\n\nEnquanto a variável estiver definida, as auditorias usam esse browser e falham. Corrija-a ou apague-a, e volte a correr «npm run instalar».`); return 1; }
+    escolhido = doAmbiente; avisar(`\nVai ser usado o browser que indicou em CHROME_PATH: ${escolhido}\nFica guardado: não precisa de definir a variável ao abrir a ferramenta.`);
+  } else if (instalado) { avisar('\nA confirmar que o browser abre…'); erro = await prova(undefined); }
+  if (!doAmbiente && (!instalado || erro)) {
+    const outros = [];
+    for (const caminho of sistema()) { const e = await prova(caminho); if (!e) { escolhido = caminho; break; } outros.push({ caminho, erro: e }); }
     if (!escolhido) { avisar(ajuda({ instalado, erro, outros, plataforma })); return 1; }
     avisar(`\n${instalado ? 'O Chromium do Playwright não abre neste computador' : 'O Chromium do Playwright não ficou instalado (sistema não suportado ou falha de rede)'}.\nVai ser usado o browser deste computador: ${escolhido}`);
-    if (escolhido === doAmbiente) avisar('É o que indicou em CHROME_PATH. Fica guardado: não precisa de definir a variável ao abrir a ferramenta.');
   }
   // Sem a escolha guardada, as auditorias podiam usar o browser que não abre
   try { gravar(escolhido); } catch (e) { avisar(`\nNão foi possível guardar a escolha do browser: ${e.message}\nConfirme que pode escrever na pasta da ferramenta e volte a correr «npm run instalar».`); return 1; }

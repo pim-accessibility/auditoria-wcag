@@ -6,6 +6,7 @@ const TEXTOS = require('./textos');
 const { reais } = require('../motores/nvda');
 const { modelo, faltanTexto } = require('./modelo');
 const { PW } = require('../motores/navegador');
+const { traduzir: traduzirLimite } = require('./limites');
 const { motivo: motivoFalha } = require('../carregar');
 
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -16,8 +17,9 @@ function nombreRegla(r, idioma) {
   return r.nombre || r.regla;
 }
 
+const emPalavras = (x, t) => traduzirLimite(x, t.idioma === 'es' ? 'es' : 'pt').replace(/\.$/, '');
 // Texto do que faltou em cada página (HTML e Excel)
-const avisosDe = (a, t) => (a ? [a.qualweb ? `${t.incompleta.qw}: ${a.qualweb}` : '', a.navegador ? `${t.incompleta.nav}: ${a.navegador}` : '', ...a.avisos.map((x) => `${t.incompleta.av}: ${x}`), ...(a.limites || []).map((x) => `${t.incompleta.lim}: ${x}`)].filter(Boolean) : []);
+const avisosDe = (a, t) => (a ? [a.qualweb ? `${t.incompleta.qw}: ${emPalavras(a.qualweb, t)}` : '', a.navegador ? `${t.incompleta.nav}: ${emPalavras(a.navegador, t)}` : '', ...a.avisos.map((x) => `${t.incompleta.av}: ${emPalavras(x, t)}`), ...(a.limites || []).map((x) => `${t.incompleta.lim}: ${emPalavras(x, t)}`)].filter(Boolean) : []);
 
 // Linhas do aviso de auditoria incompleta: [rótulo, texto]
 const linhasIncompleta = (datos, paginas, t) => { const np = datos.resumen.incompleta.paginas || []; return [...(np.length ? [[t.incompleta.np, np.map((i) => paginas[i].nombre).join(', ')]] : []), ...(datos.avisosPagina || []).map((a) => [paginas[a.pagina].nombre, avisosDe(a, t).join('; ')])]; };

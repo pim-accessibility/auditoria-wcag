@@ -179,9 +179,9 @@ async function gerarRelatorios({ datos, paginas, idioma, proyecto, fecha, vers, 
     }
   };
   const comHtml = formatos.includes('html') || formatos.includes('pdf');
-  if (comHtml) await tentar('html', () => fs.writeFileSync(ruta('html'), geradores.html.generar({ datos, paginas, idioma, proyecto, fecha, versiones: vers, config: configTexto, evidencias: ev })));
+  if (comHtml) await tentar('html', () => gravar(ruta('html'), geradores.html.generar({ datos, paginas, idioma, proyecto, fecha, versiones: vers, config: configTexto, evidencias: ev })));
   // Se o do auditor falhar, o relatório automático e o PDF saem na mesma
-  if (comHtml && geradores.auditor) await tentar('auditor', () => fs.writeFileSync(doAuditor, geradores.auditor.generar({ datos, paginas, idioma, proyecto, fecha, versiones: vers, evidencias: ev, saida, migracao })));
+  if (comHtml && geradores.auditor) await tentar('auditor', () => gravar(doAuditor, geradores.auditor.generar({ datos, paginas, idioma, proyecto, fecha, versiones: vers, evidencias: ev, saida, migracao })));
   // O PDF imprime-se no browser e o Excel calcula-se aqui: correm ao mesmo tempo
   const pdfFn = () => { if (falhas.some((f) => f.formato === 'html')) throw new Error('o PDF imprime-se a partir do HTML, que falhou'); return geradores.pdf.generar({ rutaHtml: ruta('html'), rutaPdf: ruta('pdf'), rutaAnexos: anexos, chrome: typeof chrome === 'function' ? chrome() : chrome, titulo: `${TEXTOS[idioma].titulo} · ${proyecto}`, navegador: browser }); };
   const xlsxFn = () => geradores.excel.generar({ datos, paginas, idioma, proyecto, fecha, versiones: vers, ruta: ruta('xlsx'), evidencias: ev });
@@ -324,7 +324,7 @@ async function regenerar(o) {
   const brutos = JSON.parse(fs.readFileSync(path.join(dir, 'brutos.json'), 'utf8'));
   const idioma = o.idioma || r.idioma;
   const saida = path.resolve(o.saida || dir);
-  fs.mkdirSync(saida, { recursive: true });
+  fs.mkdirSync(saida, { recursive: true, mode: 0o700 });
   const cfg = lerConfig();
   const datos = consolidar({ paginas: r.paginas, porPagina: brutos.porPagina, sensibles: cfg.sensibles, descartes: cfg.descartes, base: brutos.base, nvda: brutos.nvda, voiceover: brutos.voiceover });
   // Os números mudam para todas as línguas: as que já têm relatório na pasta voltam a sair, nos formatos que tinham, para nenhum ficar com os antigos
@@ -358,6 +358,8 @@ async function concluir({ o, t0, fecha, saida, paginas, porPagina, base, proyect
   const leituraNvda = o.nvda ? nvda.leer(o.nvda) : (leituras || {}).nvda || null, leituraVo = o.voiceover ? nvda.leer(o.voiceover, nvda.indicioVO) : (leituras || {}).voiceover || null;
   const datos = consolidar({ paginas, porPagina, sensibles: cfg.sensibles, descartes: cfg.descartes, base, nvda: leituraNvda, voiceover: leituraVo });
   const configTexto = cfg.texto;
+  // Antes de brutos.json: quando ele existe com esta data, o índice das capturas também é desta auditoria
+  if (!o.semEvidencias && !leituras) evidencias.esvaziar(saida);
   gravar(path.join(saida, 'brutos.json'), JSON.stringify({ fecha, base, porPagina, nvda: leituraNvda, voiceover: leituraVo }));
   const limpo = { proyecto, fecha, idioma: o.idioma, versiones: vers, configuracion: configTexto, paginas: limparPaginas(paginas), ...datos };
   gravar(path.join(saida, 'resultados.json'), JSON.stringify(limpo, null, 1));
@@ -367,7 +369,7 @@ async function concluir({ o, t0, fecha, saida, paginas, porPagina, base, proyect
     // Capturas dos problemas já consolidados; não altera resultados nem decisões
     console.log('A guardar as capturas de ecrã dos problemas…');
     try {
-      const ev = await evidencias.capturar({ datos, paginas, chrome, saida, progreso, navegador: vivo(browser), limite, semCapturas });
+      const ev = await evidencias.capturar({ datos, paginas, chrome, saida, progreso, navegador: vivo(browser), limite, semCapturas, conservar: !!leituras });
       console.log(`Evidências: ${ev.guardadas} de ${ev.total} capturas guardadas em ${path.join(saida, 'evidencias')}`);
     } catch (e) { falhas.push({ formato: 'evidencias', motivo: carregar.curto(e) }); }
   }
@@ -411,10 +413,15 @@ async function recuperar(o) {
   console.log(`A recuperar ${porPagina.length} de ${paginas.length} página(s) já analisadas.`);
   if (l.emFalta) juntarEmFalta(l.emFalta, paginas, porPagina);
   // Se parou já depois de consolidar, as leituras de ecrã e as capturas desta auditoria estão feitas: não se perdem nem se repetem
-  const ler = (n) => { try { return JSON.parse(fs.readFileSync(path.join(saida, n), 'utf8')); } catch (e) { return null; } }, quando = (n) => { try { return fs.statSync(path.join(saida, n)).mtimeMs; } catch (e) { return 0; } };
+  const ler = (n) => { try { return JSON.parse(fs.readFileSync(path.join(saida, n), 'utf8')); } catch (e) { return null; } };
   const b = ler('brutos.json'), leituras = b && b.fecha === l.fecha ? b : null;
-  if (l.semEvidencias || (leituras && ler('evidencias/indice.json') && quando('evidencias/indice.json') >= quando('brutos.json'))) o.semEvidencias = true;
+  if (l.semEvidencias) o.semEvidencias = true;
   if (l.comVoiceover && !leituras && !o.voiceover) o.voiceover = { erro: 'A auditoria parou antes de terminar a leitura com o VoiceOver.', paginas: [] };
+  // As leituras pedidas com --nvda e --voiceover estão em ficheiros da pessoa: usam-se se ainda lá estiverem; se não, o relatório di-lo
+  if (!leituras) for (const k of ['nvda', 'voiceover']) {
+    const f = (l.leitores || {})[k]; if (!f || o[k]) continue;
+    try { nvda.leer(f); o[k] = f; } catch (e) { o[k] = { erro: `O ficheiro da leitura já não se consegue ler (${path.basename(f)}).`, paginas: [] }; console.error(`ATENÇÃO: não foi possível ler ${f}. O relatório sai sem essa leitura e di-lo.`); }
+  }
   const browser = await chromium.launch({ headless: true, ...(chrome ? { executablePath: chrome } : {}) }).catch(() => null);
   try { await concluir({ o, t0, fecha: l.fecha, saida, paginas, porPagina, base: l.base || null, proyecto: o.projeto || l.proyecto, chrome, browser, limite: limitador(capacidad(o.paralelo)), vers: l.versiones, leituras, semCapturas: l.semCapturas || [] }); } finally { if (browser) await browser.close(); }
 }
@@ -485,10 +492,11 @@ async function principal() {
   if (lote) lote([]);
   // As páginas com sessão, as do servidor desta execução e as de código colado não se podem voltar a abrir para as capturas
   const semCapturas = paginas.filter((p) => p.login || p.almacenamiento || !p.url || (srv && p.url.startsWith(srv.url))).map((p) => p.indice);
+  const leitores = Object.fromEntries(['nvda', 'voiceover'].filter((k) => o[k]).map((k) => [k, path.resolve(o[k])]));
   let avisado = false;
   const parcial = (porPagina) => {
     try {
-      gravarLote(saida, { lote: { k: 1, n: 1 }, idioma: o.idioma, proyecto, fecha, versiones, base: srv ? srv.url : null, emFalta: srv ? srv.emFalta : null, semEvidencias: !!o.semEvidencias, comVoiceover: !!o.comVoiceover, semCapturas, paginas, porPagina }, PARCIAL);
+      gravarLote(saida, { lote: { k: 1, n: 1 }, idioma: o.idioma, proyecto, fecha, versiones, base: srv ? srv.url : null, emFalta: srv ? srv.emFalta : null, semEvidencias: !!o.semEvidencias, comVoiceover: !!o.comVoiceover, leitores, semCapturas, paginas, porPagina }, PARCIAL);
       guardado = { saida, feitas: porPagina.length, total: paginas.length };
     } catch (e) { if (!avisado) console.error(`ATENÇÃO: não foi possível guardar o que já foi analisado (${carregar.curto(e)}). Se a auditoria parar, perde-se.`); avisado = true; } // a análise continua
   };

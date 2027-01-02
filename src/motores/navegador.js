@@ -108,7 +108,7 @@ async function crear({ chrome, viewport, leitor = true, limite: correr = limitad
     // avisos: o que falhou (auditoria incompleta). limites: o que se parou de propósito a meio (só afeta o critério respetivo)
     const registro = () => { const c = { resultados: [], ejecucion: [], correctos: [], avisos: [], limites: [] }; c.ej = (regla, resultado, n) => c.ejecucion.push({ pagina: pagina.indice, herramienta: 'playwright', regla: `playwright:${regla}`, act: null, criteriosPropios: PW[regla].criterios, resultado, n: n || {} }); return c; };
     // Todas as cargas da análise passam por aqui: a falta de estabilização regista-se uma vez por página
-    let carga = null; const anotarCarga = (x) => { if (x.limite) carga = carga || x.limite; return x; };
+    let carga = null; const anotarCarga = (x) => { carga = carregar.piorCarga(carga, x.limite); return x; };
     const abrirPagina = async (...a) => anotarCarga(await abrir(...a));
     const r = (regla, extra) => ({ pagina: pagina.indice, herramienta: 'playwright', version: versiones.playwrightTexto, regla: `playwright:${regla}`, codigoRegla: regla, nombreRegla: PW[regla].nombre.es, criteriosPropios: PW[regla].criterios, act: null, ...extra });
 

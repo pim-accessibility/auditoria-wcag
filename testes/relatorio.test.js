@@ -212,3 +212,17 @@ test('resposta ao pedido no GitHub: as contagens do relatório; fichas antigas u
     assert.match(diz({ id: 'i', estado: 'concluida', resumen }), /9 problemas confirmados pela ferramenta e 8 situações/); assert.match(diz({ id: 'i', estado: 'erro', erro: 'E' }), /não foi concluída\. E/);
   } finally { fs.rmSync(path.dirname(f), { recursive: true, force: true }); }
 });
+test('auditoria incompleta: os limites e os avisos saem na língua do relatório, em HTML e no do auditor', () => {
+  const { traduzir } = require('../src/informe/limites'), limites = ['carga: a página não estabilizou em 5 s (pedidos por responder); o conteúdo que chegar depois não foi analisado', 'recursos: a página pede 2 ficheiro(s) que não foram carregados (a.css, b.png); o aspeto e o contraste podem ser diferentes dos reais', 'ayuda: a página mudou de endereço sem recarregar durante a verificação', 'percurso com Tab a 1366×768: limite de 300 paragens atingido; menu tem mais de 50 paragens internas', 'percurso de teclado: o foco perdeu-se a meio da página', 'hover: só se experimentaram os primeiros 40 elementos de 90'];
+  const avisos = ['axe: iframe não analisado (não carregou): https://x.pt/f', 'axe: a análise com iframes falhou (Error: x); repetida só no documento principal', 'axe: o aviso de cookies não foi analisado (Error: y)', 'contraste: 3 elementos não puderam ser medidos', 'indicador de foco, reflow, barras fixas e autenticação: não verificados, porque a página original não pôde ser recarregada', 'barras fijas: a página original não pôde ser recarregada (Error: z)', 'foco tapado: não verificado, porque a página muda ou recarrega sozinha', 'atalhos: Target closed', 'leitor virtual: etapa interrompida, sem resposta em 90 s'];
+  const PT = /não|página pede|paragens|pôde|sem resposta|atalhos|leitor virtual|experimentar|perdeu/i, PTES = (x) => x.replace(/https?:\S+/g, '');
+  for (const x of [...limites, ...avisos]) { assert.doesNotMatch(PTES(traduzir(x, 'es')), PT, x); assert.doesNotMatch(traduzir(x, 'pt'), /undefined|\$\d|barras fijas|ayuda/, x); }
+  const d = () => dados([], { avisosPagina: [{ pagina: 0, avisos, limites }], resumen: { incompleta: { paginas: [], qualweb: [], navegador: [], avisos: avisos.length } } }), bloco = (h) => /id="incompleta"[\s\S]*?<\/ul>/.exec(h)[0].replace(/<[^>]+>/g, '');
+  const auditor = require('../src/informe/auditor').generar({ datos: d(), paginas: pags(), idioma: 'es', proyecto: 'P', fecha: 'f', versiones: {}, saida: '/nao/existe' });
+  for (const h of [inf(d(), 'es'), auditor]) { assert.doesNotMatch(PTES(bloco(h)), PT); assert.match(bloco(h), /la página pide 2 que no se cargaron \(a\.css, b\.png\)/); assert.match(bloco(h), /solo se probaron 40 de 90 elementos/); }
+  assert.match(bloco(inf(d())), /a página pede 2 que não foram carregados/);
+});
+test('carga: entre dois avisos da mesma página, não ter terminado vale mais do que não ter estabilizado', () => {
+  const { piorCarga } = require('../src/carregar'), fim = 'carga: a página não terminou de carregar em 45 s; x', est = 'carga: a página não estabilizou em 5 s (y); z';
+  for (const [a, b, r] of [[null, undefined, null], [null, est, est], [est, fim, fim], [fim, est, fim], [est, est, est], [fim, null, fim]]) assert.strictEqual(piorCarga(a, b), r);
+});

@@ -60,6 +60,25 @@ test('trinco: abandonado, com o pid reutilizado ou estragado não prende; um viv
   // Nunca tira o de outro
   const l2 = await trinco.obter(p, 2); escrever(p, 'de outro'); l2(); assert.ok(fs.existsSync(path.join(p, trinco.NOME)));
 });
+test('trinco: um processo vivo que não se consegue identificar prende, e a mensagem diz como sair', async () => {
+  const p = path.join(tmp, 'incerto'), t = { pid: process.pid, porta: 4321, inicio: 1, marca: 'x' }, sem = { marca: () => null, quem: async () => ({ tipo: 'livre' }) }; escrever(p, t);
+  const d = await trinco.dono(p, sem); assert.strictEqual(d.pid, process.pid); assert.strictEqual(d.incerto, true);
+  await assert.rejects(trinco.obter(p, 2, { prazo: 200, ...sem }), (e) => e.code === 'EM_USO' && e.message.includes(path.join(p, trinco.NOME)) && /não foi possível confirmar/.test(e.message) && /apague o ficheiro/.test(e.message));
+  assert.deepStrictEqual(JSON.parse(fs.readFileSync(path.join(p, trinco.NOME))), t, 'fica como estava');
+  escrever(p, { ...t, marca: null }); assert.strictEqual((await trinco.dono(p, { ...sem, marca: () => 'Sat Jan  2 10:00:00 2027' })).incerto, true, 'guardado sem marca'); assert.strictEqual(await trinco.dono(p, { ...sem, vivo: () => false }), null);
+});
+test('launcher: a pasta de dados que cria é só desta pessoa; uma que já existe não muda', { skip: WIN, timeout: 60000 }, async () => {
+  for (const [nome, existe, modo] of [['nova', false, 0o700], ['velha', true, 0o755]]) {
+    const dados = path.join(tmp, `modo-${nome}`, 'Auditorias'), porta = await portaLivre(); if (existe) { fs.mkdirSync(dados, { recursive: true }); fs.chmodSync(dados, 0o755); }
+    const r = await launcher(porta, dados); assert.strictEqual(r.codigo, 0, r.texto); await aberta(porta); assert.strictEqual(fs.statSync(dados).mode & 0o777, modo, nome); await launcher(porta, dados, '--parar');
+  }
+  const solta = path.join(tmp, 'modo-trinco', 'x'); (await trinco.obter(solta, 1))(); assert.strictEqual(fs.statSync(solta).mode & 0o777, 0o700);
+});
+test('instalar: com CHROME_PATH definida, prova esse browser e não outro; se não abrir, di-lo e não dá a instalação por boa', async () => {
+  const { instalar } = require('../scripts/instalar'), correr = async (caminho, abre) => { const r = { ditos: '', provados: [], atalhos: 0 }; r.codigo = await instalar({ env: { CHROME_PATH: caminho }, plataforma: 'linux', chromium: () => true, sistema: () => ['/Apps/Chrome'], atalho: () => { r.atalhos++; return true; }, gravar: (c) => { r.escolhido = c; }, avisar: (t) => { r.ditos += `${t}\n`; }, provar: async (c) => { r.provados.push(c); return abre.includes(c) ? null : 'rebentou'; } }); return r; };
+  const bom = await correr(process.execPath, [process.execPath, undefined]); assert.strictEqual(bom.codigo, 0); assert.deepStrictEqual(bom.provados, [process.execPath]); assert.strictEqual(bom.escolhido, process.execPath);
+  for (const [c, re] of [[process.execPath, /rebentou/], ['/nao/existe/chrome', /não existe/]]) { const mau = await correr(c, [undefined, '/Apps/Chrome']); assert.strictEqual(mau.codigo, 1); assert.strictEqual(mau.atalhos, 0); assert.strictEqual(mau.escolhido, undefined); assert.match(mau.ditos, /CHROME_PATH não abre/); assert.match(mau.ditos, re); assert.ok(mau.ditos.includes(c)); assert.match(mau.ditos, /Corrija-a ou apague-a/); }
+});
 test('trinco: espera pela instância que está a fechar', async () => {
   const p = path.join(tmp, 'a-fechar'); escrever(p, { pid: process.pid, porta: 1, inicio: 0, marca: 'x' }); let vivo = true; setTimeout(() => { vivo = false; }, 500);
   const t0 = Date.now(), largar = await trinco.obter(p, 2, { marca: () => 'x', vivo: () => vivo, quem: async () => ({ tipo: 'livre' }) }); assert.ok(Date.now() - t0 >= 400); largar();

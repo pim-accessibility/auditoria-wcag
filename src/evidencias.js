@@ -5,6 +5,7 @@
 // na mesma vista em que o teste foi feito (1366 px, 320 px, 320×256 ou 390×844).
 const fs = require('fs');
 const path = require('path');
+const { gravar } = require('./gravar');
 const { chromium } = require('playwright');
 const carregar = require('./carregar');
 const { PREFIXO } = require('./cookies');
@@ -54,9 +55,10 @@ const DESMARCAR = () => { const d = document.getElementById('__evidencia_marco')
 // Uma página que deixa de responder não prende as outras capturas
 const PRAZO = 120000, MAX_POR_CARGA = 60;
 
-// «semCapturas»: páginas que já não se podem abrir como foram analisadas; ficam no índice com o motivo.
+// «semCapturas»: páginas que já não se podem abrir como foram analisadas: ficam com as capturas que já tinham ou, sem elas, no índice com o motivo.
+// «conservar»: o índice que está na pasta é desta auditoria: só se tira o que ainda lá falta
 // «navegador»: browser já aberto (só se abre outro se faltar). «limite»: função correr partilhada pela auditoria (ver paralelo.js)
-async function capturar({ datos, paginas, chrome, saida, progreso = () => {}, navegador = null, limite: correr = limitador(1), semCapturas = [] }) {
+async function capturar({ datos, paginas, chrome, saida, progreso = () => {}, navegador = null, limite: correr = limitador(1), semCapturas = [], conservar = false }) {
   const dir = path.join(saida, 'evidencias');
   fs.mkdirSync(dir, { recursive: true });
   const lista = alvos(datos);
@@ -68,10 +70,13 @@ async function capturar({ datos, paginas, chrome, saida, progreso = () => {}, na
   }
   // Nomes e índice decididos antes de começar: não dependem da ordem em que as capturas terminam
   const ordenados = [...porModo.values()].flat(), registos = new Map();
-  ordenados.forEach((a, i) => { a.nome = `p${String(a.pagina + 1).padStart(2, '0')}-${String(i + 1).padStart(4, '0')}.jpg`; });
+  // O que já cá estava não se repete nem se substitui: os nomes novos saltam os que estão em uso
+  const antes = leer(saida), guardados = Object.fromEntries(Object.entries(antes).filter(([, v]) => v && (conservar || semCapturas.includes(v.pagina)) && v.archivo && fs.existsSync(path.join(saida, v.archivo)))), usados = new Set(Object.values(guardados).map((v) => v.archivo));
+  let num = 0; for (const a of ordenados) { do a.nome = `p${String(a.pagina + 1).padStart(2, '0')}-${String(++num).padStart(4, '0')}.jpg`; while (usados.has(`evidencias/${a.nome}`)); }
+  const porTirar = ordenados.filter((a) => !guardados[a.clave]);
   // Uma só carga por página e dimensão: primeiro as capturas normais e depois as que dão o foco, que pode alterar a página
   const grupos = new Map();
-  for (const a of [...ordenados.filter((x) => !x.modo.foco), ...ordenados.filter((x) => x.modo.foco)]) {
+  for (const a of [...porTirar.filter((x) => !x.modo.foco), ...porTirar.filter((x) => x.modo.foco)]) {
     // Os elementos do aviso de cookies só existem com ele aberto
     const noAviso = !!a.xpath && a.xpath.startsWith(PREFIXO);
     const k = `${a.pagina}|${a.modo.vista.width}x${a.modo.vista.height}${noAviso ? '|aviso' : ''}`; a.noAviso = noAviso;
@@ -80,10 +85,10 @@ async function capturar({ datos, paginas, chrome, saida, progreso = () => {}, na
   }
   // Um grupo grande reparte-se por várias cargas, para não ficar um só lugar a trabalhar. As de foco ficam na última, depois das normais
   for (const [k, g] of [...grupos]) { const n = Math.ceil(g.length / MAX_POR_CARGA); if (n > 1) { grupos.delete(k); const t = Math.ceil(g.length / n); for (let i = 0; i < n; i++) grupos.set(`${k}|${i}`, g.slice(i * t, (i + 1) * t)); } }
-  const proprio = navegador && navegador.isConnected() ? null : await chromium.launch({ headless: true, ...(chrome ? { executablePath: chrome } : {}) });
+  const proprio = !porTirar.some((a) => !semCapturas.includes(a.pagina)) || (navegador && navegador.isConnected()) ? null : await chromium.launch({ headless: true, ...(chrome ? { executablePath: chrome } : {}) });
   const b = proprio || navegador;
   let feitas = 0;
-  const anotar = (a, reg) => { registos.set(a.clave, reg); progreso({ fase: 'evidencias', i: ++feitas, n: lista.length }); };
+  const anotar = (a, reg) => { registos.set(a.clave, reg); progreso({ fase: 'evidencias', i: ++feitas, n: porTirar.length }); };
   const fotografar = async (grupo) => {
     if (semCapturas.includes(grupo[0].pagina)) { for (const a of grupo) anotar(a, { pagina: a.pagina, regla: a.grupo, xpath: a.xpath, archivo: null, motivo: 'a auditoria parou antes desta captura e a página já não se pode abrir como foi analisada' }); return; }
     const p0 = paginas[grupo[0].pagina], pg = grupo[0].noAviso ? { ...p0, manterCookies: true, consentimento: null, carga: null } : p0;
@@ -131,16 +136,18 @@ async function capturar({ datos, paginas, chrome, saida, progreso = () => {}, na
     } finally { clearTimeout(t); if (ctx) await ctx.close().catch(() => {}); }
   };
   try { await Promise.all([...grupos.values()].map((g) => correr(() => fotografar(g)))); } finally { if (proprio) await proprio.close(); }
-  const indice = Object.fromEntries(ordenados.map((a) => [a.clave, registos.get(a.clave)]));
-  fs.writeFileSync(path.join(dir, 'indice.json'), JSON.stringify(indice, null, 1));
-  return { total: lista.length, guardadas: Object.values(indice).filter((v) => v.archivo).length };
+  const indice = { ...guardados, ...Object.fromEntries(ordenados.map((a) => [a.clave, guardados[a.clave] || registos.get(a.clave)])) };
+  gravar(path.join(dir, 'indice.json'), JSON.stringify(indice, null, 1));
+  return { total: lista.length, guardadas: ordenados.filter((a) => indice[a.clave].archivo).length };
 }
 
 // Lê o índice de uma pasta de auditoria (vazio se não houver evidências)
 function leer(saida) {
-  try { return JSON.parse(fs.readFileSync(path.join(saida, 'evidencias', 'indice.json'), 'utf8')); } catch (e) { return {}; }
+  try { return JSON.parse(fs.readFileSync(path.join(saida, 'evidencias', 'indice.json'), 'utf8')) || {}; } catch (e) { return {}; }
 }
+// Um índice que ficou de outra auditoria na mesma pasta não pode passar por ser desta
+function esvaziar(saida) { const f = path.join(saida, 'evidencias', 'indice.json'); if (fs.existsSync(f)) gravar(f, '{}'); }
 // Ficheiro de captura de uma ocorrência, ou null
 const buscar = (indice, pagina, grupo, xpath) => { const v = indice && indice[clave(pagina, grupo, xpath)]; return v && v.archivo ? v.archivo : null; };
 
-module.exports = { capturar, leer, buscar, clave };
+module.exports = { capturar, leer, esvaziar, buscar, clave };

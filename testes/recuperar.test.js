@@ -51,6 +51,35 @@ test('parou depois de consolidar: a leitura do VoiceOver já feita não se perde
   // brutos.json de outra auditoria na mesma pasta não se mistura; a leitura por fazer é dita
   const b = await correr('outra', '2020-01-01 10:00'); assert.deepStrictEqual(ler(b, 'brutos.json').voiceover.paginas, []); assert.match(ler(b, 'brutos.json').voiceover.erro, /parou antes de terminar a leitura/);
 });
+test('recuperações seguidas: as capturas que já existiam nunca se perdem, mesmo com brutos.json mais recente', { timeout: 120000 }, async () => {
+  const dir = path.join(tmp, 'duas-vezes'), fecha = '2027-01-02 09:30 (UTC+01:00)'; fs.mkdirSync(path.join(dir, 'evidencias'), { recursive: true });
+  const img = (pagina, n) => ({ pagina, herramienta: 'axe', regla: 'axe:image-alt', codigoRegla: 'image-alt', nombreRegla: 'image-alt', version: 'v', act: null, criteriosPropios: ['1.1.1'], veredicto: 'fallo', mensaje: 'm', elemento: { selector: null, html: `<img src="${n}">`, xpath: `/html[1]/body[1]/img[${n}]` } });
+  const porPagina = [{ indice: 0, qw: { resultados: [], correctos: [], ejecucion: [{ pagina: 0, herramienta: 'qualweb', regla: 'qualweb:x', act: null, criteriosPropios: ['3.1.1'], resultado: 'passed', n: {} }] }, nav: { resultados: [img(0, 1), img(0, 2)], correctos: [], ejecucion: [], xpaths: {}, medidas: {}, ayuda: [], avisos: [] } }];
+  gravarLote(dir, { lote: { k: 1, n: 1 }, idioma: 'pt', proyecto: 'P', fecha, versiones: { herramienta: '0.0.1' }, base: null, semCapturas: [0], paginas: [{ indice: 0, nombre: 'a', url: 'http://127.0.0.1:9/a' }], porPagina }, 'parcial.json'); const parcial = fs.readFileSync(path.join(dir, 'parcial.json'));
+  // Como ficou quando parou nos relatórios: consolidada e com as capturas tiradas ainda com sessão. «indice.json» é mais antigo do que «brutos.json»
+  fs.writeFileSync(path.join(dir, 'brutos.json'), JSON.stringify({ fecha, base: null, porPagina, nvda: null, voiceover: null }));
+  const correr = async () => { const f = spawn(process.execPath, [CLI, '--recuperar', dir, '--formatos', 'html', ...(chrome ? ['--chrome', chrome] : [])]); let out = ''; for (const s of [f.stdout, f.stderr]) s.on('data', (x) => { out += x; }); assert.strictEqual(await fim(f), 0, out); };
+  await correr(); const claves = Object.keys(ler(dir, 'evidencias', 'indice.json')); assert.strictEqual(claves.length, 2);
+  // Uma captura existe; a outra está no índice, mas o ficheiro desapareceu
+  const JPG = 'evidencias/p01-0002.jpg'; fs.writeFileSync(path.join(dir, JPG), 'imagem da área privada');
+  fs.writeFileSync(path.join(dir, 'evidencias', 'indice.json'), JSON.stringify({ [claves[0]]: { pagina: 0, archivo: JPG }, [claves[1]]: { pagina: 0, archivo: 'evidencias/p01-0001.jpg' } })); fs.utimesSync(path.join(dir, 'evidencias', 'indice.json'), 1, 1);
+  for (const vez of [1, 2]) {
+    fs.writeFileSync(path.join(dir, 'parcial.json'), parcial); await correr(); const i = ler(dir, 'evidencias', 'indice.json');
+    assert.strictEqual(i[claves[0]].archivo, JPG, `recuperação ${vez}`); assert.strictEqual(i[claves[1]].archivo, null); assert.strictEqual(fs.readFileSync(path.join(dir, JPG), 'utf8'), 'imagem da área privada'); assert.ok(fs.readFileSync(path.join(dir, 'informe-pt.html'), 'utf8').includes(JPG));
+  }
+  // O índice de outra auditoria na mesma pasta não passa por ser desta
+  fs.writeFileSync(path.join(dir, 'parcial.json'), parcial); fs.writeFileSync(path.join(dir, 'brutos.json'), JSON.stringify({ fecha: '2020-01-01 10:00', porPagina })); await correr(); assert.ok(Object.values(ler(dir, 'evidencias', 'indice.json')).every((x) => x.archivo === null));
+});
+test('parou antes de consolidar: a leitura pedida com --nvda entra na recuperação; se o ficheiro já não existir, o relatório di-lo', { timeout: 120000 }, async () => {
+  const leitura = path.join(tmp, 'nvda.json'), porPagina = [{ indice: 0, qw: { resultados: [], correctos: [], ejecucion: [{ pagina: 0, herramienta: 'qualweb', regla: 'qualweb:x', act: null, criteriosPropios: ['3.1.1'], resultado: 'passed', n: {} }] }, nav: { resultados: [], correctos: [], ejecucion: [], xpaths: {}, medidas: {}, ayuda: [], avisos: [] } }];
+  fs.writeFileSync(leitura, JSON.stringify({ version: '1', paginas: [{ url: 'https://x.pt/', leitura: ['heading, Olá'], titulos: [], tab: [] }] }));
+  for (const existe of [true, false]) {
+    const dir = path.join(tmp, `leitor-${existe}`); fs.mkdirSync(dir); if (!existe) fs.rmSync(leitura);
+    gravarLote(dir, { lote: { k: 1, n: 1 }, idioma: 'es', proyecto: 'P', fecha: '2027-01-02 09:30 (UTC+01:00)', versiones: {}, semEvidencias: true, leitores: { nvda: leitura }, semCapturas: [], paginas: [{ indice: 0, nombre: 'a', url: 'https://x.pt/' }], porPagina }, 'parcial.json');
+    const r = spawnSync(process.execPath, [CLI, '--recuperar', dir, '--formatos', 'html', ...(chrome ? ['--chrome', chrome] : [])], { encoding: 'utf8', timeout: 60000 }); assert.strictEqual(r.status, 0, r.stderr); const b = ler(dir, 'brutos.json').nvda, h = fs.readFileSync(path.join(dir, 'informe-es.html'), 'utf8');
+    if (existe) assert.strictEqual(b.paginas[0].lectura[0].frase, 'heading, Olá'); else { assert.match(r.stderr, /não foi possível ler/); assert.match(h, /El archivo de la lectura ya no se puede leer \(nvda\.json\)/); assert.ok(!h.includes(tmp)); }
+  }
+});
 test('--recuperar: recusa o que não pode recuperar e não mexe em nada', () => {
   const dir = path.join(tmp, 'nada'); fs.mkdirSync(dir); const corre = () => spawnSync(process.execPath, [CLI, '--recuperar', dir], { encoding: 'utf8' });
   let r = corre(); assert.strictEqual(r.status, 1); assert.match(r.stderr, /Não há nada para recuperar/);
@@ -91,7 +120,7 @@ test('interface: uma auditoria interrompida diz o que se pode recuperar, recuper
   await comInterface('app', FALSA, async ({ api, dados, url, abrir, matar }) => {
     const livre = () => ate(async () => !(await api('/api/estado')).trabalho, 9000, 'não acabou');
     await abrir();
-    if (!WIN) for (const d of [dados, path.join(dados, '.subidas')]) assert.strictEqual(fs.statSync(d).mode & 0o777, 0o700, d);
+    for (const d of [dados, path.join(dados, '.subidas')]) assert.strictEqual(fs.statSync(d).mode & 0o777, 0o700, d);
     const comecar = async (projeto) => { const { id } = await api('/api/auditorias', { urls: ['https://a.exemplo/1?token=abc123segredo&x=1'], projeto, idioma: 'pt' }); return id; };
     // Cancelada com uma página feita
     const a = await comecar('Uma'), pasta = path.join(dados, a); await ate(() => fs.existsSync(path.join(pasta, 'parcial.json')), 9000, 'não começou'); assert.strictEqual(fs.statSync(pasta).mode & 0o777, 0o700);
@@ -117,6 +146,13 @@ test('interface: uma auditoria interrompida diz o que se pode recuperar, recuper
     } finally { await br.close(); }
     x = await api(`/api/auditorias/${a}`); assert.strictEqual(x.estado, 'concluida'); assert.strictEqual(x.recuperavel, null); assert.ok(x.fichas[0].ficheiros.html); assert.strictEqual((await api(`/api/auditorias/${a}/recuperar`, {})).codigo, 400);
     // Registo: caracteres inteiros, um resto por canal e sem valores de parâmetros secretos
+    // «Remover todas» deixa a que não se consegue ler, e diz porquê
+    const br2 = await chromium.launch({ headless: true, ...(chrome ? { executablePath: chrome } : {}) });
+    try {
+      const page = await br2.newPage(); await page.goto(url); await page.click('#remover-todas'); assert.match(await page.locator('#d-confirmar').innerText(), /Fica uma auditoria que não foi possível ler/); await page.click('#confirmar-sim');
+      await page.waitForFunction(() => /3 auditorias removidas/.test(document.querySelector('#mensagem-fecho').textContent)); assert.deepStrictEqual(fs.readdirSync(dados).filter((n) => !n.startsWith('.') && fs.statSync(path.join(dados, n)).isDirectory()), [path.basename(mau)]); assert.ok(await page.locator('#remover-todas').isHidden());
+      await page.click('[data-remover]:not(#remover-todas)'); await page.click('#confirmar-sim'); await page.waitForFunction(() => /Ainda não há auditorias/.test(document.querySelector('#historico').textContent)); assert.ok(!fs.existsSync(mau), 'uma a uma, sim');
+    } finally { await br2.close(); }
     const c = await comecar('partida'); await livre(); const log = fs.readFileSync(path.join(dados, c, 'auditoria.log'), 'utf8'); assert.match(log, /^página é$/m); assert.match(log, /^do outro canal$/m); assert.ok(!log.includes('abc123segredo')); assert.match(log, /token=…&x=1/);
     x = await api(`/api/auditorias/${c}`); assert.strictEqual(x.estado, 'erro'); assert.ok(!x.erro.includes('abc123segredo')); assert.ok(x.recuperavel); assert.ok(x.entrada.urls[0].includes('token=abc123segredo'), 'o endereço analisado não muda');
   });
@@ -125,5 +161,6 @@ test('resultados e estado gravam-se de uma só vez: uma falha a meio deixa o fic
   const { gravar } = require('../src/gravar'), dir = path.join(tmp, 'inteiro'), f = path.join(dir, 'resultados.json'); fs.mkdirSync(dir); fs.writeFileSync(f, 'antigo');
   const original = fs.writeFileSync; fs.writeFileSync = (n, t) => { original(n, String(t).slice(0, 3)); throw new Error('ENOSPC'); }; try { assert.throws(() => gravar(f, 'conteúdo novo'), /ENOSPC/); } finally { fs.writeFileSync = original; }
   assert.strictEqual(fs.readFileSync(f, 'utf8'), 'antigo'); assert.deepStrictEqual(fs.readdirSync(dir), ['resultados.json']); gravar(f, 'novo'); assert.strictEqual(fs.readFileSync(f, 'utf8'), 'novo');
+  for (const [n, re] of [['bin/auditar.js', /writeFileSync\((ruta\('html'\)|doAuditor)/], ['src/evidencias.js', /writeFileSync/]]) assert.doesNotMatch(fs.readFileSync(path.join(RAIZ, n), 'utf8'), re, n);
   for (const n of ['bin/auditar.js', 'src/interface/servidor.js']) assert.doesNotMatch(fs.readFileSync(path.join(RAIZ, n), 'utf8'), /writeFileSync\([^;]*(resultados|brutos|validacao|auditoria)\.json/, n);
 });

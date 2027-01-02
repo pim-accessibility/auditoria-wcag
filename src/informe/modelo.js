@@ -10,7 +10,7 @@ const { afirmativa } = require('./afirmativas');
 const { descrever, zona } = require('./elemento');
 const { observacoes, traduzir, limpo } = require('./observacoes');
 const { QUEM_POR_ID, TESTES, VE_SE, TEMAS, curta } = require('./fichas');
-const { limites: traduzirLimites } = require('./limites');
+const { limites: traduzirLimites, traduzir: traduzirLimite } = require('./limites');
 const { POR_ID } = require('../mapeo');
 const { textoProprio } = require('../decisao');
 const GUIA = require('../../config/guia.json');
@@ -195,7 +195,7 @@ function modelo({ datos, paginas, idioma, evidencias: ev = {} }) {
   const as = [...anuncios.values()].sort((a, b) => (a.fonte === r.simulador) - (b.fonte === r.simulador) || b.n - a.n);
   const leitor = prova(r.leitor, unir(leituras.map((x) => x.pagina)), unir(leituras.filter((x) => x.cortado).map((x) => x.pagina), unir(lr.flatMap((q) => q.sem), [])),
     [...comFicha(donos), ...as.slice(0, MAX_INDICIOS).map((a) => indicio(`${a.lido ? r.indicioComTexto(descrever(a.html, idioma)) : r.indicios[a.indicio]} (${r.vezes(a.n)}; ${emPaginas([...a.paginas].sort((x, y) => x - y))})`, { fonte: a.fonte, anuncio: a.frase, ...(a.lido ? { classe: 'alarme', estado: r.estados.alarme } : {}) }))],
-    lr.length ? lr.flatMap(({ nome, dados: nv, lidas: comNvda, sem }) => [...(comNvda.length ? [r.leitorLeu(nome, comNvda.length, comNvda.reduce((n, p) => n + p.lectura.length + p.tabulacion.length, 0), comNvda.reduce((n, p) => n + [...p.lectura, ...p.tabulacion].filter((f) => f.indicio).length, 0))] : []), ...(nv.erro ? [`${r.leitorErro(nome)}: ${nv.erro}`] : []), ...nv.paginas.filter((p) => p.erro).map((p) => `${r.leitorErro(nome)}: ${nomPag(p.pagina)} (${p.erro})`), ...(sem.length ? [r.semLeitor(nome, nomes(sem))] : [])]) : [virtuais.length ? r.soSimulador : t.extra.nvn], as.length > MAX_INDICIOS ? r.maisAnuncios(as.length - MAX_INDICIOS, t.leitor.l) : null);
+    lr.length ? lr.flatMap(({ nome, dados: nv, lidas: comNvda, sem }) => [...(comNvda.length ? [r.leitorLeu(nome, comNvda.length, comNvda.reduce((n, p) => n + p.lectura.length + p.tabulacion.length, 0), comNvda.reduce((n, p) => n + [...p.lectura, ...p.tabulacion].filter((f) => f.indicio).length, 0))] : []), ...(nv.erro ? [`${r.leitorErro(nome)}: ${traduzirLimite(nv.erro, idioma)}`] : []), ...nv.paginas.filter((p) => p.erro).map((p) => `${r.leitorErro(nome)}: ${nomPag(p.pagina)} (${p.erro})`), ...(sem.length ? [r.semLeitor(nome, nomes(sem))] : [])]) : [virtuais.length ? r.soSimulador : t.extra.nvn], as.length > MAX_INDICIOS ? r.maisAnuncios(as.length - MAX_INDICIOS, t.leitor.l) : null);
 
   // ---------- critérios: os 55, cada um num só estado
   const fichasDe = (id) => problemas.filter((p) => p.idsCriterios.includes(id));

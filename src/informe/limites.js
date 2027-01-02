@@ -1,6 +1,20 @@
 'use strict';
 // Limites da análise em palavras simples, nas duas línguas. A ferramenta guarda-os em português. O que não tiver tradução mostra-se como está.
+// Nomes das etapas e motivos que entram a meio de uma frase
+const ETAPAS = { 'página principal': ['página principal', 'página principal'], 'localización QualWeb': ['localización de los elementos del QualWeb', 'localização dos elementos do QualWeb'], 'autenticación': ['autenticación', 'autenticação'], arrastre: ['arrastre', 'arrastar'], ayuda: ['ayuda', 'ajuda'], recarga: ['recarga de la página', 'nova carga da página'], 'indicador de foco': ['indicador de foco', 'indicador de foco'],
+  'barras fijas': ['barras fijas', 'barras fixas'], 'foco tapado': ['foco tapado', 'foco tapado'], 'nome à vista': ['nombre a la vista', 'nome à vista'], 'ampliação': ['ampliación', 'ampliação'], 'conteúdo': ['contenido', 'conteúdo'], 'página': ['página', 'página'], estrutura: ['estructura', 'estrutura'], menus: ['menús', 'menus'], escrita: ['escritura en campos', 'escrita em campos'], atalhos: ['atajos de teclado', 'atalhos de teclado'], complementares: ['pruebas complementarias', 'testes complementares'], 'leitor virtual': ['lector virtual', 'leitor virtual'] };
+const MOTIVOS = [
+  [/limite de (\d+) paragens atingido/g, 'se llegó al límite de $1 paradas'], [/o foco perdeu-se a meio da página/g, 'el foco se perdió a mitad de la página'], [/a página mudou de endereço ou abriu uma janela ao receber o foco/g, 'la página cambió de dirección o abrió una ventana al recibir el foco'],
+  [/o Tab não avança a partir de um grupo de elementos, embora Shift\+Tab ou Esc saiam dele/g, 'Tab no avanza a partir de un grupo de elementos, aunque Mayús+Tab o Esc salen de él'], [/um diálogo modal que o Esc não fecha impede o acesso ao resto da página/g, 'un diálogo modal que Esc no cierra impide llegar al resto de la página'], [/o foco não sai de um grupo de elementos/g, 'el foco no sale de un grupo de elementos'], [/ tem mais de (\d+) paragens internas/g, ' tiene más de $1 paradas internas'],
+  [/pedidos por responder/g, 'peticiones sin respuesta'], [/elementos ainda a entrar/g, 'elementos que seguían entrando'], [/etapa interrompida, sem resposta em (\S+) s/g, 'etapa interrumpida, sin respuesta en $1 s'],
+  [/o axe não obteve resposta/g, 'axe no obtuvo respuesta'], [/excluído na repetição/g, 'excluido al repetir'], [/não carregou/g, 'no cargó'], [/sin detalle \/ sem detalhe/g, 'sin detalle', 'sem detalhe'], [/tempo esgotado \/ tiempo agotado/g, 'tiempo agotado', 'tempo esgotado']
+];
+const es = (x) => MOTIVOS.reduce((s, [re, e]) => s.replace(re, e), x), pt = (x) => MOTIVOS.reduce((s, [re, , p]) => (p ? s.replace(re, p) : s), x);
+const et = (n, i) => (ETAPAS[n] || [n, n])[i];
 const L = [
+  [/^carga: a página não estabilizou em (.+) s \((.+)\);.*$/, (_, n, m) => `Carga: la página siguió cambiando pasados ${n} s (${es(m)}). Lo que llegó después no se analizó.`, 'Carga: a página continuou a mudar passados $1 s ($2). O que chegou depois não foi analisado.'],
+  [/^recursos: a página pede (.+) ficheiro\(s\) que não foram carregados \((.+)\);.*$/, 'Archivos: la página pide $1 que no se cargaron ($2). El aspecto y el contraste pueden ser distintos de los reales.', 'Ficheiros: a página pede $1 que não foram carregados ($2). O aspeto e o contraste podem ser diferentes dos reais.'],
+  [/^(.+): a página mudou de endereço sem recarregar durante a verificação$/, (_, n) => `Prueba «${et(n, 0)}»: la página cambió de dirección sin recargarse durante la comprobación.`, (_, n) => `Teste «${et(n, 1)}»: a página mudou de endereço sem recarregar durante a verificação.`],
   [/^carga: a página não terminou de carregar em (.+) s;.*$/, 'Carga: la página no terminó de cargar en $1 s. Se analizó como estaba y puede faltar contenido.', 'Carga: a página não terminou de carregar em $1 s. Foi analisada como estava e pode faltar conteúdo.'],
   [/^indicador de foco: só foram verificados os primeiros (.+) elementos de (.+)$/, 'Cambio visual al llegar con el teclado: solo se comprobaron $1 de $2 elementos.', 'Mudança visual ao chegar com o teclado: só se verificaram $1 de $2 elementos.'],
   [/^indicador de foco: (.+) elementos não puderam ser avaliados.*$/, 'Cambio visual al llegar con el teclado: $1 elementos quedaron sin probar (ocultos o sin recibir el foco).', 'Mudança visual ao chegar com o teclado: $1 elementos ficaram sem teste (escondidos ou sem receber o foco).'],
@@ -25,7 +39,7 @@ const L = [
   [/^navegação: só se compararam as primeiras (.+) de (.+) ligações dos menus$/, 'Menús: solo se compararon entre páginas los primeros $1 de $2 enlaces.', 'Menus: só se compararam entre páginas as primeiras $1 de $2 ligações.'],
   [/^ampliação e espaçamento: só foram medidos os primeiros (.+) textos$/, 'Ampliación y espaciado: solo se midieron los primeros $1 textos.', 'Ampliação e espaçamento: só se mediram os primeiros $1 textos.'],
   [/^eventos: só foram vistos os primeiros (.+) elementos com eventos$/, 'Acciones de ratón: solo se vieron los primeros $1 elementos.', 'Ações de rato: só se viram os primeiros $1 elementos.'],
-  [/^percurso de teclado: (.+)$/, 'Recorrido con el teclado: $1', 'Percurso com o teclado: $1'], [/^percurso com Tab a (.+?): (.+)$/, 'Recorrido con Tab a $1: $2', 'Percurso com Tab a $1: $2'],
+  [/^percurso de teclado: (.+)$/, (_, m) => `Recorrido con el teclado: ${es(m)}`, 'Percurso com o teclado: $1'], [/^percurso com Tab a (.+?): (.+)$/, (_, v, m) => `Recorrido con Tab a ${v}: ${es(m)}`, 'Percurso com Tab a $1: $2'],
   [/^cookies: aviso fechado com «(.+)» \(rejeitar\)$/, 'Aviso de cookies: se cerró con «$1», que rechaza, para analizar la página sin nada encima.', 'Aviso de cookies: fechou-se com «$1», que rejeita, para analisar a página sem nada por cima.'],
   [/^cookies: aviso fechado com «(.+)» \(necessarios\)$/, 'Aviso de cookies: se cerró con «$1», que solo acepta las necesarias. No se reconoció un botón para rechazarlas todas.', 'Aviso de cookies: fechou-se com «$1», que só aceita os necessários. Não se reconheceu um botão para rejeitar todos.'],
   [/^cookies: aviso fechado com «(.+)» \(aceitar\)$/, 'Aviso de cookies: se cerró con «$1», que acepta. No se reconoció un botón para rechazar.', 'Aviso de cookies: fechou-se com «$1», que aceita. Não se reconheceu um botão para rejeitar.'],
@@ -35,6 +49,23 @@ const L = [
   [/^sessão: (.+)$/, 'Sesión: la página muestra una petición de contraseña. Confirme en la captura que es el área privada y no el inicio de sesión.', 'Sessão: a página mostra um pedido de palavra-passe. Confirme na captura que é a área privada e não o login.'],
   [/^([\w-]+): só se listam os primeiros (.+) de (.+) casos$/, 'Regla $1: solo se listan $2 de $3 casos.', 'Regra $1: só se listam $2 de $3 casos.']
 ];
+// Avisos: o que falhou. Os erros técnicos do browser ficam na língua original
+const AVISOS = [
+  [/^axe: iframe não analisado \((.+?)\): (.+)$/, (_, m, u) => `axe: iframe no analizado (${es(m)}): ${u}`, 'axe: iframe não analisado ($1): $2'],
+  [/^axe: a análise com iframes falhou \((.+)\); repetida só no documento principal$/, 'axe: el análisis con iframes falló ($1). Se repitió solo en el documento principal.', 'axe: a análise com iframes falhou ($1). Foi repetida só no documento principal.'],
+  [/^axe: o aviso de cookies não foi analisado \((.+)\)$/, 'axe: el aviso de cookies no se analizó ($1).', 'axe: o aviso de cookies não foi analisado ($1).'],
+  [/^contraste: (.+) elementos não puderam ser medidos$/, 'Contraste: $1 elementos no se pudieron medir.', 'Contraste: $1 elementos não puderam ser medidos.'],
+  [/^indicador de foco, reflow, barras fixas e autenticação: não verificados.*$/, 'Indicador de foco, pantalla estrecha, barras fijas y autenticación: sin comprobar, porque la página original no se pudo recargar.', 'Indicador de foco, ecrã estreito, barras fixas e autenticação: não verificados, porque a página original não pôde ser recarregada.'],
+  [/^(.+?): a página original não pôde ser recarregada \((.+)\)$/, (_, n, m) => `Prueba «${et(n, 0)}»: la página original no se pudo recargar (${es(m)}).`, (_, n, m) => `Teste «${et(n, 1)}»: a página original não pôde ser recarregada (${pt(m)}).`],
+  [/^(.+?): não verificado, porque a página muda ou recarrega sozinha$/, (_, n) => `Prueba «${et(n, 0)}»: sin comprobar, porque la página cambia o se recarga sola.`, (_, n) => `Teste «${et(n, 1)}»: não verificado, porque a página muda ou recarrega sozinha.`],
+  [/^A auditoria parou antes de terminar a leitura com o VoiceOver\.$/, 'La auditoría se detuvo antes de terminar la lectura con VoiceOver.', 'A auditoria parou antes de terminar a leitura com o VoiceOver.'],
+  [/^O ficheiro da leitura já não se consegue ler \((.+)\)\.$/, 'El archivo de la lectura ya no se puede leer ($1).', 'O ficheiro da leitura já não se consegue ler ($1).']
+];
+// Um só texto, limite ou aviso. O que não tiver tradução mostra-se como está
+function traduzir(texto, idioma) {
+  const i = idioma === 'es' ? 1 : 2, x = [...L, ...AVISOS].find(([re]) => re.test(texto)); if (x) return texto.replace(x[0], x[i]);
+  const m = /^([^:]+): ([\s\S]+)$/.exec(texto), t = idioma === 'es' ? es : pt; return m && ETAPAS[m[1]] ? `${et(m[1], i - 1)}: ${t(m[2])}` : t(texto);
+}
 // Os mesmos limites com números diferentes juntam-se: «40 de 69 a 109 elementos»
 // Só as quantidades: «1366×768», «p01-0002.jpg» e outros nomes ficam inteiros
 const CONTA = /(?<![\w×.,/-])\d+(?![\w×/-]|[.,]\w)/g;
@@ -46,4 +77,4 @@ function limites(l, idioma) {
     const x = L.find(([re]) => re.test(texto)); return { paginas: g.paginas, texto: x ? texto.replace(x[0], x[idioma === 'es' ? 1 : 2]) : texto };
   });
 }
-module.exports = { limites };
+module.exports = { limites, traduzir };

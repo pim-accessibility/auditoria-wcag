@@ -41,7 +41,7 @@
   }
   function desenharHistorico() {
     const l = linhas(), n = auditorias.filter((a) => a.estado !== 'em-curso').length;
-    window.Comum.tabela($('#historico'), l, n, `${n} ${n === 1 ? 'auditoria guardada' : 'auditorias guardadas'}${l.length > n ? ' e 1 em curso' : ''}, da mais recente para a mais antiga`);
+    window.Comum.tabela($('#historico'), l, auditorias.filter((a) => a.estado !== 'em-curso' && !a.ilegivel).length, `${n} ${n === 1 ? 'auditoria guardada' : 'auditorias guardadas'}${l.length > n ? ' e 1 em curso' : ''}, da mais recente para a mais antiga`);
   }
   setInterval(() => { if (!document.hidden) window.Comum.duracoes(linhas()); }, 5000);
   $('#historico').addEventListener('click', async (e) => {
@@ -53,10 +53,12 @@
   // ---------- remover auditorias guardadas
   $('#historico').addEventListener('click', (e) => {
     const b = e.target.closest('[data-remover]'); if (!b) return;
-    const alvo = (b.dataset.remover === 'todas' ? auditorias : auditorias.filter((a) => a.id === b.dataset.remover)).filter((a) => a.estado !== 'em-curso');
+    // As que não se conseguem ler podem ter trabalho por salvar: só se removem uma a uma
+    const todas = b.dataset.remover === 'todas', ficam = todas ? auditorias.filter((a) => a.ilegivel).length : 0;
+    const alvo = (todas ? auditorias.filter((a) => !a.ilegivel) : auditorias.filter((a) => a.id === b.dataset.remover)).filter((a) => a.estado !== 'em-curso');
     if (!alvo.length) { mostrarMensagem('Não é possível remover uma auditoria em curso. Espere que termine ou cancele-a.', true); return; }
     $('#t-confirmar').textContent = alvo.length === 1 ? `Remover «${alvo[0].projeto}»?` : `Remover ${alvo.length} auditorias?`;
-    $('#d-confirmar').innerHTML = '<p>Apaga do computador os relatórios, as capturas, a cópia dos ficheiros analisados e as suas anotações dos testes manuais. Não é possível recuperar.</p>';
+    $('#d-confirmar').innerHTML = `${ficam ? `<p>${ficam === 1 ? 'Fica uma auditoria que não foi possível ler. Se já não precisar dela, remova-a na linha dela.' : `Ficam ${ficam} auditorias que não foi possível ler. Se já não precisar delas, remova-as uma a uma.`}</p>` : ''}<p>Apaga do computador os relatórios, as capturas, a cópia dos ficheiros analisados e as suas anotações dos testes manuais. Não é possível recuperar.</p>`;
     $('#confirmar-sim').onclick = async () => {
       $('#confirmar').close(); let feitas = 0, erro = null;
       for (const a of alvo) { try { await api('DELETE', `/api/auditorias/${encodeURIComponent(a.id)}`); feitas++; window.Validacao.armazem.apagar(a.id).catch(() => {}); if (atual && atual.id === a.id) { atual = null; history.replaceState(null, '', '/'); $('#sec-resultado').hidden = true; $('#resultado').innerHTML = ''; } } catch (x) { erro = x.message; } }

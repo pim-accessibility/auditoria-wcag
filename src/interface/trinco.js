@@ -34,7 +34,8 @@ async function dono(pasta, { marca = arranque, vivo = existe, quem = estado } = 
   const e = t.porta ? await quem(t.porta) : {}, responde = e.tipo === 'nossa' && e.pid === t.pid;
   if (responde) return { ...t, responde };
   const m = marca(t.pid); // só se pergunta ao sistema quando o servidor não atende: no Windows demora
-  if (m === null) return null; // sem forma de saber e sem resposta: não prende o arranque
+  // O processo existe e não se sabe se é a ferramenta: não se toma a pasta, que podia estar em uso. «explicar» diz como sair daqui
+  if (m === null || (!t.marca && Number.isNaN(Number(m)))) return { ...t, responde, incerto: true };
   const mesmo = t.marca ? m === t.marca : Math.abs(Number(m) - t.inicio) < 5000;
   return mesmo ? { ...t, responde } : null;
 }
@@ -53,16 +54,22 @@ function retirar(f, texto) {
   try { if (lerTexto(f) === texto) fs.rmSync(f, { force: true }); } finally { fs.rmSync(vez, { force: true }); }
 }
 
+function explicar(pasta, d) {
+  const onde = `${d.porta ? `, em http://127.0.0.1:${d.porta}/` : ''}${d.pid ? ` (processo ${d.pid})` : ''}`;
+  if (d.incerto) return `A pasta ${pasta} pode estar a ser usada pela ferramenta${onde}. Esse processo existe, mas não foi possível confirmar se é ela. Se a ferramenta não estiver aberta, apague o ficheiro ${path.join(pasta, NOME)} e volte a abri-la.`;
+  return `A pasta ${pasta} já está a ser usada pela ferramenta${onde}.${d.pid && !d.responde ? ' Não responde: espere um minuto e volte a tentar. Se continuar assim, reinicie o computador ou termine esse processo.' : ''}`;
+}
+
 // Fica com a pasta ou falha com o código EM_USO. Se a instância anterior estiver a fechar, espera que acabe
 async function obter(pasta, porta, { prazo = 15000, ...o } = {}) {
-  const f = path.join(pasta, NOME); fs.mkdirSync(pasta, { recursive: true });
+  const f = path.join(pasta, NOME); fs.mkdirSync(pasta, { recursive: true, mode: 0o700 }); // o modo só conta para pastas novas
   const meu = JSON.stringify({ pid: process.pid, porta, inicio: Math.round(Date.now() - process.uptime() * 1000), marca: process.platform === 'win32' ? null : arranque(process.pid) });
   for (const fim = Date.now() + prazo; ;) {
     const texto = lerTexto(f);
     if (texto === null && criar(f, meu)) break;
     const d = texto === null ? {} : await dono(pasta, o);
     if (!d) retirar(f, texto);
-    if (d && (d.responde || Date.now() > fim)) throw Object.assign(new Error(`A pasta ${pasta} já está a ser usada pela ferramenta${d.porta ? `, em http://127.0.0.1:${d.porta}/` : ''}${d.pid ? ` (processo ${d.pid})` : ''}.`), { code: 'EM_USO', dono: d });
+    if (d && (d.responde || Date.now() > fim)) throw Object.assign(new Error(explicar(pasta, d)), { code: 'EM_USO', dono: d });
     if (Date.now() > fim + 5000) throw new Error(`Não foi possível reservar a pasta ${pasta}.`);
     await esperar(d ? 200 : 20);
   }
@@ -70,4 +77,4 @@ async function obter(pasta, porta, { prazo = 15000, ...o } = {}) {
   process.once('exit', largar);
   return largar;
 }
-module.exports = { obter, dono, arranque, NOME };
+module.exports = { obter, dono, explicar, arranque, NOME };
