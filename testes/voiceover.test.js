@@ -14,13 +14,15 @@ test('voiceover: indícios', () => {
 test('voiceover: pronto só em Mac, preparado e com permissão; diz sempre o que falta', () => {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'vo-')), f = path.join(d, 'sim'), g = path.join(d, 'node_modules');
   try {
-    const e = (plataforma) => { const r = vo.estado({ plataforma, pasta: d, permissao: f }); assert.strictEqual(r.disponivel, !r.motivo); return r.falta; };
+    let teclas = true, janela = false; const mac = { teclas: () => teclas, boasVindas: () => janela }, e = (plataforma) => { const r = vo.estado({ plataforma, pasta: d, permissao: f, mac }); assert.strictEqual(r.disponivel, !r.motivo); return r.falta; };
     assert.strictEqual(e('win32'), 'mac'); assert.strictEqual(e('darwin'), 'preparar'); fs.mkdirSync(g, { recursive: true }); assert.strictEqual(e('darwin'), 'preparar', 'uma preparação a meio não conta'); fs.writeFileSync(path.join(g, '.preparado'), '');
     assert.strictEqual(e('darwin'), 'permissao'); fs.writeFileSync(f, ''); assert.strictEqual(e('darwin'), null);
+    teclas = false; assert.strictEqual(e('darwin'), 'teclas'); teclas = null; assert.strictEqual(e('darwin'), null, 'sem saber, não se bloqueia');
+    janela = true; const r = vo.estado({ plataforma: 'darwin', pasta: d, permissao: f, mac }); assert.strictEqual(r.disponivel, true); assert.match(r.aviso, /boas-vindas/);
   } finally { fs.rmSync(d, { recursive: true, force: true }); }
 });
 test('voiceover: lê a página, os títulos e o Tab, e recusa outra janela', async () => {
-  const falso = (frases, preso) => { let i = -1, log = [], foco = 0; const titulos = ['heading level 1 Horário', 'heading level 2 Fim']; const dizer = (f) => { log = [f]; }; return { foco: () => foco, next: async () => { i++; dizer(i < frases.length ? frases[i] : preso ? (i % 2 ? '' : frases[frases.length - 1]) : 'Fim da leitura da página'); }, nextHeading: async () => dizer(titulos.shift() || 'Last heading heading level 2 Fim'), press: async () => { foco++; dizer(`link ${foco}`); }, clearSpokenPhraseLog: async () => { log = []; }, spokenPhraseLog: async () => log, lastSpokenPhrase: async () => log[log.length - 1] || '' }; };
+  const falso = (frases, preso) => { let i = -1, log = [], foco = 0; const titulos = ['heading level 1 Horário', 'Last heading heading level 1 Horário', 'heading level 2 Fim', 'Last heading heading level 2 Fim', '', 'Last heading heading level 2 Fim']; const dizer = (f) => { log = [f]; }; return { foco: () => foco, next: async () => { i++; dizer(i < frases.length ? frases[i] : preso ? (i % 2 ? '' : frases[frases.length - 1]) : 'Fim da leitura da página'); }, nextHeading: async () => dizer(titulos.shift() || 'Heading not found'), press: async () => { foco++; dizer(`link ${foco}`); }, clearSpokenPhraseLog: async () => { log = []; }, spokenPhraseLog: async () => log, lastSpokenPhrase: async () => log[log.length - 1] || '' }; };
   const ler = (frases, preso) => { const v = falso(frases, preso); return lerPagina({ voiceOver: v, tecla: 'Tab', pagina: { url: 'http://x.pt/' }, navegar: async () => {}, page: { on() {}, goto: async () => null, waitForTimeout: async () => {}, title: async () => 'T', url: () => 'http://x.pt/', frames: () => [], evaluate: async (fn) => (/innerText/.test(String(fn)) ? ['horário'] : /activeElement\.shadowRoot|getRootNode/.test(String(fn)) ? (v.foco() > 2 ? '1' : String(v.foco())) : null) } }); };
   assert.deepStrictEqual(await ler(['heading level 1 Horário', 'link Ajuda']), { url: 'http://x.pt/', cortado: false, leitura: ['heading level 1 Horário', 'link Ajuda'], titulos: ['heading level 1 Horário', 'heading level 2 Fim'], tab: ['link 1', 'link 2'] });
   const rep = ['heading level 1 Horário', ...Array(9).fill('link'), 'Depois']; assert.deepStrictEqual((await ler(rep)).leitura, rep, 'anúncios iguais seguidos contam todos');
@@ -51,4 +53,16 @@ test('voiceover: em macOS 13 usa o browser do 14, sempre numa pasta só sua', ()
   const a = (versao, arq) => vo.ambiente({ versao, arq, env: {} });
   assert.deepStrictEqual(a('22.6.0', 'x64'), { PLAYWRIGHT_HOST_PLATFORM_OVERRIDE: 'mac14', PLAYWRIGHT_BROWSERS_PATH: '0' }); assert.strictEqual(a('22.6.0', 'arm64').PLAYWRIGHT_HOST_PLATFORM_OVERRIDE, 'mac14-arm64');
   assert.deepStrictEqual(a('24.1.0', 'arm64'), { PLAYWRIGHT_BROWSERS_PATH: '0' });
+});
+test('voiceover: títulos a menos ou Tab vazio numa página que os tem contam como leitura incompleta', async () => {
+  let abertas = 0; const ler = ({ ha, recarregar }) => { let i = 0, log = []; abertas = 0; const v = { next: async () => { log = [i++ ? 'Fim da leitura da página' : 'Horário']; }, nextHeading: async () => { log = ['Last heading heading level 1 Horário']; }, press: async () => { log = []; }, clearSpokenPhraseLog: async () => { log = []; }, spokenPhraseLog: async () => log };
+    return lerPagina({ voiceOver: v, tecla: 'Tab', recarregar, pagina: { url: 'http://x.pt/' }, navegar: async () => {}, page: { on() {}, goto: async () => { if (abertas++) throw new Error('sem rede'); return null; }, waitForTimeout: async () => {}, title: async () => 'T', url: () => 'http://x.pt/', frames: () => [], evaluate: async (fn) => (/role="heading"/.test(String(fn)) ? ha : /innerText/.test(String(fn)) ? ['horário'] : null) } }); };
+  assert.strictEqual((await ler({ ha: { titulos: 0, tab: false } })).cortado, false);
+  for (const c of [{ ha: { titulos: 1, tab: false } }, { ha: { titulos: 0, tab: true } }]) assert.strictEqual((await ler(c)).cortado, true, JSON.stringify(c));
+  const sem = await ler({ ha: {}, recarregar: true }); assert.strictEqual(sem.cortado, true); assert.deepStrictEqual(sem.leitura, ['Horário'], 'se a página não voltar a abrir, conserva-se o que foi lido'); assert.strictEqual(abertas, 2);
+});
+test('voiceover: os erros do Guidepup dizem o que fazer', async () => {
+  assert.match(vo.explicar('VoiceOver not running'), /não arrancou.*boas-vindas/); assert.match(vo.explicar('Unable to send keys: to application: VoiceOver'), /Acessibilidade/); assert.strictEqual(vo.explicar('outro'), 'outro'); assert.strictEqual(vo.explicar(null), null);
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'vo-')), f = path.join(d, 'a.js');
+  try { fs.writeFileSync(f, "process.on('message',()=>process.send({resultado:{erro:null,paginas:[{url:'a',erro:'VoiceOver not running'}]}},()=>process.exit(0)))"); const r = await vo.ler([], { escrever: () => {}, script: f }); assert.strictEqual(r.erro, null); assert.match(r.paginas[0].erro, /não arrancou/); } finally { fs.rmSync(d, { recursive: true, force: true }); }
 });
