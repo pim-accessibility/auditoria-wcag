@@ -39,7 +39,7 @@ Para apagar, use **Remover** ou **Remover todas** e confirme no GitHub com **Cre
 | `.github/workflows/auditar.yml` | Lê o pedido, analisa as páginas por lotes enquanto o NVDA e o VoiceOver as leem, junta tudo num relatório e publica-o |
 | `.github/workflows/pagina.yml` | Publica a página e os relatórios no GitHub Pages |
 | `.github/workflows/apagar.yml` | Remove auditorias |
-| `.github/workflows/testes.yml` | Corre todos os testes a cada alteração, repartidos por grupos, em Linux e macOS |
+| `.github/workflows/testes.yml` | Corre todos os testes a cada alteração, repartidos por grupos, em Linux e macOS, e prova a instalação num Linux limpo (Ubuntu e Debian) |
 | Ramo `relatorios` | Relatórios guardados |
 
 **Lotes:** a partir de 4 páginas, a análise reparte-se por 2 a 4 máquinas. Até 3 páginas não se repartem, porque preparar mais máquinas demoraria mais do que poupa. Com NVDA ou VoiceOver, há sempre pelo menos um lote numa máquina à parte, que analisa enquanto eles leem. Sem leitores reais nem PDF, a máquina do relatório faz tudo. As comparações entre páginas, como a ajuda (3.2.6) e a navegação (3.2.3), fazem-se no fim, com todas as páginas. Se um lote falhar, as páginas dele aparecem como não analisadas e a auditoria como incompleta.
@@ -116,17 +116,40 @@ Percorre cada página com o [Guidepup Virtual Screen Reader](https://github.com/
 npm run instalar
 ```
 
-Instala as dependências com as versões fixadas, o Chromium do Playwright e cria o atalho **Auditoria WCAG** no ambiente de trabalho. É a única vez que precisa do terminal. Se atualizar ou mudar o Node.js de sítio, volte a correr `npm run atalho`.
+Instala as dependências com as versões fixadas e o Chromium do Playwright, abre-o para confirmar que funciona e cria o atalho **Auditoria WCAG** no ambiente de trabalho. Se nenhum browser abrir, a instalação termina com erro e diz o que fazer. Se atualizar ou mudar o Node.js de sítio, volte a correr `npm run atalho`.
 
-**macOS antigo (por exemplo, macOS 13):** o Playwright já não instala o Chromium nestas versões. Instale antes o [Google Chrome](https://www.google.com/chrome/): o `npm run instalar` avisa que o vai usar e continua até criar o atalho. Sem nenhum browser, para e diz o que falta. A ferramenta escolhe o browser por esta ordem: `--chrome`, a variável `CHROME_PATH`, o Chromium do Playwright e, por fim, o Chrome, o Chromium ou o Edge do sistema. Com o browser do sistema, os resultados podem variar ligeiramente quando ele se atualiza.
+**macOS antigo (por exemplo, macOS 13):** o Playwright já não instala o Chromium nestas versões. Instale antes o [Google Chrome](https://www.google.com/chrome/): o `npm run instalar` avisa que o vai usar e continua até criar o atalho. Sem nenhum browser, para e diz o que falta. A ferramenta escolhe o browser por esta ordem: `--chrome`, a variável `CHROME_PATH`, o browser que a instalação confirmou que abre, o Chromium do Playwright e, por fim, o Chrome, o Edge ou o Chromium do sistema. Com o browser do sistema, os resultados podem variar ligeiramente quando ele se atualiza.
 
 O ficheiro `.npmrc` evita que o `@qualweb/core` descarregue um segundo Chromium (a ferramenta usa o driver Playwright do QualWeb). As versões estão fixadas em `package.json` (sem `^`) e no `package-lock.json`, para que duas execuções com o mesmo código deem os mesmos resultados.
 
 Guia rápido de uso: [INSTRUCOES.md](INSTRUCOES.md).
 
+### Instalar em Linux
+
+Precisa de um Linux com ambiente gráfico (GNOME, KDE ou outro) e do **Node.js 20 ou superior**. A versão que vem com a distribuição pode ser mais antiga: confirme com `node --version`. O passo a passo para quem não programa está em [INSTRUCOES.md](INSTRUCOES.md#instalar-em-linux).
+
+- **Bibliotecas do sistema:** num sistema acabado de instalar podem faltar as do Chromium. O `npm run instalar` para e indica `npx playwright install-deps chromium`, que pede a palavra-passe de administrador. Depois, volte a correr `npm run instalar`. A ferramenta nunca corre comandos de administrador sozinha. Esse comando serve para Ubuntu, Debian e semelhantes: noutro Linux, instale o Google Chrome.
+- **Chromium em snap:** só é usado se nada mais servir e se abrir mesmo durante a instalação.
+- **Atalho:** fica sempre no menu de aplicações e, se existir, também no ambiente de trabalho. No GNOME, o do ambiente de trabalho pode pedir **Permitir executar** (botão direito do rato).
+- **Limites:** o NVDA só existe em Windows e o VoiceOver só em Mac. Use-os na página do GitHub. O leitor de ecrã virtual funciona em Linux.
+
+### Atualizar
+
+1. Feche a ferramenta.
+2. Substitua a pasta `auditoria-wcag` pela da versão nova, no mesmo sítio e com o mesmo nome. Com git, `git pull`.
+3. Nessa pasta, corra `npm run instalar`.
+
+As auditorias não se perdem: estão em `~/Auditorias-WCAG`, fora da pasta da ferramenta. Em Mac, se substituiu a pasta e usa o VoiceOver, corra também `npm run preparar-voiceover`.
+
+Se se esquecer de fechar a versão anterior, o atalho fecha-a e abre a nova. Se houver uma auditoria em curso, não a interrompe: abre a que está aberta e avisa que é preciso reiniciar depois.
+
+### Verificar
+
+`npm run verificar` diz, sem mudar nada, se o computador está pronto: Node.js, browser, pasta de dados, espaço livre, porta, ambiente gráfico (Linux) e VoiceOver (Mac). Cada linha começa por **OK**, **AVISO** ou **FALTA**, com o que fazer. O código de saída é 1 se faltar algo essencial.
+
 ## Utilização com a interface (recomendado)
 
-1. **Abrir:** faça duplo clique no atalho **Auditoria WCAG** do ambiente de trabalho. A ferramenta arranca em segundo plano e abre `http://127.0.0.1:4787/` no browser. Se já estiver aberta, o atalho só abre o browser: nunca há duas instâncias.
+1. **Abrir:** faça duplo clique no atalho **Auditoria WCAG** do ambiente de trabalho. A ferramenta arranca em segundo plano e abre `http://127.0.0.1:4787/` no browser. Se já estiver aberta, o atalho só abre o browser. Duas instâncias nunca usam a mesma pasta de dados, mesmo em portas diferentes. Para ter duas ao mesmo tempo, cada uma precisa da sua porta e da sua pasta (`AUDITORIA_PORTA` e `AUDITORIA_DADOS`).
 2. **Nova auditoria:** escolha **Endereços** (um por linha) ou **Ficheiro HTML** (um HTML, um ZIP ou uma pasta). Um ficheiro HTML é validado antes da análise. Para protótipos com várias vistas, âncoras ou sessão iniciada, carregue também a **lista de vistas** (JSON, ver abaixo). Escolha a língua do relatório (espanhol por omissão) e carregue em **Iniciar auditoria**.
 3. **Progresso:** a página mostra a fase, as páginas concluídas e as que estão em análise; o registo completo está em «Registo da execução». Pode fechar o separador e voltar: a auditoria continua.
 4. **Resultado:** resumo dos problemas distintos e do estado dos 55 critérios, com o relatório do auditor na própria página e botões para transferir PDF, Excel e ZIP. É o mesmo código da página do GitHub (`site/comum.js`). Em **Mais opções**, **Voltar a gerar** ou **Gerar** noutra língua refaz os relatórios a partir dos resultados guardados, sem repetir a análise (com a configuração atual de regras sensíveis e descartes).
@@ -155,7 +178,7 @@ O relatório distingue duas situações:
 
 **Segurança:** o servidor só escuta em `127.0.0.1` (não é acessível a partir da rede), recusa pedidos com outro nome de anfitrião e só aceita alterações vindas da própria página. Não usa serviços externos. Durante a análise, os ficheiros carregados são servidos por um segundo servidor temporário, também só em `127.0.0.1`, que nunca lê fora da pasta analisada, nem através de ligações simbólicas. A porta e a pasta de dados mudam-se com as variáveis `AUDITORIA_PORTA` e `AUDITORIA_DADOS`.
 
-**Problemas ao abrir:** se o atalho não abrir nada, veja `~/Auditorias-WCAG/interface.log`. Se a porta 4787 estiver ocupada por outro programa, aparece um aviso.
+**Problemas ao abrir:** se o atalho não abrir nada, corra `npm run verificar` na pasta da ferramenta e veja `~/Auditorias-WCAG/interface.log`. Se a porta 4787 estiver ocupada por outro programa, ou se a ferramenta estiver aberta mas não responder, aparece um aviso.
 
 ## Utilização na linha de comandos
 
@@ -278,6 +301,8 @@ Os resultados iguais (mesma página, mesmo elemento, mesmo critério, mesma regr
 
 `npm test` corre todos os testes, um ficheiro de cada vez. `npm run test:rapido` corre em paralelo os que não usam browser. Um ficheiro de testes novo tem de entrar em `test:rapido` ou nos grupos de `testes.yml`: há um teste que o verifica.
 
+A instalação em Linux prova-se num contentor limpo, com `scripts/linux/provar-instalacao.sh`. O GitHub corre-o em Ubuntu 24.04 e Debian 12, e pode corrê-lo num computador com Docker (o comando está no início do ficheiro). Instala sem as bibliotecas do Chromium para confirmar que falha com a mensagem certa, instala-as, repete, abre a ferramenta pelo atalho e faz uma auditoria completa.
+
 ## Limitações
 
 - O nome das ligações e botões que só aparecem ao descer a página mede-se na própria página, até 40 ecrãs e 60 elementos; dentro de molduras (iframe) e de componentes com shadow DOM só contam as regras automáticas.
@@ -288,6 +313,6 @@ Os resultados iguais (mesma página, mesmo elemento, mesmo critério, mesma regr
 - Alguns sites bloqueiam servidores na cloud. Essas páginas aparecem como «não analisadas», com o motivo, e nunca como resultados.
 - Os avisos de cookies fecham-se quando se reconhece o botão. A página avalia-se já com a escolha feita, por isso outras janelas de primeira visita podem não aparecer. O teclado e o foco no próprio aviso não se testam. Com `--manter-cookies`, a página avalia-se como aparece a um visitante novo.
 - `npm audit` assinala o `extract-zip`, sem correção disponível. Vem do Puppeteer, incluído no QualWeb, e só serve para descarregar um Chromium que esta ferramenta não descarrega.
-- O atalho foi testado em Linux e macOS 13 (aplicação criada com `osacompile`). Em Windows (atalho `.lnk` com `wscript`) deve ser confirmado na primeira utilização.
+- O atalho foi testado em macOS 13 (aplicação criada com `osacompile`). Em Linux, os testes automáticos abrem-no em contentores Ubuntu e Debian, sem GNOME nem KDE: o duplo clique e o «Permitir executar» devem ser confirmados na primeira utilização. Em Windows (atalho `.lnk` com `wscript`) não há testes automáticos: deve ser confirmado na primeira utilização.
 - Num ZIP ou pasta com várias subpastas, é analisada a pasta com HTML mais próxima da raiz e o que está dentro dela. Pastas ao lado dessa ficam de fora: use a lista de vistas ou carregue-as à parte.
 - Num iframe que não carregue ou não responda, o axe-core não analisa o conteúdo: fica um aviso no relatório.

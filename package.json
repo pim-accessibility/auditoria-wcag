@@ -12,9 +12,10 @@
     "parar": "node bin/iniciar.js --parar",
     "atalho": "node scripts/instalar-atalho.js",
     "instalar": "npm ci && node scripts/instalar.js",
+    "verificar": "node scripts/verificar.js",
     "preparar-voiceover": "npm --prefix scripts/voiceover ci && npm --prefix scripts/voiceover run preparar",
     "test": "node --test --test-concurrency=1 testes/*.test.js",
-    "test:rapido": "node --test testes/consolidar.test.js testes/relatorio.test.js testes/auditor.test.js testes/paralelo.test.js testes/servidor.test.js testes/ficheiro.test.js testes/acompanhar.test.js"
+    "test:rapido": "node --test testes/consolidar.test.js testes/relatorio.test.js testes/auditor.test.js testes/paralelo.test.js testes/servidor.test.js testes/ficheiro.test.js testes/acompanhar.test.js testes/instalacao.test.js"
   },
   "engines": {
     "node": ">=20.0.0"

@@ -1,6 +1,7 @@
 'use strict';
 // Dois PDF a partir do mesmo HTML: o relatório principal, curto, e os anexos, com as fichas completas e o detalhe técnico.
 const fs = require('fs');
+const { pathToFileURL } = require('url');
 const { chromium } = require('playwright');
 
 // Aproveita o browser da auditoria («navegador»); só abre outro se não o receber ou se já tiver caído
@@ -9,7 +10,7 @@ async function generar({ rutaHtml, rutaPdf, rutaAnexos, chrome, titulo, navegado
   let p = null;
   try {
     p = await b.newPage();
-    await p.goto('file://' + rutaHtml, { waitUntil: 'load' });
+    await p.goto(pathToFileURL(rutaHtml).href, { waitUntil: 'load' });
     // Em papel não há nada para abrir nem ficheiros locais para seguir: tudo aberto, e das capturas fica o nome do ficheiro
     await p.evaluate(() => { document.querySelectorAll('details').forEach((d) => { d.open = true; }); document.querySelectorAll('a[href]:not([href^="#"])').forEach((a) => { if (!/^https?:/i.test(a.getAttribute('href'))) a.replaceWith(...a.childNodes); }); });
     const nome = titulo.replace(/[<>&]/g, ''), rotuloAnexos = await p.evaluate(() => (document.querySelector('.titulo-anexos') || { textContent: '' }).textContent);

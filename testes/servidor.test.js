@@ -100,7 +100,7 @@ test('interface: uma entrada recusada não deixa restos e diz a que campo respei
       const r = await i.api('POST', '/api/auditorias', { subida: await carregar(nome, nome === 'a.html' ? '<p>x</p>' : 'x'), ...extra });
       assert.strictEqual(r.codigo, 400, nome); assert.strictEqual(r.dados.campo, campo, r.dados.erro); assert.deepStrictEqual(i.subidas(), [], nome);
     }
-    assert.deepStrictEqual(fs.readdirSync(i.dados), ['.subidas']);
+    assert.deepStrictEqual(fs.readdirSync(i.dados).sort(), ['.subidas', '.trinco']);
     const id = await carregar('a.html', 'x'); assert.strictEqual((await i.api('DELETE', `/api/subidas/${id}`)).codigo, 200); assert.deepStrictEqual(i.subidas(), []);
     // Um ZIP válido corre com a pasta certa
     const z = new JSZip(); z.file('site/home.html', 'x'); z.file('site/app/index.html', 'x');
@@ -120,20 +120,29 @@ test('interface: procurarRaiz escolhe a pasta com HTML mais próxima da raiz', (
 test('chrome: ordem de escolha e caminhos por sistema', () => {
   const C = require('../src/chrome');
   assert.strictEqual(C.chromeDisponivel('/x', { env: { CHROME_PATH: '/y' } }), '/x'); assert.strictEqual(C.chromeDisponivel(null, { env: { CHROME_PATH: '/y' } }), '/y');
-  assert.strictEqual(C.chromeDisponivel(null, { env: {}, existe: () => true }), undefined); // Chromium do Playwright
-  assert.throws(() => C.chromeDisponivel(null, { env: {}, existe: () => false }), /Não encontrei nenhum Chrome/);
-  const sistema = C.candidatos(); assert.strictEqual(C.chromeDisponivel(null, { env: {}, existe: (p) => p === sistema[1] }), sistema[1]);
+  assert.strictEqual(C.chromeDisponivel(null, { env: {}, escolha: null, existe: () => true }), undefined); // Chromium do Playwright
+  assert.throws(() => C.chromeDisponivel(null, { env: {}, escolha: null, existe: () => false }), /Não encontrei nenhum Chrome/);
+  const sistema = C.candidatos(); assert.strictEqual(C.chromeDisponivel(null, { env: {}, escolha: null, existe: (p) => p === sistema[1] }), sistema[1]);
   const mac = C.candidatos('darwin', {}, '/Users/zé'); assert.ok(mac.includes('/Users/zé/Applications/Google Chrome.app/Contents/MacOS/Google Chrome') && mac.some((x) => /Chromium/.test(x)) && mac.some((x) => /Edge/.test(x)));
   assert.ok(C.candidatos('win32', { LOCALAPPDATA: 'C:\\u' }).includes('C:\\u\\Google\\Chrome\\Application\\chrome.exe')); assert.ok(C.candidatos('linux').includes('/usr/bin/chromium'));
 });
-test('instalar: usa o Chrome do sistema quando o Chromium não se instala', () => {
-  const { instalar } = require('../scripts/instalar');
-  const correr = (o) => { const ditos = []; let atalhos = 0; const codigo = instalar({ env: {}, atalho: () => { atalhos++; return true; }, avisar: (t) => ditos.push(t), ...o }); return { codigo, atalhos, texto: ditos.join('\n') }; };
-  assert.deepStrictEqual(correr({ chromium: () => true, sistema: () => null }), { codigo: 0, atalhos: 1, texto: '' });
-  const com = correr({ chromium: () => false, sistema: () => '/Apps/Chrome' }); assert.strictEqual(com.codigo, 0); assert.strictEqual(com.atalhos, 1); assert.match(com.texto, /\/Apps\/Chrome/);
-  const sem = correr({ chromium: () => false, sistema: () => null }); assert.strictEqual(sem.codigo, 1); assert.strictEqual(sem.atalhos, 0); assert.match(sem.texto, /Instale o Google Chrome/);
-  assert.match(correr({ chromium: () => false, sistema: () => null, env: { CHROME_PATH: process.execPath } }).texto, /CHROME_PATH/);
-  assert.strictEqual(correr({ chromium: () => true, atalho: () => false }).codigo, 1);
+test('instalar: só termina bem com um browser que abre mesmo, e é esse que fica escolhido', async () => {
+  const { instalar } = require('../scripts/instalar'), FALTA = 'browserType.launch: \n╔═══╗\n║ Host system is missing dependencies to run browsers. ║\n╚═══╝';
+  // «abre»: os browsers que passam a prova (undefined é o do Playwright); «escolhido»: o que ficou gravado
+  const correr = async (o) => { const ditos = [], provados = [], r = { atalhos: 0 }; r.codigo = await instalar({ env: {}, plataforma: 'linux', sistema: () => [], atalho: () => { r.atalhos++; return true; }, gravar: (c) => { r.escolhido = c || 'playwright'; }, avisar: (t) => ditos.push(t), provar: async (c) => { provados.push(c); return (o.abre || []).includes(c) ? null : o.erro || FALTA; }, ...o }); return { ...r, provados, texto: ditos.join('\n') }; };
+  const bom = await correr({ chromium: () => true, abre: [undefined] }); assert.strictEqual(bom.codigo, 0); assert.strictEqual(bom.atalhos, 1); assert.strictEqual(bom.escolhido, 'playwright'); assert.deepStrictEqual(bom.provados, [undefined]);
+  // Instalado, mas sem as bibliotecas do sistema: não é sucesso
+  const libs = await correr({ chromium: () => true }); assert.strictEqual(libs.codigo, 1); assert.strictEqual(libs.atalhos, 0); assert.strictEqual(libs.escolhido, undefined);
+  assert.match(libs.texto, /faltam bibliotecas do sistema/); assert.match(libs.texto, /^ +npx playwright install-deps chromium$/m); assert.match(libs.texto, /palavra-passe de administrador/); assert.match(libs.texto, /instale o Google Chrome/);
+  const mac = await correr({ chromium: () => true, plataforma: 'darwin', erro: 'rebentou' }); assert.strictEqual(mac.codigo, 1); assert.match(mac.texto, /rebentou/); assert.doesNotMatch(mac.texto, /install-deps/);
+  // O do sistema serve se abrir, pela ordem dada, também quando o do Playwright se instalou
+  for (const chromium of [() => false, () => true]) { const r = await correr({ chromium, sistema: () => ['/Apps/Mau', '/Apps/Chrome'], abre: ['/Apps/Chrome'] }); assert.strictEqual(r.codigo, 0); assert.strictEqual(r.atalhos, 1); assert.strictEqual(r.escolhido, '/Apps/Chrome'); assert.match(r.texto, /\/Apps\/Chrome/); }
+  const nenhum = await correr({ chromium: () => false, sistema: () => ['/Apps/Mau'] }); assert.strictEqual(nenhum.codigo, 1); assert.strictEqual(nenhum.atalhos, 0); assert.match(nenhum.texto, /\/Apps\/Mau/);
+  const sem = await correr({ chromium: () => false }); assert.strictEqual(sem.codigo, 1); assert.strictEqual(sem.atalhos, 0); assert.match(sem.texto, /Instale o Google Chrome/);
+  const env = await correr({ chromium: () => false, env: { CHROME_PATH: process.execPath }, abre: [process.execPath, '/Apps/Chrome'], sistema: () => ['/Apps/Chrome'] }); assert.strictEqual(env.escolhido, process.execPath); assert.match(env.texto, /CHROME_PATH/);
+  assert.strictEqual((await correr({ chromium: () => true, abre: [undefined], atalho: () => false })).codigo, 1);
+  assert.strictEqual((await correr({ chromium: () => true, abre: [undefined], gravar: () => { throw new Error('sem permissão'); } })).codigo, 1);
+  const antigo = await correr({ versaoNode: '18.19.1', chromium: () => { throw new Error('não devia instalar'); } }); assert.strictEqual(antigo.codigo, 1); assert.match(antigo.texto, /20 ou superior/);
   assert.match(require('../package.json').scripts.instalar, /^npm ci && node scripts\/instalar\.js$/);
 });
 test('atalho macOS: funciona numa pasta com espaços e acentos', { skip: process.platform !== 'darwin', timeout: 60000 }, () => {
