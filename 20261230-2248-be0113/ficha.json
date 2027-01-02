@@ -1,0 +1,80 @@
+{
+ "id": "20261230-2248-be0113",
+ "pedido": "2e0b6a5af04b55a1",
+ "issue": 22,
+ "projeto": "www.mapfre.com",
+ "inicio": "2026-12-30T22:48:23.005Z",
+ "criada": "2026-12-30T23:03:53.123Z",
+ "idioma": "es",
+ "urls": [
+  "https://www.mapfre.com/",
+  "https://www.mapfre.com/politica-de-cookies/",
+  "https://www.mapfre.com/espacio-de-comunicacion/direccion-corporativa-de-comunicacion/",
+  "https://www.mapfre.com/normativa-legal/",
+  "https://www.mapfre.com/accionistas-e-inversores/",
+  "https://www.mapfre.com/gobierno-corporativo/junta-general-de-accionistas/",
+  "https://www.mapfre.com/accionistas-e-inversores/espacio-accionistas-e-inversores-particulares/",
+  "https://www.mapfre.com/accionistas-e-inversores/ratings/",
+  "https://www.mapfre.com/talento/",
+  "https://www.mapfre.com/mapfreeconomics/"
+ ],
+ "estado": "concluida",
+ "execucao": "https://github.com/pim-accessibility/auditoria-wcag/actions/runs/52856145088",
+ "resumen": {
+  "paginas": 10,
+  "paginasFalhadas": 0,
+  "leitor": {
+   "frases": 3022,
+   "indicios": 0
+  },
+  "resultadosBrutos": 6073,
+  "problemas": {
+   "confirmado": 28,
+   "validar": 185,
+   "descartado": 24
+  },
+  "recordatorios": 1096,
+  "buenasPracticas": 485,
+  "criterios": {
+   "con-errores": 7,
+   "por-validar": 16,
+   "revision-pendiente": 27,
+   "sin-errores-auto": 0,
+   "sin-contenido": 0,
+   "no-testado": 5
+  },
+  "incompleta": {
+   "paginas": [],
+   "qualweb": [],
+   "navegador": [],
+   "avisos": 8
+  },
+  "patrones": {
+   "confirmado": 8,
+   "validar": 42,
+   "descartado": 5
+  },
+  "entradas": {
+   "confirmado": 7,
+   "validar": 32,
+   "fortes": 0,
+   "alarmes": 0
+  },
+  "nvda": {
+   "version": "0.2.1-2026.3.2",
+   "erro": null,
+   "paginas": 10,
+   "indicios": 17
+  }
+ },
+ "falhadas": [],
+ "ficheiros": {
+  "html": "informe-es.html",
+  "pdf": "informe-es.pdf",
+  "xlsx": "informe-es.xlsx",
+  "anexos": "informe-es-anexos.pdf",
+  "auditor": "informe-es-auditor.html",
+  "zip": "relatorio.zip"
+ },
+ "terminada": "2026-12-30T23:04:51.315Z"
+}

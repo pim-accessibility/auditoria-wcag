@@ -1,0 +1,65 @@
+{
+ "id": "20261229-1609-7f7cf2",
+ "pedido": "e7c2d0e38a76ec43",
+ "issue": 11,
+ "projeto": "www.socuellamos.es",
+ "criada": "2026-12-29T16:23:48.492Z",
+ "idioma": "pt",
+ "urls": [
+  "https://www.socuellamos.es/aviso-legal",
+  "https://www.socuellamos.es/politica-de-privacidad",
+  "https://www.socuellamos.es/pleno-municipal",
+  "https://www.socuellamos.es/ordenanzas-fiscales",
+  "https://www.socuellamos.es/noticias",
+  "https://www.socuellamos.es/igualdad-y-centro-de-la-mujer",
+  "https://www.socuellamos.es/perfil-contratante"
+ ],
+ "estado": "concluida",
+ "execucao": "https://github.com/pim-accessibility/auditoria-wcag/actions/runs/52560335489",
+ "resumen": {
+  "paginas": 7,
+  "paginasFalhadas": 0,
+  "leitor": {
+   "frases": 3456,
+   "indicios": 20
+  },
+  "resultadosBrutos": 3598,
+  "problemas": {
+   "confirmado": 8,
+   "validar": 176,
+   "descartado": 2
+  },
+  "buenasPracticas": 1181,
+  "criterios": {
+   "con-errores": 2,
+   "por-validar": 14,
+   "revision-pendiente": 18,
+   "sin-errores-auto": 1,
+   "sin-contenido": 16,
+   "no-testado": 4
+  },
+  "incompleta": null,
+  "patrones": {
+   "confirmado": 2,
+   "validar": 35,
+   "descartado": 1
+  },
+  "entradas": {
+   "confirmado": 2,
+   "validar": 29
+  },
+  "nvda": {
+   "version": "0.2.1-2026.3.2",
+   "erro": null,
+   "paginas": 7,
+   "indicios": 0
+  }
+ },
+ "falhadas": [],
+ "ficheiros": {
+  "html": "informe-pt.html",
+  "pdf": "informe-pt.pdf",
+  "xlsx": "informe-pt.xlsx",
+  "zip": "relatorio.zip"
+ }
+}

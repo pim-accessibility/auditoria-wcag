@@ -1,0 +1,22 @@
+{
+ "id": "20261230-2221-91567d",
+ "pedido": "3fe58892945db427",
+ "issue": 21,
+ "projeto": "paradores.es",
+ "inicio": "2026-12-30T22:21:52.880Z",
+ "criada": "2026-12-30T22:25:44.428Z",
+ "idioma": "es",
+ "urls": [
+  "https://paradores.es/es",
+  "https://paradores.es/es/politicas-de-privacidad",
+  "https://paradores.es/es/accesibilidad",
+  "https://paradores.es/es/sostenibilidad-ambiental",
+  "https://paradores.es/es/sala-de-prensa",
+  "https://paradores.es/es/amigos/register",
+  "https://paradores.es/es/reservas/parador/001"
+ ],
+ "estado": "erro",
+ "execucao": "https://github.com/pim-accessibility/auditoria-wcag/actions/runs/52852086269",
+ "erro": "Nenhuma página pôde ser analisada. O site mostrou uma página de bloqueio ou de verificação («Just a moment...») em vez do conteúdo.",
+ "terminada": "2026-12-30T22:25:45.126Z"
+}

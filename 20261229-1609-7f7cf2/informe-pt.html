@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
+<title>Relatório de auditoria de acessibilidade WCAG 2.2 A/AA · www.socuellamos.es</title><style>
+  :root { --texto:#1a1a1a; --sec:#4d4d4d; --borde:#8a8a8a; --suave:#f3f3f1; --foco:#0b57d0; --conf:#a1221b; --conf-f:#fbe9e7; --val:#7a4a00; --val-f:#fff3dc; --neutro:#3d4b5c; --neutro-f:#e9eef4; --ok:#1d5e3a; --ok-f:#e6f2ea; }
+  * { box-sizing: border-box; }
+  body { font: 1rem/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--texto); background: #fff; margin: 0; overflow-wrap: anywhere; }
+  .salto { position: absolute; left: -999px; } .salto:focus { left: 1rem; top: 1rem; background: #fff; padding: .5rem 1rem; z-index: 9; }
+  header, nav, main, footer { max-width: 60rem; margin: 0 auto; padding: .75rem 1.5rem; }
+  h1 { font-size: 1.9rem; line-height: 1.2; margin: .5rem 0; } h2 { font-size: 1.45rem; margin: 2.5rem 0 1rem; border-bottom: 2px solid var(--texto); padding-bottom: .25rem; }
+  h3 { font-size: 1.15rem; margin: 1.75rem 0 .6rem; } h4 { font-size: 1.05rem; margin: 0 0 .6rem; }
+  a { color: #0b4f9e; } a:focus-visible { outline: 3px solid var(--foco); outline-offset: 2px; }
+  ul { margin: .25rem 0; padding-left: 1.25rem; }
+  .aviso { border-left: 6px solid var(--val); background: var(--val-f); padding: .75rem 1rem; margin: 1rem 0; } .aviso h2 { border: 0; margin: 0; padding: 0; font-size: 1.2rem; } .aviso p { margin: .25rem 0; }
+  .sec { color: var(--sec); }
+  nav h2, nav ol { margin: .25rem 0; } nav h2 { border: 0; font-size: 1.1rem; }
+  .cifras { display: flex; flex-wrap: wrap; gap: 1rem; padding: 0; list-style: none; margin: 1rem 0; }
+  .cifras li { border: 1px solid var(--borde); padding: .6rem 1rem; flex: 1 1 11rem; } .cifras strong { display: block; font-size: 1.8rem; line-height: 1.2; }
+  .problema { border: 1px solid var(--borde); border-left: 6px solid var(--val); padding: .9rem 1rem; margin: 0 0 1rem; } .estado-confirmado { border-left-color: var(--conf); }
+  dl { margin: 0; } dl > div { display: grid; grid-template-columns: 11rem 1fr; gap: .25rem 1rem; padding: .3rem 0; } dt { font-weight: 600; } dd { margin: 0; }
+  .captura { margin: .6rem 0 0; } .captura img { display: block; max-width: 100%; max-height: 14rem; height: auto; border: 1px solid #767676; }
+  table { border-collapse: collapse; width: 100%; margin: .5rem 0 1rem; font-size: .95rem; } caption { text-align: left; font-weight: 600; padding: .25rem 0; } /* tabelas da validação manual */
+  th, td { border: 1px solid var(--borde); padding: .4rem .55rem; vertical-align: top; text-align: left; } thead th { background: var(--suave); }
+  .sello { display: inline-block; padding: .05rem .5rem; border: 1px solid; border-radius: .25rem; color: var(--neutro); background: var(--neutro-f); }
+  .sello-confirmado, .sello-confirmados { color: var(--conf); background: var(--conf-f); } .sello-validar, .sello-indicios, .sello-incompleto { color: var(--val); background: var(--val-f); } .sello-limpo { color: var(--ok); background: var(--ok-f); }
+  .falta { border-left: 3px solid var(--val); padding-left: .6rem; }
+  .criterios { columns: 18rem 2; column-gap: 2rem; } .criterios li { break-inside: avoid; }
+  @media (max-width: 40em) { dl > div { grid-template-columns: 1fr; } }
+  @media print { .salto, nav { display: none; } header, main, footer { max-width: none; padding: 0; } body { font-size: 10.5pt; } a { color: inherit; } h2, h3, h4 { break-after: avoid; } .problema { break-inside: avoid; } }
+  </style></head>
+<body>
+<a class="salto" href="#contenido">Saltar para o conteúdo</a>
+<header><p class="sec">www.socuellamos.es</p><h1>Relatório de auditoria de acessibilidade WCAG 2.2 A/AA</h1>
+<p>Data: 2026-12-29 16:23</p><p class="aviso" role="note">Este relatório é gerado por uma ferramenta automática. Não declara a conformidade de nenhum critério: a validação final é da responsabilidade do auditor.</p></header>
+<nav aria-labelledby="indice"><h2 id="indice">Conteúdo</h2><ol><li><a href="#resumen">Resumo da auditoria</a></li><li><a href="#problemas">Problemas identificados</a></li><li><a href="#testes">Testes manuais</a></li><li><a href="#sem-problemas">Critérios sem problemas identificados</a></li><li><a href="#nao-testados">Critérios não testados</a></li></ol></nav>
+<main id="contenido" tabindex="-1">
+<section aria-labelledby="resumen"><h2 id="resumen">1. Resumo da auditoria</h2><ul class="cifras"><li><strong>2</strong> erros confirmados</li><li><strong>29</strong> problemas por validar</li><li><strong>4</strong> critérios não testados</li></ul>
+<p>Páginas analisadas (7):</p><ul><li>https://www.socuellamos.es/aviso-legal</li><li>https://www.socuellamos.es/politica-de-privacidad</li><li>https://www.socuellamos.es/pleno-municipal</li><li>https://www.socuellamos.es/ordenanzas-fiscales</li><li>https://www.socuellamos.es/noticias</li><li>https://www.socuellamos.es/igualdad-y-centro-de-la-mujer</li><li>https://www.socuellamos.es/perfil-contratante</li></ul><p class="falta">Análise limitada em: https://www.socuellamos.es/aviso-legal, https://www.socuellamos.es/politica-de-privacidad, https://www.socuellamos.es/pleno-municipal, https://www.socuellamos.es/ordenanzas-fiscales, https://www.socuellamos.es/noticias, https://www.socuellamos.es/igualdad-y-centro-de-la-mujer, https://www.socuellamos.es/perfil-contratante. Pode haver problemas por detetar (motivo no Excel).</p></section>
+<section aria-labelledby="problemas"><h2 id="problemas">2. Problemas identificados</h2><h3>Erros confirmados (2)</h3><article class="problema estado-confirmado" aria-labelledby="t-G009">
+<h4 id="t-G009">G009 · Texto com pouco contraste</h4>
+<dl><div><dt>Estado</dt><dd><strong class="sello sello-confirmado">Erro confirmado</strong></dd></div>
+<div><dt>Critério WCAG</dt><dd>1.4.3 Contraste (mínimo) (AA)</dd></div>
+<div><dt>Onde acontece</dt><dd>Todas as páginas analisadas (7)<ul><li>texto «Administración Municipal»</li><li>texto «Areas y servicios»</li><li>texto «INCIDENCIAS URBANAS»</li><li>e mais 53 elementos (ver o Excel)</li></ul></dd></div>
+<div><dt>O que está errado</dt><dd>Texto com pouco contraste. Pessoas com baixa visão não conseguem ler o texto. Contraste medido: de 1,54:1 a 3,15:1.</dd></div>
+<div><dt>O que fazer</dt><dd>Atingir 4,5:1 (3:1 em texto grande); sobre imagens, reforçar o véu ou mudar a cor.</dd></div></dl><p class="captura"><a href="evidencias/p01-0013.jpg"><img src="evidencias/p01-0013.jpg" alt="Captura do elemento marcado: Texto com pouco contraste, em «https://www.socuellamos.es/aviso-legal»"></a></p></article>
+<article class="problema estado-confirmado" aria-labelledby="t-G020">
+<h4 id="t-G020">G020 · Deslocamento horizontal a 320 px de largura</h4>
+<dl><div><dt>Estado</dt><dd><strong class="sello sello-confirmado">Erro confirmado</strong></dd></div>
+<div><dt>Critério WCAG</dt><dd>1.4.10 Reflow (AA)</dd></div>
+<div><dt>Onde acontece</dt><dd>https://www.socuellamos.es/igualdad-y-centro-de-la-mujer<ul><li>a página inteira</li></ul></dd></div>
+<div><dt>O que está errado</dt><dd>Deslocamento horizontal a 320 px de largura. Com zoom de 400 % é preciso deslocar em duas direções ou perde-se conteúdo.</dd></div>
+<div><dt>O que fazer</dt><dd>Design adaptável sem deslocamento horizontal a 320 px; desfixar barras fixas em alturas pequenas.</dd></div></dl></article><h3>Problemas por validar (29)</h3><article class="problema estado-validar" aria-labelledby="t-G001">
+<h4 id="t-G001">G001 · O texto alternativo pode não descrever a imagem</h4>
+<dl><div><dt>Estado</dt><dd><strong class="sello sello-validar">Por validar</strong></dd></div>
+<div><dt>Critério WCAG</dt><dd>1.1.1 Conteúdo não textual (A)<br>1.2.1 Só áudio e só vídeo (pré-gravado) (A)</dd></div>
+<div><dt>Onde acontece</dt><dd>Todas as páginas analisadas (7)<ul><li>imagem «logoinstagram»</li><li>imagem «Icono PDF»</li><li>e mais 44 elementos (ver o Excel)</li></ul></dd></div>
+<div><dt>O que verificar</dt><dd><ul><li>Verifique com o leitor que cada imagem informativa tem uma alternativa equivalente e que as decorativas são ignoradas.</li><li>Localize os conteúdos só de áudio ou só de vídeo e compare a transcrição ou alternativa com o original.</li></ul></dd></div>
+<div><dt>O que fazer</dt><dd>Se o erro se confirmar: Dar uma alternativa textual equivalente (alt, aria-label ou texto oculto) ou marcar como decorativo o que não acrescenta informação.</dd></div></dl><p class="captura"><a href="evidencias/p01-0001.jpg"><img src="evidencias/p01-0001.jpg" alt="Captura do elemento marcado: O texto alternativo pode não descrever a imagem, em «https://www.socuellamos.es/aviso-legal»"></a></p></article>
+<article class="problema estado-validar" aria-labelledby="t-G002">
+<h4 id="t-G002">G002 · Lista mal marcada no código</h4>
+<dl><div><dt>Estado</dt><dd><strong class="sello sello-validar">Por validar</strong></dd></div>
+<div><dt>Critério WCAG</dt><dd>1.3.1 Informação e relações (A)</dd></div>
+<div><dt>Onde acontece</dt><dd>Todas as páginas analisadas (7)<ul><li>lista «ICONOS /ayuntamiento-peque Created with Sketch. Ayuntamient…»</li><li>lista «Cultura Agricultura Medio Ambiente Desarrollo empresarial B…»</li><li>lista «Pleno Municipal Concejalías Junta de Gobierno Local Comisio…»</li><li>e mais 98 elementos (ver o Excel)</li></ul></dd></div>
+<div><dt>O que verificar</dt><dd>Compare a estrutura visível (cabeçalhos, listas, tabelas, grupos de campos) com o que o leitor anuncia.</dd></div>
+<div><dt>O que fazer</dt><dd>Se o erro se confirmar: Marcar as listas com ul, ol ou dl e os respetivos itens.</dd></div></dl><p class="captura"><a href="evidencias/p01-0002.jpg"><img src="evidencias/p01-0002.jpg" alt="Captura do elemento marcado: Lista mal marcada no código, em «https://www.socuellamos.es/aviso-legal»"></a></p></article>
+<article class="problema estado-validar" aria-labelledby="t-G003">
+<h4 id="t-G003">G003 · Verificar se os cabeçalhos estão marcados como tal</h4>
+<dl><div><dt>Estado</dt><dd><strong class="sello sello-validar">Por validar</strong></dd></div>
+<div><dt>Critério WCAG</dt><dd>1.3.1 Informação e relações (A)</dd></div>
+<div><dt>Onde acontece</dt><dd>Todas as páginas analisadas (7)<ul><li>Resultado de página (sem elemento concreto).</li><li>cabeçalho «Procedimiento abierto para adjudicar la concesión del Servi…»</li><li>cabeçalho «Procedimiento Abierto para la adjudicación de la gestión in…»</li><li>e mais 14 elementos (ver o Excel)</li></ul></dd></div>
+<div><dt>O que verificar</dt><dd>Compare a estrutura visível (cabeçalhos, listas, tabelas, grupos de campos) com o que o leitor anuncia.</dd></div>
+<div><dt>O que fazer</dt><dd>Se o erro se confirmar: Marcar com h1 a h6 só o que é cabeçalho, sem saltos de nível.</dd></div></dl><p class="captura"><a href="evidencias/p07-0127.jpg"><img src="evidencias/p07-0127.jpg" alt="Captura do elemento marcado: Verificar se os cabeçalhos estão marcados como tal, em «https://www.socuellamos.es/perfil-contratante»"></a></p></article>
+<article class="problema estado-validar" aria-labelledby="t-G004">
+<h4 id="t-G004">G004 · Tabela sem título associado</h4>
+<dl><div><dt>Estado</dt><dd><strong class="sello sello-validar">Por validar</strong></dd></div>
+<div><dt>Critério WCAG</dt><dd>1.3.1 Informação e relações (A)</dd></div>
+<div><dt>Onde acontece</dt><dd>https://www.socuellamos.es/ordenanzas-fiscales<ul><li>tabela «Nº NOMBRE APROBACIÓN MODIFICACIONES DOCUMENTOS 1 01 Impuest…»</li><li>tabela «Nº NOMBRE APROBACIÓN MODIFICACIONES DOCUMENTOS 6 06 Tasa Ac…»</li><li>tabela «Nº NOMBRE APROBACIÓN MODIFICACIONES DOCUMENTOS 31 31 P. P.…»</li></ul></dd></div>
+<div><dt>O que verificar</dt><dd>Compare a estrutura visível (cabeçalhos, listas, tabelas, grupos de campos) com o que o leitor anuncia.</dd></div>
+<div><dt>O que fazer</dt><dd>Se o erro se confirmar: Usar o elemento HTML ou o papel ARIA que corresponde à estrutura visível.</dd></div></dl><p class="captura"><a href="evidencias/p04-0080.jpg"><img src="evidencias/p04-0080.jpg" alt="Captura do elemento marcado: Tabela sem título associado, em «https://www.socuellamos.es/ordenanzas-fiscales»"></a></p></article>
+<article class="problema estado-validar" aria-labelledby="t-G005">
+<h4 id="t-G005">G005 · Tabela usada para paginar ou dados não marcados como tabela</h4>
+<dl><div><dt>Estado</dt><dd><strong class="sello sello-validar">Por validar</strong></dd></div>
+<div><dt>Critério WCAG</dt><dd>1.3.1 Informação e relações (A)</dd></div>
+<div><dt>Onde acontece</dt><dd>https://www.socuellamos.es/ordenanzas-fiscales<ul><li>tabela «Nº NOMBRE APROBACIÓN MODIFICACIONES DOCUMENTOS 1 01 Impuest…»</li><li>tabela «Nº NOMBRE APROBACIÓN MODIFICACIONES DOCUMENTOS 6 06 Tasa Ac…»</li><li>tabela «Nº NOMBRE APROBACIÓN MODIFICACIONES DOCUMENTOS 31 31 P. P.…»</li></ul></dd></div>
+<div><dt>O que verificar</dt><dd>Compare a estrutura visível (cabeçalhos, listas, tabelas, grupos de campos) com o que o leitor anuncia.</dd></div>
+<div><dt>O que fazer</dt><dd>Se o erro se confirmar: Usar o elemento HTML ou o papel ARIA que corresponde à estrutura visível.</dd></div></dl></article>
+<article class="problema estado-validar" aria-labelledby="t-G006">
+<h4 id="t-G006">G006 · Células de tabela sem relação correta com os cabeçalhos</h4>
+<dl><div><dt>Estado</dt><dd><strong class="sello sello-validar">Por validar</strong></dd></div>
+<div><dt>Critério WCAG</dt><dd>1.3.1 Informação e relações (A)</dd></div>
+<div><dt>Onde acontece</dt><dd>https://www.socuellamos.es/ordenanzas-fiscales<ul><li>célula de cabeçalho «Nº»</li><li>célula de cabeçalho «NOMBRE»</li><li>célula de cabeçalho «APROBACIÓN»</li><li>e mais 12 elementos (ver o Excel)</li></ul></dd></div>
+<div><dt>O que verificar</dt><dd>Compare a estrutura visível (cabeçalhos, listas, tabelas, grupos de campos) com o que o leitor anuncia.</dd></div>
+<div><dt>O que fazer</dt><dd>Se o erro se confirmar: Usar o elemento HTML ou o papel ARIA que corresponde à estrutura visível.</dd></div></dl><p class="captura"><a href="evidencias/p04-0083.jpg"><img src="evidencias/p04-0083.jpg" alt="Captura do elemento marcado: Células de tabela sem relação correta com os cabeçalhos, em «https://www.socuellamos.es/ordenanzas-fiscales»"></a></p></article>
+<article class="problema estado-validar" aria-labelledby="t-G007">
+<h4 id="t-G007">G007 · Componente ARIA com a estrutura incompleta</h4>
+<dl><div><dt>Estado</dt><dd><strong class="sello sello-validar">Por validar</strong></dd></div>
+<div><dt>Critério WCAG</dt><dd>1.3.1 Informação e relações (A)</dd></div>
+<div><dt>Onde acontece</dt><dd>https://www.socuellamos.es/noticias<ul><li>lista (class nav)</li></ul></dd></div>
+<div><dt>O que verificar</dt><dd>Compare a estrutura visível (cabeçalhos, listas, tabelas, grupos de campos) com o que o leitor anuncia.</dd></div>
+<div><dt>O que fazer</dt><dd>Se o erro se confirmar: Usar o elemento HTML ou o papel ARIA que corresponde à estrutura visível.</dd></div></dl></article>
+<article class="problema estado-validar" aria-labelledby="t-G008">
+<h4 id="t-G008">G008 · Os cabeçalhos podem não organizar bem a página</h4>
+<dl><div><dt>Estado</dt><dd><strong class="sello sello-validar">Por validar</strong></dd></div>
+<div><dt>Critério WCAG</dt><dd>1.3.1 Informação e relações (A)</dd></div>
+<div><dt>Onde acontece</dt><dd>https://www.socuellamos.es/igualdad-y-centro-de-la-mujer, https://www.socuellamos.es/perfil-contratante<ul><li>a página inteira</li></ul></dd></div>
+<div><dt>O que verificar</dt><dd>Compare a estrutura visível (cabeçalhos, listas, tabelas, grupos de campos) com o que o leitor anuncia.</dd></div>
+<div><dt>O que fazer</dt><dd>Se o erro se confirmar: Marcar com h1 a h6 só o que é cabeçalho, sem saltos de nível.</dd></div></dl></article>
+<article class="problema estado-validar" aria-labelledby="t-G010">
+<h4 id="t-G010">G010, <span id="t-G011">G011</span>, <span id="t-G013">G013</span>, <span id="t-G015">G015</span> · Texto com pouco contraste</h4>
+<dl><div><dt>Estado</dt><dd><strong class="sello sello-validar">Por validar</strong></dd></div>
+<div><dt>Critério WCAG</dt><dd>1.4.3 Contraste (mínimo) (AA)</dd></div>
+<div><dt>Onde acontece</dt><dd>Todas as páginas analisadas (7)<ul><li>texto «Plaza de la Constitución, 1 13630 Socuéllamos, Ciudad Real,…»</li><li>texto «Teléfono:»</li><li>texto «Fax:»</li><li>e mais 95 elementos (ver o Excel)</li></ul></dd></div>
+<div><dt>O que verificar</dt><dd>Meça o contraste do texto em todos os estados, incluindo o texto sobre imagens: 4,5:1 ou 3:1 se for grande. Contraste medido: de 1:1 a 14,35:1. Em alguns casos não se conseguiu medir com segurança. A medição não aponta para o mesmo resultado em todos os casos: rever um a um (ver o Excel).</dd></div>
+<div><dt>O que fazer</dt><dd>Se o erro se confirmar: Atingir 4,5:1 (3:1 em texto grande); sobre imagens, reforçar o véu ou mudar a cor.</dd></div></dl><p class="captura"><a href="evidencias/p01-0016.jpg"><img src="evidencias/p01-0016.jpg" alt="Captura do elemento marcado: Texto com pouco contraste, em «https://www.socuellamos.es/aviso-legal»"></a></p></article>
+<article class="problema estado-validar" aria-labelledby="t-G012">
+<h4 id="t-G012">G012, <span id="t-G014">G014</span>, <span id="t-G016">G016</span> · Cor do texto ou do fundo definida sem a outra</h4>
+<dl><div><dt>Estado</dt><dd><strong class="sello sello-validar">Por validar</strong></dd></div>
+<div><dt>Critério WCAG</dt><dd>1.4.3 Contraste (mínimo) (AA)</dd></div>
+<div><dt>Onde acontece</dt><dd>Todas as páginas analisadas (7)<ul><li>texto «Web podrá modificar en cualquier momento las condiciones aq…»</li><li>texto «Si es necesario que el Usuario del presente Sitio Web aport…»</li><li>texto «Este Aviso Legal es aplicable únicamente a la información r…»</li><li>e mais 12 elementos (ver o Excel)</li></ul></dd></div>
+<div><dt>O que verificar</dt><dd>Meça o contraste do texto em todos os estados, incluindo o texto sobre imagens: 4,5:1 ou 3:1 se for grande. Contraste medido: de 1,78:1 a 21:1. A medição não aponta para o mesmo resultado em todos os casos: rever um a um (ver o Excel).</dd></div>
+<div><dt>O que fazer</dt><dd>Se o erro se confirmar: Definir sempre em conjunto a cor do texto e a do fundo.</dd></div></dl><p class="captura"><a href="evidencias/p01-0026.jpg"><img src="evidencias/p01-0026.jpg" alt="Captura do elemento marcado: Cor do texto ou do fundo definida sem a outra, em «https://www.socuellamos.es/aviso-legal»"></a></p></article>
+<article class="problema estado-validar" aria-labelledby="t-G018">
+<h4 id="t-G018">G018 · Deslocamento horizontal a 320 px de largura</h4>
+<dl><div><dt>Estado</dt><dd><strong class="sello sello-validar">Por validar</strong></dd></div>
+<div><dt>Critério WCAG</dt><dd>1.4.10 Reflow (AA)</dd></div>
+<div><dt>Onde acontece</dt><dd>https://www.socuellamos.es/aviso-legal, https://www.socuellamos.es/politica-de-privacidad, https://www.socuellamos.es/pleno-municipal, https://www.socuellamos.es/ordenanzas-fiscales, https://www.socuellamos.es/noticias, https://www.socuellamos.es/perfil-contratante<ul><li>texto «Toggle navigation»</li></ul></dd></div>
+<div><dt>O que verificar</dt><dd>Use 320 px de largura: não deve haver deslocamento em duas direções, salvo em tabelas, mapas e semelhantes.</dd></div>
+<div><dt>O que fazer</dt><dd>Se o erro se confirmar: Design adaptável sem deslocamento horizontal a 320 px; desfixar barras fixas em alturas pequenas.</dd></div></dl><p class="captura"><a href="evidencias/p01-0251.jpg"><img src="evidencias/p01-0251.jpg" alt="Captura do elemento marcado: Deslocamento horizontal a 320 px de largura, em «https://www.socuellamos.es/aviso-legal»"></a></p></article>
+<article class="problema estado-validar" aria-labelledby="t-G019">
+<h4 id="t-G019">G019 · Espaço livre a 320×256 com barras fixas</h4>
+<dl><div><dt>Estado</dt><dd><strong class="sello sello-validar">Por validar</strong></dd></div>
+<div><dt>Critério WCAG</dt><dd>1.4.10 Reflow (AA)</dd></div>
+<div><dt>Onde acontece</dt><dd>Todas as páginas analisadas (7)<ul><li>elemento section (id block-menu-menu-admin-municipal)</li></ul></dd></div>
+<div><dt>O que verificar</dt><dd>Use 320 px de largura: não deve haver deslocamento em duas direções, salvo em tabelas, mapas e semelhantes.</dd></div>
+<div><dt>O que fazer</dt><dd>Se o erro se confirmar: Design adaptável sem deslocamento horizontal a 320 px; desfixar barras fixas em alturas pequenas.</dd></div></dl><p class="captura"><a href="evidencias/p01-0252.jpg"><img src="evidencias/p01-0252.jpg" alt="Captura do elemento marcado: Espaço livre a 320×256 com barras fixas, em «https://www.socuellamos.es/aviso-legal»"></a></p></article>
+<article class="problema estado-validar" aria-labelledby="t-G021">
+<h4 id="t-G021">G021 · Elemento com ação de rato sem acesso por teclado</h4>
+<dl><div><dt>Estado</dt><dd><strong class="sello sello-validar">Por validar</strong></dd></div>
+<div><dt>Critério WCAG</dt><dd>2.1.1 Teclado (A)</dd></div>
+<div><dt>Onde acontece</dt><dd>Todas as páginas analisadas (7)<ul><li>ligação sem nome (class menu-26)</li><li>ligação sem nome (class menu-27)</li><li>ligação sem nome (class menu-28)</li><li>e mais 7 elementos (ver o Excel)</li></ul></dd></div>
+<div><dt>O que verificar</dt><dd>Sem rato, conclua todas as tarefas com Tab, Shift+Tab, Enter, Espaço, setas e Esc.</dd></div>
+<div><dt>O que fazer</dt><dd>Se o erro se confirmar: Usar elementos nativos ou acrescentar foco e teclas segundo o padrão ARIA.</dd></div></dl><p class="captura"><a href="evidencias/p01-0041.jpg"><img src="evidencias/p01-0041.jpg" alt="Captura do elemento marcado: Elemento com ação de rato sem acesso por teclado, em «https://www.socuellamos.es/aviso-legal»"></a></p></article>
+<article class="problema estado-validar" aria-labelledby="t-G022">
+<h4 id="t-G022">G022 · A página retira o foco ao recebê-lo</h4>
+<dl><div><dt>Estado</dt><dd><strong class="sello sello-validar">Por validar</strong></dd></div>
+<div><dt>Critério WCAG</dt><dd>2.1.1 Teclado (A)<br>2.4.7 Foco visível (AA)<br>3.2.1 Em foco (A)</dd></div>
+<div><dt>Onde acontece</dt><dd>https://www.socuellamos.es/politica-de-privacidad, https://www.socuellamos.es/pleno-municipal, https://www.socuellamos.es/ordenanzas-fiscales, https://www.socuellamos.es/noticias<ul><li>ligação «Volver arriba»</li></ul></dd></div>
+<div><dt>O que verificar</dt><dd><ul><li>Sem rato, conclua todas as tarefas com Tab, Shift+Tab, Enter, Espaço, setas e Esc.</li><li>Percorra com Tab: o foco deve ver-se em todos os elementos, também dentro de menus e diálogos.</li><li>Percorra com Tab todos os controlos: receber o foco não deve mudar o contexto.</li></ul></dd></div>
+<div><dt>O que fazer</dt><dd>Se o erro se confirmar: Retirar o código que tira o foco (blur) quando o elemento o recebe.</dd></div></dl><p class="captura"><a href="evidencias/p02-0236.jpg"><img src="evidencias/p02-0236.jpg" alt="Captura do elemento marcado: A página retira o foco ao recebê-lo, em «https://www.socuellamos.es/politica-de-privacidad»"></a></p></article>
+<article class="problema estado-validar" aria-labelledby="t-G023">
+<h4 id="t-G023">G023 · A página escuta o teclado de forma global</h4>
+<dl><div><dt>Estado</dt><dd><strong class="sello sello-validar">Por validar</strong></dd></div>
+<div><dt>Critério WCAG</dt><dd>2.1.4 Atalhos de tecla única (A)</dd></div>
+<div><dt>Onde acontece</dt><dd>Todas as páginas analisadas (7)<ul><li>a página inteira</li></ul></dd></div>
+<div><dt>O que verificar</dt><dd>Prima letras, números e símbolos soltos. Se ativarem algo, deve ser possível desativar, alterar ou limitar ao foco.</dd></div>
+<div><dt>O que fazer</dt><dd>Se o erro se confirmar: Permitir desativá-los, reatribuí-los ou ativá-los só com foco.</dd></div></dl></article>
+<article class="problema estado-validar" aria-labelledby="t-G024">
+<h4 id="t-G024">G024 · Sem forma de saltar o conteúdo repetido</h4>
+<dl><div><dt>Estado</dt><dd><strong class="sello sello-validar">Por validar</strong></dd></div>
+<div><dt>Critério WCAG</dt><dd>2.4.1 Ignorar blocos (A)</dd></div>
+<div><dt>Onde acontece</dt><dd>Todas as páginas analisadas (7)<ul><li>a página inteira</li></ul></dd></div>
+<div><dt>O que verificar</dt><dd>Prima Tab ao carregar: a ligação para saltar deve levar o foco ao conteúdo principal. Verifique também as regiões.</dd></div>
+<div><dt>O que fazer</dt><dd>Se o erro se confirmar: Acrescentar uma ligação para saltar para o conteúdo e usar regiões (landmarks).</dd></div></dl></article>
+<article class="problema estado-validar" aria-labelledby="t-G025">
+<h4 id="t-G025">G025 · Verificar a ligação para saltar para o conteúdo principal</h4>
+<dl><div><dt>Estado</dt><dd><strong class="sello sello-validar">Por validar</strong></dd></div>
+<div><dt>Critério WCAG</dt><dd>2.4.1 Ignorar blocos (A)</dd></div>
+<div><dt>Onde acontece</dt><dd>Todas as páginas analisadas (7)<ul><li>ligação «ICONOS /logo-cabecera-home Created with Sketch.»</li></ul></dd></div>
+<div><dt>O que verificar</dt><dd>Prima Tab ao carregar: a ligação para saltar deve levar o foco ao conteúdo principal. Verifique também as regiões.</dd></div>
+<div><dt>O que fazer</dt><dd>Se o erro se confirmar: Acrescentar uma ligação para saltar para o conteúdo e usar regiões (landmarks).</dd></div></dl><p class="captura"><a href="evidencias/p01-0048.jpg"><img src="evidencias/p01-0048.jpg" alt="Captura do elemento marcado: Verificar a ligação para saltar para o conteúdo principal, em «https://www.socuellamos.es/aviso-legal»"></a></p></article>
+<article class="problema estado-validar" aria-labelledby="t-G026">
+<h4 id="t-G026">G026 · Verificar as ligações para saltar blocos repetidos</h4>
+<dl><div><dt>Estado</dt><dd><strong class="sello sello-validar">Por validar</strong></dd></div>
+<div><dt>Critério WCAG</dt><dd>2.4.1 Ignorar blocos (A)</dd></div>
+<div><dt>Onde acontece</dt><dd>https://www.socuellamos.es/ordenanzas-fiscales, https://www.socuellamos.es/igualdad-y-centro-de-la-mujer, https://www.socuellamos.es/perfil-contratante<ul><li>ligação «Impuestos»</li><li>elemento «Nº NOMBRE APROBACIÓN MODIFICACIONES DOCUMENTOS 1 01 Impuest…»</li><li>ligação «Tasas»</li><li>e mais 49 elementos (ver o Excel)</li></ul></dd></div>
+<div><dt>O que verificar</dt><dd>Prima Tab ao carregar: a ligação para saltar deve levar o foco ao conteúdo principal. Verifique também as regiões.</dd></div>
+<div><dt>O que fazer</dt><dd>Se o erro se confirmar: Acrescentar uma ligação para saltar para o conteúdo e usar regiões (landmarks).</dd></div></dl><p class="captura"><a href="evidencias/p04-0096.jpg"><img src="evidencias/p04-0096.jpg" alt="Captura do elemento marcado: Verificar as ligações para saltar blocos repetidos, em «https://www.socuellamos.es/ordenanzas-fiscales»"></a></p></article>
+<article class="problema estado-validar" aria-labelledby="t-G027">
+<h4 id="t-G027">G027, <span id="t-G030">G030</span> · Ligação sem nome</h4>
+<dl><div><dt>Estado</dt><dd><strong class="sello sello-validar">Por validar</strong></dd></div>
+<div><dt>Critério WCAG</dt><dd>2.4.4 Finalidade da ligação (em contexto) (A)<br>4.1.2 Nome, função, valor (A)</dd></div>
+<div><dt>Onde acontece</dt><dd>Todas as páginas analisadas (7)<ul><li>ligação sem nome (https://www.facebook.com/ayuntamiento.socuellamos)</li><li>ligação «Volver arriba»</li><li>ligação sem nome (/blog/comunicacion/ii-plan-de-igualdad-ayuntamiento-de-socu…)</li><li>e mais 17 elementos (ver o Excel)</li></ul></dd></div>
+<div><dt>O que verificar</dt><dd><ul><li>Leia cada ligação com o seu contexto: deve perceber-se para onde leva.</li><li>Use cada componente com o leitor: deve anunciar nome, função, estado e as mudanças de estado.</li></ul></dd></div>
+<div><dt>O que fazer</dt><dd>Se o erro se confirmar: Dar à ligação um texto que diga para onde leva; se só tiver uma imagem, no alt da imagem.</dd></div></dl><p class="captura"><a href="evidencias/p01-0049.jpg"><img src="evidencias/p01-0049.jpg" alt="Captura do elemento marcado: Ligação sem nome, em «https://www.socuellamos.es/aviso-legal»"></a></p></article>
+<article class="problema estado-validar" aria-labelledby="t-G028">
+<h4 id="t-G028">G028 · Ligações com o mesmo texto e destinos diferentes</h4>
+<dl><div><dt>Estado</dt><dd><strong class="sello sello-validar">Por validar</strong></dd></div>
+<div><dt>Critério WCAG</dt><dd>2.4.4 Finalidade da ligação (em contexto) (A)</dd></div>
+<div><dt>Onde acontece</dt><dd>Todas as páginas analisadas (7)<ul><li>ligação «Normativa»</li><li>ligação «Administración electrónica»</li><li>ligação «Perfil del contratante»</li><li>e mais 73 elementos (ver o Excel)</li></ul></dd></div>
+<div><dt>O que verificar</dt><dd>Leia cada ligação com o seu contexto: deve perceber-se para onde leva.</dd></div>
+<div><dt>O que fazer</dt><dd>Se o erro se confirmar: Usar textos de ligação descritivos ou completá-los com o contexto programático.</dd></div></dl><p class="captura"><a href="evidencias/p01-0036.jpg"><img src="evidencias/p01-0036.jpg" alt="Captura do elemento marcado: Ligações com o mesmo texto e destinos diferentes, em «https://www.socuellamos.es/aviso-legal»"></a></p></article>
+<article class="problema estado-validar" aria-labelledby="t-G029">
+<h4 id="t-G029">G029 · Ligação que depende do atributo title para se perceber</h4>
+<dl><div><dt>Estado</dt><dd><strong class="sello sello-validar">Por validar</strong></dd></div>
+<div><dt>Critério WCAG</dt><dd>2.4.4 Finalidade da ligação (em contexto) (A)</dd></div>
+<div><dt>Onde acontece</dt><dd>Todas as páginas analisadas (7)<ul><li>ligação «ICONOS /logo-cabecera-home Created with Sketch.»</li><li>ligação «2»</li><li>ligação «3»</li><li>e mais 5 elementos (ver o Excel)</li></ul></dd></div>
+<div><dt>O que verificar</dt><dd>Leia cada ligação com o seu contexto: deve perceber-se para onde leva.</dd></div>
+<div><dt>O que fazer</dt><dd>Se o erro se confirmar: Pôr a informação do title no texto da ligação.</dd></div></dl><p class="captura"><a href="evidencias/p05-0169.jpg"><img src="evidencias/p05-0169.jpg" alt="Captura do elemento marcado: Ligação que depende do atributo title para se perceber, em «https://www.socuellamos.es/noticias»"></a></p></article>
+<article class="problema estado-validar" aria-labelledby="t-G031">
+<h4 id="t-G031">G031 · Menos de duas formas de chegar às páginas</h4>
+<dl><div><dt>Estado</dt><dd><strong class="sello sello-validar">Por validar</strong></dd></div>
+<div><dt>Critério WCAG</dt><dd>2.4.5 Várias formas (AA)</dd></div>
+<div><dt>Onde acontece</dt><dd>Todas as páginas analisadas (7)<ul><li>a página inteira</li></ul></dd></div>
+<div><dt>O que verificar</dt><dd>Verifique que há pelo menos duas formas de encontrar cada página, exceto os passos de um processo.</dd></div>
+<div><dt>O que fazer</dt><dd>Se o erro se confirmar: Oferecer pelo menos dois: menu, pesquisa, mapa do site.</dd></div></dl></article>
+<article class="problema estado-validar" aria-labelledby="t-G032">
+<h4 id="t-G032">G032 · O foco do teclado pode não se ver</h4>
+<dl><div><dt>Estado</dt><dd><strong class="sello sello-validar">Por validar</strong></dd></div>
+<div><dt>Critério WCAG</dt><dd>2.4.7 Foco visível (AA)</dd></div>
+<div><dt>Onde acontece</dt><dd>Todas as páginas analisadas (7)<ul><li>ligação «ICONOS /logo-cabecera-home Created with Sketch.»</li><li>ligação «ICONOS /turismo-peque Created with Sketch. Turismo»</li><li>ligação «INCIDENCIAS URBANAS»</li><li>e mais 157 elementos (ver o Excel)</li></ul></dd></div>
+<div><dt>O que verificar</dt><dd>Percorra com Tab: o foco deve ver-se em todos os elementos, também dentro de menus e diálogos.</dd></div>
+<div><dt>O que fazer</dt><dd>Se o erro se confirmar: Mostrar um indicador de foco claro em todos os elementos interativos.</dd></div></dl><p class="captura"><a href="evidencias/p01-0058.jpg"><img src="evidencias/p01-0058.jpg" alt="Captura do elemento marcado: O foco do teclado pode não se ver, em «https://www.socuellamos.es/aviso-legal»"></a></p></article>
+<article class="problema estado-validar" aria-labelledby="t-G033">
+<h4 id="t-G033">G033 · Sem mudança visual ao receber o foco</h4>
+<dl><div><dt>Estado</dt><dd><strong class="sello sello-validar">Por validar</strong></dd></div>
+<div><dt>Critério WCAG</dt><dd>2.4.7 Foco visível (AA)</dd></div>
+<div><dt>Onde acontece</dt><dd>https://www.socuellamos.es/aviso-legal, https://www.socuellamos.es/politica-de-privacidad, https://www.socuellamos.es/pleno-municipal, https://www.socuellamos.es/ordenanzas-fiscales, https://www.socuellamos.es/igualdad-y-centro-de-la-mujer, https://www.socuellamos.es/perfil-contratante<ul><li>ligação «Volver arriba»</li><li>lista de opções «-Año 2018 2019 2020»</li><li>lista de opções «- Cualquiera - Arrendamiento Concesión Enajenación»</li></ul></dd></div>
+<div><dt>O que verificar</dt><dd>Percorra com Tab: o foco deve ver-se em todos os elementos, também dentro de menus e diálogos.</dd></div>
+<div><dt>O que fazer</dt><dd>Se o erro se confirmar: Mostrar um indicador de foco claro em todos os elementos interativos.</dd></div></dl><p class="captura"><a href="evidencias/p01-0254.jpg"><img src="evidencias/p01-0254.jpg" alt="Captura do elemento marcado: Sem mudança visual ao receber o foco, em «https://www.socuellamos.es/aviso-legal»"></a></p></article>
+<article class="problema estado-validar" aria-labelledby="t-G034">
+<h4 id="t-G034">G034 · Elemento com foco totalmente tapado</h4>
+<dl><div><dt>Estado</dt><dd><strong class="sello sello-validar">Por validar</strong></dd></div>
+<div><dt>Critério WCAG</dt><dd>2.4.11 Foco não tapado (mínimo) (AA)</dd></div>
+<div><dt>Onde acontece</dt><dd>Todas as páginas analisadas (7)<ul><li>ligação sem nome (https://www.facebook.com/ayuntamiento.socuellamos)</li><li>ligação «logoinstagram»</li><li>ligação «Aviso legal»</li><li>e mais 75 elementos (ver o Excel)</li></ul></dd></div>
+<div><dt>O que verificar</dt><dd>Percorra com Tab com as barras fixas, avisos e chats abertos: o elemento com foco não pode ficar totalmente tapado.</dd></div>
+<div><dt>O que fazer</dt><dd>Se o erro se confirmar: Usar scroll-padding ou desfixar as barras para o foco não ficar totalmente tapado.</dd></div></dl><p class="captura"><a href="evidencias/p01-0258.jpg"><img src="evidencias/p01-0258.jpg" alt="Captura do elemento marcado: Elemento com foco totalmente tapado, em «https://www.socuellamos.es/aviso-legal»"></a></p></article>
+<article class="problema estado-validar" aria-labelledby="t-G035">
+<h4 id="t-G035">G035 · Zona de clique demasiado pequena</h4>
+<dl><div><dt>Estado</dt><dd><strong class="sello sello-validar">Por validar</strong></dd></div>
+<div><dt>Critério WCAG</dt><dd>2.5.8 Tamanho do alvo (mínimo) (AA)</dd></div>
+<div><dt>Onde acontece</dt><dd>Todas as páginas analisadas (7)<ul><li>ligação «Junta de Gobierno Local»</li><li>ligação «Comisiones informativas»</li><li>ligação «Saluda de la Alcaldesa»</li><li>e mais 14 elementos (ver o Excel)</li></ul></dd></div>
+<div><dt>O que verificar</dt><dd>Reveja os controlos com menos de 24×24 px: devem ter espaço suficiente ou uma exceção aplicável.</dd></div>
+<div><dt>O que fazer</dt><dd>Se o erro se confirmar: Tamanho mínimo de 24×24 px ou espaço equivalente à volta.</dd></div></dl><p class="captura"><a href="evidencias/p01-0032.jpg"><img src="evidencias/p01-0032.jpg" alt="Captura do elemento marcado: Zona de clique demasiado pequena, em «https://www.socuellamos.es/aviso-legal»"></a></p></article>
+<article class="problema estado-validar" aria-labelledby="t-G036">
+<h4 id="t-G036">G036 · Verificar as mensagens de erro do formulário</h4>
+<dl><div><dt>Estado</dt><dd><strong class="sello sello-validar">Por validar</strong></dd></div>
+<div><dt>Critério WCAG</dt><dd>3.3.1 Identificação de erros (A)</dd></div>
+<div><dt>Onde acontece</dt><dd>Todas as páginas analisadas (7)<ul><li>caixa de verificação sem nome (id cookie-category-necesarias)</li><li>caixa de verificação sem nome (id cookie-category-estad-stica)</li><li>caixa de verificação sem nome (id cookie-category-marketing)</li><li>e mais 4 elementos (ver o Excel)</li></ul></dd></div>
+<div><dt>O que verificar</dt><dd>Envie o formulário vazio e com dados errados: o campo e o erro devem ser identificados em texto e anunciados.</dd></div>
+<div><dt>O que fazer</dt><dd>Se o erro se confirmar: Descrever o erro em texto, junto ao campo, com aria-invalid e aria-describedby.</dd></div></dl><p class="captura"><a href="evidencias/p01-0068.jpg"><img src="evidencias/p01-0068.jpg" alt="Captura do elemento marcado: Verificar as mensagens de erro do formulário, em «https://www.socuellamos.es/aviso-legal»"></a></p></article>
+<article class="problema estado-validar" aria-labelledby="t-G037">
+<h4 id="t-G037">G037 · Campo sem etiqueta</h4>
+<dl><div><dt>Estado</dt><dd><strong class="sello sello-validar">Por validar</strong></dd></div>
+<div><dt>Critério WCAG</dt><dd>4.1.2 Nome, função, valor (A)</dd></div>
+<div><dt>Onde acontece</dt><dd>https://www.socuellamos.es/perfil-contratante<ul><li>lista de opções sem nome (id edit-field-fecha-value-value-year)</li><li>lista de opções sem nome (id edit-field-categoria-procedimientos-tid)</li></ul></dd></div>
+<div><dt>O que verificar</dt><dd>Use cada componente com o leitor: deve anunciar nome, função, estado e as mudanças de estado.</dd></div>
+<div><dt>O que fazer</dt><dd>Se o erro se confirmar: Associar ao campo uma etiqueta visível com label.</dd></div></dl><p class="captura"><a href="evidencias/p07-0143.jpg"><img src="evidencias/p07-0143.jpg" alt="Captura do elemento marcado: Campo sem etiqueta, em «https://www.socuellamos.es/perfil-contratante»"></a></p></article>
+<article class="problema estado-validar" aria-labelledby="t-G038">
+<h4 id="t-G038">G038 · Identificador repetido que quebra a relação entre elementos</h4>
+<dl><div><dt>Estado</dt><dd><strong class="sello sello-validar">Por validar</strong></dd></div>
+<div><dt>Critério WCAG</dt><dd>4.1.2 Nome, função, valor (A)</dd></div>
+<div><dt>Onde acontece</dt><dd>https://www.socuellamos.es/perfil-contratante<ul><li>lista de opções sem nome (id edit-field-fecha-value-value-year)</li></ul></dd></div>
+<div><dt>O que verificar</dt><dd>Use cada componente com o leitor: deve anunciar nome, função, estado e as mudanças de estado.</dd></div>
+<div><dt>O que fazer</dt><dd>Se o erro se confirmar: Usar elementos nativos ou papéis, nomes e estados ARIA válidos e atualizados.</dd></div></dl></article></section>
+<section aria-labelledby="testes"><h2 id="testes">3. Testes manuais</h2><p>Resultados dos percursos de teclado, ampliação e leitor de ecrã feitos pela ferramenta. Não substituem o teste de uma pessoa.</p><h3>Teclado</h3><p>Resultado: <strong class="sello sello-indicios">Com situações por validar</strong></p><ul class="achados"><li><strong class="sello sello-validar">Por validar</strong> <a href="#t-G021">G021 · Elemento com ação de rato sem acesso por teclado</a></li><li><strong class="sello sello-validar">Por validar</strong> <a href="#t-G023">G023 · A página escuta o teclado de forma global</a></li><li><strong class="sello sello-validar">Por validar</strong> <a href="#t-G033">G033 · Sem mudança visual ao receber o foco</a></li><li><strong class="sello sello-validar">Por validar</strong> <a href="#t-G034">G034 · Elemento com foco totalmente tapado</a></li><li><strong class="sello sello-validar">Por validar</strong> https://www.socuellamos.es/aviso-legal: 1 elemento recebe o foco sem ter nome.</li><li><strong class="sello sello-validar">Por validar</strong> https://www.socuellamos.es/politica-de-privacidad: 1 elemento recebe o foco sem ter nome.</li><li><strong class="sello sello-validar">Por validar</strong> https://www.socuellamos.es/pleno-municipal: 1 elemento recebe o foco sem ter nome.</li><li><strong class="sello sello-validar">Por validar</strong> https://www.socuellamos.es/ordenanzas-fiscales: 1 elemento recebe o foco sem ter nome.</li><li><strong class="sello sello-validar">Por validar</strong> https://www.socuellamos.es/noticias: 9 elementos recebem o foco sem ter nome.</li><li><strong class="sello sello-validar">Por validar</strong> https://www.socuellamos.es/igualdad-y-centro-de-la-mujer: 1 elemento recebe o foco sem ter nome.</li><li><strong class="sello sello-validar">Por validar</strong> https://www.socuellamos.es/perfil-contratante: 1 elemento recebe o foco sem ter nome.</li></ul><p class="falta">Uma parte não foi verificada em: https://www.socuellamos.es/aviso-legal, https://www.socuellamos.es/politica-de-privacidad, https://www.socuellamos.es/pleno-municipal, https://www.socuellamos.es/ordenanzas-fiscales, https://www.socuellamos.es/noticias, https://www.socuellamos.es/igualdad-y-centro-de-la-mujer, https://www.socuellamos.es/perfil-contratante.</p><h3>Ampliação</h3><p>Resultado: <strong class="sello sello-confirmados">Com erros confirmados</strong></p><ul class="achados"><li><strong class="sello sello-validar">Por validar</strong> <a href="#t-G018">G018 · Deslocamento horizontal a 320 px de largura</a></li><li><strong class="sello sello-validar">Por validar</strong> <a href="#t-G019">G019 · Espaço livre a 320×256 com barras fixas</a></li><li><strong class="sello sello-confirmado">Erro confirmado</strong> <a href="#t-G020">G020 · Deslocamento horizontal a 320 px de largura</a></li></ul><p>Capturas de https://www.socuellamos.es/aviso-legal: <a href="evidencias/p01-9001.jpg">Referência (100 %)</a>, <a href="evidencias/p01-9003.jpg">Só texto a 200 %</a>, <a href="evidencias/p01-9004.jpg">Espaçamento do texto (1.4.12)</a>, <a href="evidencias/p01-9002.jpg">Zoom do navegador a 200 %</a>.</p><p>Capturas de https://www.socuellamos.es/politica-de-privacidad: <a href="evidencias/p02-9001.jpg">Referência (100 %)</a>, <a href="evidencias/p02-9003.jpg">Só texto a 200 %</a>, <a href="evidencias/p02-9004.jpg">Espaçamento do texto (1.4.12)</a>, <a href="evidencias/p02-9002.jpg">Zoom do navegador a 200 %</a>.</p><p>Capturas de https://www.socuellamos.es/pleno-municipal: <a href="evidencias/p03-9001.jpg">Referência (100 %)</a>, <a href="evidencias/p03-9003.jpg">Só texto a 200 %</a>, <a href="evidencias/p03-9004.jpg">Espaçamento do texto (1.4.12)</a>, <a href="evidencias/p03-9002.jpg">Zoom do navegador a 200 %</a>.</p><p>Capturas de https://www.socuellamos.es/ordenanzas-fiscales: <a href="evidencias/p04-9001.jpg">Referência (100 %)</a>, <a href="evidencias/p04-9003.jpg">Só texto a 200 %</a>, <a href="evidencias/p04-9004.jpg">Espaçamento do texto (1.4.12)</a>, <a href="evidencias/p04-9002.jpg">Zoom do navegador a 200 %</a>.</p><p>Capturas de https://www.socuellamos.es/noticias: <a href="evidencias/p05-9001.jpg">Referência (100 %)</a>, <a href="evidencias/p05-9003.jpg">Só texto a 200 %</a>, <a href="evidencias/p05-9004.jpg">Espaçamento do texto (1.4.12)</a>, <a href="evidencias/p05-9002.jpg">Zoom do navegador a 200 %</a>.</p><p>Capturas de https://www.socuellamos.es/igualdad-y-centro-de-la-mujer: <a href="evidencias/p06-9001.jpg">Referência (100 %)</a>, <a href="evidencias/p06-9003.jpg">Só texto a 200 %</a>, <a href="evidencias/p06-9004.jpg">Espaçamento do texto (1.4.12)</a>, <a href="evidencias/p06-9002.jpg">Zoom do navegador a 200 %</a>.</p><p>Capturas de https://www.socuellamos.es/perfil-contratante: <a href="evidencias/p07-9001.jpg">Referência (100 %)</a>, <a href="evidencias/p07-9003.jpg">Só texto a 200 %</a>, <a href="evidencias/p07-9004.jpg">Espaçamento do texto (1.4.12)</a>, <a href="evidencias/p07-9002.jpg">Zoom do navegador a 200 %</a>.</p><h3>Leitor de ecrã</h3><p>Resultado: <strong class="sello sello-indicios">Com situações por validar</strong></p><ul class="achados"><li><strong class="sello sello-validar">Por validar</strong> Simulador: «<span lang="en">link</span>», anuncia o tipo de elemento, mas pode faltar o nome (20 vezes; Todas as páginas analisadas (7))</li></ul></section>
+<section aria-labelledby="sem-problemas"><h2 id="sem-problemas">4. Critérios sem problemas identificados</h2><p>Não foi identificado problema nestes critérios. Não significa que estejam cumpridos.</p><h3>Sem erros nos testes automáticos (1)</h3><ul class="criterios"><li>3.1.1 Idioma da página</li></ul><h3>Sem conteúdo a que se aplicar (confirmar) (16)</h3><ul class="criterios"><li>1.2.2 Legendas (pré-gravadas)</li><li>1.2.3 Audiodescrição ou alternativa (pré-gravada)</li><li>1.2.4 Legendas (em direto)</li><li>1.2.5 Audiodescrição (pré-gravada)</li><li>1.3.4 Orientação</li><li>1.3.5 Identificar a finalidade da entrada</li><li>1.4.2 Controlo de áudio</li><li>2.2.1 Tempo ajustável</li><li>2.3.1 Três flashes ou abaixo do limiar</li><li>2.5.1 Gestos de ponteiro</li><li>2.5.2 Cancelamento de ponteiro</li><li>2.5.3 Rótulo no nome</li><li>2.5.4 Ativação por movimento</li><li>2.5.7 Movimentos de arrastar</li><li>3.1.2 Idioma das partes</li><li>3.3.8 Autenticação acessível (mínimo)</li></ul><h3>Sem erros detetados, falta a revisão manual (17)</h3><ul class="criterios"><li>1.3.2 Sequência com significado</li><li>1.3.3 Características sensoriais</li><li>1.4.1 Utilização da cor</li><li>1.4.4 Redimensionar texto</li><li>1.4.5 Imagens de texto</li><li>1.4.11 Contraste não textual</li><li>1.4.12 Espaçamento do texto</li><li>2.1.2 Sem bloqueio do teclado</li><li>2.2.2 Pausar, parar, ocultar</li><li>2.4.2 Página com título</li><li>2.4.3 Ordem do foco</li><li>2.4.6 Cabeçalhos e etiquetas</li><li>3.2.2 Na entrada</li><li>3.2.3 Navegação consistente</li><li>3.2.4 Identificação consistente</li><li>3.2.6 Ajuda consistente</li><li>3.3.2 Etiquetas ou instruções</li></ul><h3>Avaliados só em parte (1)</h3><p class="falta">Só se verificou uma parte dos elementos.</p><ul class="criterios"><li>1.4.13 Conteúdo em hover ou foco</li></ul></section>
+<section aria-labelledby="nao-testados"><h2 id="nao-testados">5. Critérios não testados</h2><p>Estes critérios não foram testados: não há nenhum resultado sobre eles. É preciso revê-los à mão.</p><ul class="criterios"><li>3.3.3 Sugestão de erro</li><li>3.3.4 Prevenção de erros (jurídicos, financeiros, dados)</li><li>3.3.7 Entrada redundante</li><li>4.1.3 Mensagens de estado</li></ul></section>
+</main>
+<footer><p class="sec">O detalhe técnico (localização exata de cada elemento, código, regras e resultados descartados) está no Excel.</p></footer>
+</body></html>

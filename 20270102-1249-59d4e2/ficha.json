@@ -1,0 +1,79 @@
+{
+ "id": "20270102-1249-59d4e2",
+ "pedido": null,
+ "issue": null,
+ "projeto": "Verificação final da 0.15.0 (página de demonstração do W3C)",
+ "inicio": "2027-01-02T12:49:10.148Z",
+ "criada": "2027-01-02T12:57:03.719Z",
+ "idioma": "pt",
+ "urls": [
+  "https://www.w3.org/WAI/demos/bad/after/home.html",
+  "https://www.w3.org/WAI/demos/bad/before/home.html"
+ ],
+ "estado": "concluida",
+ "execucao": "https://github.com/pim-accessibility/auditoria-wcag/actions/runs/53299607307",
+ "pdfs": {
+  "estado": "sem-pdf",
+  "total": 0,
+  "porAnalisar": 0
+ },
+ "resumen": {
+  "paginas": 2,
+  "paginasFalhadas": 0,
+  "leitor": {
+   "frases": 817,
+   "indicios": 48
+  },
+  "resultadosBrutos": 678,
+  "problemas": {
+   "confirmado": 7,
+   "validar": 14,
+   "descartado": 5
+  },
+  "recordatorios": 196,
+  "buenasPracticas": 132,
+  "criterios": {
+   "con-errores": 6,
+   "por-validar": 8,
+   "revision-pendiente": 15,
+   "sin-errores-auto": 0,
+   "sin-contenido": 17,
+   "no-testado": 9
+  },
+  "incompleta": null,
+  "patrones": {
+   "confirmado": 6,
+   "validar": 10,
+   "descartado": 4
+  },
+  "entradas": {
+   "confirmado": 6,
+   "validar": 10,
+   "fortes": 0,
+   "alarmes": 0
+  },
+  "nvda": {
+   "version": "0.2.1-2026.3.2",
+   "erro": null,
+   "paginas": 2,
+   "indicios": 16
+  },
+  "voiceover": {
+   "version": "0.1.0-VoiceOver4",
+   "erro": null,
+   "paginas": 2,
+   "indicios": 23
+  }
+ },
+ "falhadas": [],
+ "ficheiros": {
+  "html": "informe-pt.html",
+  "pdf": "informe-pt.pdf",
+  "xlsx": "informe-pt.xlsx",
+  "anexos": "informe-pt-anexos.pdf",
+  "auditor": "informe-pt-auditor.html",
+  "zip": "relatorio.zip",
+  "pdfs": "pdfs-pt.html"
+ },
+ "terminada": "2027-01-02T12:57:11.870Z"
+}

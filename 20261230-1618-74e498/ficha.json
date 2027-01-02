@@ -1,0 +1,66 @@
+{
+ "id": "20261230-1618-74e498",
+ "pedido": null,
+ "issue": null,
+ "projeto": "Teste da versão 0.12.0",
+ "inicio": "2026-12-30T16:18:51.319Z",
+ "criada": "2026-12-30T16:22:14.660Z",
+ "idioma": "pt",
+ "urls": [
+  "https://www.socuellamos.es/ordenanzas-fiscales"
+ ],
+ "estado": "concluida",
+ "execucao": "https://github.com/pim-accessibility/auditoria-wcag/actions/runs/52790037429",
+ "resumen": {
+  "paginas": 1,
+  "paginasFalhadas": 0,
+  "leitor": {
+   "frases": 457,
+   "indicios": 2
+  },
+  "resultadosBrutos": 639,
+  "problemas": {
+   "confirmado": 4,
+   "validar": 13,
+   "descartado": 5
+  },
+  "recordatorios": 267,
+  "buenasPracticas": 177,
+  "criterios": {
+   "con-errores": 5,
+   "por-validar": 8,
+   "revision-pendiente": 14,
+   "sin-errores-auto": 1,
+   "sin-contenido": 18,
+   "no-testado": 9
+  },
+  "incompleta": null,
+  "patrones": {
+   "confirmado": 4,
+   "validar": 13,
+   "descartado": 5
+  },
+  "entradas": {
+   "confirmado": 4,
+   "validar": 11,
+   "fortes": 3,
+   "alarmes": 0
+  },
+  "nvda": {
+   "version": "0.2.1-2026.3.2",
+   "erro": null,
+   "paginas": 1,
+   "indicios": 4
+  }
+ },
+ "falhadas": [],
+ "ficheiros": {
+  "html": "informe-pt.html",
+  "pdf": "informe-pt.pdf",
+  "xlsx": "informe-pt.xlsx",
+  "anexos": "informe-pt-anexos.pdf",
+  "auditor": "informe-pt-auditor.html",
+  "zip": "relatorio.zip"
+ },
+ "terminada": "2026-12-30T16:22:27.263Z"
+}
