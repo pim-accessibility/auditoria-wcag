@@ -90,7 +90,9 @@ jobs:
           name: pedido
           path: pedido
       - run: npm ci
-      - run: npx playwright install chromium
+      # O servidor dos browsers falha às vezes: tenta-se três vezes
+      - shell: bash
+        run: for i in 1 2 3; do npx playwright install chromium && exit 0; sleep 10; done; exit 1
       - run: npx guidepup setup --ci
       - run: npx guidepup install nvda
       - run: node ler.js ../../pedido/pedido.json ../../pedido/nvda.json
@@ -125,7 +127,9 @@ jobs:
           name: pedido
           path: pedido
       - run: npm ci
-      - run: npx playwright install webkit
+      # O servidor dos browsers falha às vezes: tenta-se três vezes
+      - shell: bash
+        run: for i in 1 2 3; do npx playwright install webkit && exit 0; sleep 10; done; exit 1
       # A permissão para enviar teclas nem sempre está pronta à primeira
       - run: for i in 1 2 3; do npx guidepup setup --ci && exit 0; sleep 5; done; echo "A preparação falhou; tenta-se a leitura na mesma"
       - run: npx guidepup install voiceover
@@ -175,7 +179,9 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright.outputs.versao }}
-      - run: npx playwright install --with-deps chromium
+      # O servidor dos browsers falha às vezes: tenta-se três vezes
+      - shell: bash
+        run: for i in 1 2 3; do npx playwright install --with-deps chromium && exit 0; sleep 10; done; exit 1
       - id: recolher
         name: Transferir os PDF
         timeout-minutes: 10
@@ -243,7 +249,9 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright.outputs.versao }}
-      - run: npx playwright install --with-deps chromium
+      # O servidor dos browsers falha às vezes: tenta-se três vezes
+      - shell: bash
+        run: for i in 1 2 3; do npx playwright install --with-deps chromium && exit 0; sleep 10; done; exit 1
       - name: Analisar o lote
         timeout-minutes: 60
         env:
@@ -308,7 +316,9 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright.outputs.versao }}
-      - run: npx playwright install --with-deps chromium
+      # O servidor dos browsers falha às vezes: tenta-se três vezes
+      - shell: bash
+        run: for i in 1 2 3; do npx playwright install --with-deps chromium && exit 0; sleep 10; done; exit 1
       - name: Juntar os lotes e gerar os relatórios
         env:
           URL_EXECUCAO: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
