@@ -58,7 +58,7 @@ window.Comum = (() => {
   function resultado(a, { base, nota = '', mais = '' }) {
     const s = a.resumen, cab = `<p><strong>${esc(a.projeto)}</strong> · ${esc(data(a.criada))}</p>${nota ? `<p class="sec">${esc(nota)}</p>` : ''}`;
     const fim = Acompanhar.daFicha(a), dados = `${fim.inicio ? `<p>Duração: ${textoDuracao(fim)}.</p>` : ''}${(a.urls || []).length ? `<details><summary>Endereços analisados (${a.urls.length})</summary><ul class="enderecos">${a.urls.map((u) => `<li>${esc(u)}</li>`).join('')}</ul></details>` : ''}`;
-    if (a.estado !== 'concluida') return `${cab}${dados}<p class="mensagem erro">A auditoria não foi concluída. ${esc(a.erro)}</p>${a.execucao ? `<p><a href="${esc(a.execucao)}">Ver o registo da execução</a></p>` : ''}${blocoPdfs(a, base)}${mais}`;
+    if (a.estado !== 'concluida') return `${cab}${dados}<p class="mensagem erro">${a.ilegivel ? '' : 'A auditoria não foi concluída. '}${esc(a.erro)}</p>${a.execucao ? `<p><a href="${esc(a.execucao)}">Ver o registo da execução</a></p>` : ''}${blocoPdfs(a, base)}${mais}`;
     const f = a.ficheiros, nome = `auditoria-${esc(a.id)}`;
     return `${cab}${dados}
         ${a.falhadas && a.falhadas.length ? `<div class="mensagem erro"><p>Páginas não analisadas:</p><ul>${a.falhadas.map((p) => `<li>${esc(p.url)}: ${esc(p.motivo)}</li>`).join('')}</ul></div>` : ''}

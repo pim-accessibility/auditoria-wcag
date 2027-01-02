@@ -15,7 +15,7 @@ jobs:
       matrix:
         os: [ubuntu-latest]
         # «rapido» junta os ficheiros que não usam browser; os outros são um ficheiro cada
-        grupo: [rapido, motores, desempenho, cancelar, kit, interface, login, cookies, voiceover, interacao, pdfs]
+        grupo: [rapido, motores, desempenho, cancelar, kit, interface, login, cookies, voiceover, interacao, pdfs, recuperar]
         # Uma só máquina macOS corre todos os testes, e Intel: as arm64 (macos-latest) estão muitas vezes esgotadas e o GitHub cancela o trabalho
         include:
           - os: macos-15-intel
@@ -48,7 +48,26 @@ jobs:
         if: matrix.grupo == 'rapido'
       - run: node --test --test-concurrency=1 testes/*.test.js
         if: matrix.grupo == 'todos'
+      # O login abre uma janela: em Linux precisa de um ecrã, aqui simulado. Sem ele, esses testes saltavam
+      - run: xvfb-run -a node --test testes/login.test.js
+        if: matrix.grupo == 'login'
       - run: node --test "testes/$GRUPO.test.js"
-        if: matrix.grupo != 'rapido' && matrix.grupo != 'todos'
+        if: matrix.grupo != 'rapido' && matrix.grupo != 'todos' && matrix.grupo != 'login'
         env:
           GRUPO: ${{ matrix.grupo }}
+
+  # Instala como uma pessoa o faria, num Linux limpo, e faz uma auditoria a partir do atalho
+  instalar-linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        imagem: ['ubuntu:24.04', 'debian:12']
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: docker run --rm --init --shm-size=1g -v "$PWD:/origem:ro" "$IMAGEM" bash /origem/scripts/linux/provar-instalacao.sh
+        env:
+          IMAGEM: ${{ matrix.imagem }}

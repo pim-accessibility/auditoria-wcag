@@ -1,13 +1,23 @@
 'use strict';
 // Abre uma página e confirma que é mesmo o site: uma página de erro ou de bloqueio nunca pode ser auditada como se fosse o conteúdo.
 const cookies = require('./cookies');
-const BLOQUEIO_TITULO = /^(just a moment|attention required|access denied|acceso denegado|acesso negado|403 forbidden|forbidden|un momento|um momento|request rejected|bot verification|security check|are you a robot|pardon our interruption)\b/i;
+const { limparEnderecos } = require('./segredos');
+// Títulos de ecrãs de bloqueio. Os que também podem começar um título normal («Um momento para si») têm de ser o título todo, com pontuação e,
+// se houver, o nome do serviço de proteção ou do domínio a seguir a um separador («| Cloudflare»)
+const PROTECAO = '(?:.*\\b(?:cloudflare|sucuri|akamai|imperva|incapsula|ddos-guard|datadome|perimeterx)\\b.*|[\\w-]+(?:\\.[\\w-]+)*\\.[a-z]{2,})';
+const BLOQUEIO_TITULO = new RegExp(`^(?:(?:403 forbidden|request rejected|bot verification|are you a robot|pardon our interruption)\\b|(?:just a moment|un momento|um momento|attention required|access denied|acceso denegado|acesso negado|forbidden|security check)(?:,? (?:please|por favor))?[\\s.…!]*(?:[|·:–—-]\\s*${PROTECAO})?$)`, 'i');
+// Com outro nome a seguir («Access denied - Empresa»), só o título não chega: conta como bloqueio se a página quase não tiver texto
+const BLOQUEIO_DUVIDA = /^(?:just a moment|un momento|um momento|attention required|access denied|acceso denegado|acesso negado|forbidden|security check)\b/i, POUCO_TEXTO = 600;
+const quaseVazia = (page) => page.evaluate((max) => !!document.body && document.body.innerText.trim().length < max, POUCO_TEXTO).catch(() => false);
+// Tempo para a página acabar de carregar. Só os testes o mudam
+const prazos = { carga: 45000 };
 
 class ErroPagina extends Error { constructor(codigo, detalhe) { super(MOTIVOS.pt[codigo](detalhe)); this.codigo = codigo; this.detalhe = detalhe; } }
 const MOTIVOS = {
   pt: {
     http: (d) => `O servidor respondeu com o erro HTTP ${d}.`,
     bloqueio: (d) => `O site mostrou uma página de bloqueio ou de verificação («${d}») em vez do conteúdo.`,
+    interrompida: () => 'A auditoria parou antes de analisar esta página.',
     sessao: () => 'A página parece pedir o login em vez de mostrar o conteúdo: a sessão não foi aceite ou expirou.',
     tipo: (d) => `O endereço não devolve uma página HTML (${d}).`,
     ligacao: (d) => `Não foi possível abrir a página (${d}).`,
@@ -16,6 +26,7 @@ const MOTIVOS = {
   es: {
     http: (d) => `El servidor respondió con el error HTTP ${d}.`,
     bloqueio: (d) => `El sitio mostró una página de bloqueo o de verificación («${d}») en lugar del contenido.`,
+    interrompida: () => 'La auditoría se detuvo antes de analizar esta página.',
     sessao: () => 'La página parece pedir el inicio de sesión en lugar de mostrar el contenido: la sesión no se aceptó o caducó.',
     tipo: (d) => `La dirección no devuelve una página HTML (${d}).`,
     ligacao: (d) => `No se pudo abrir la página (${d}).`,
@@ -23,17 +34,19 @@ const MOTIVOS = {
   }
 };
 const motivo = (e, idioma) => (MOTIVOS[idioma][e.codigo] || MOTIVOS[idioma].analise)(e.detalhe);
-const curto = (e) => String((e && e.message) || e).split('\n')[0].replace(/^page\.goto: /, '').slice(0, 160);
+const curto = (e) => limparEnderecos(String((e && e.message) || e).split('\n')[0].replace(/^page\.goto: /, '')).slice(0, 160);
 
 // Pedidos em curso, por página; tem de começar antes da navegação. «dados»: fetch/xhr e documentos de iframes; «todos»: também imagens, estilos, letras e scripts
 const emCurso = new WeakMap();
 function vigiar(page) {
   if (emCurso.has(page)) return;
-  const s = { dados: new Set(), todos: new Set() }; emCurso.set(page, s);
+  const s = { dados: new Set(), todos: new Set(), resposta: null, semFim: false }; emCurso.set(page, s);
   page.on('request', (r) => { const t = r.resourceType(); if (/^(fetch|xhr|document)$/.test(t)) s.dados.add(r); if (/^(fetch|xhr|document|image|stylesheet|font|script)$/.test(t)) s.todos.add(r); });
   for (const ev of ['requestfinished', 'requestfailed']) page.on(ev, (r) => { s.dados.delete(r); s.todos.delete(r); });
   // Uma navegação nova abandona os pedidos da página anterior
-  page.on('request', (r) => { try { if (r.isNavigationRequest() && r.frame() === page.mainFrame()) { s.dados.clear(); s.todos.clear(); } } catch (e) { /* sem moldura */ } });
+  page.on('request', (r) => { try { if (r.isNavigationRequest() && r.frame() === page.mainFrame()) { s.dados.clear(); s.todos.clear(); s.resposta = null; } } catch (e) { /* sem moldura */ } });
+  // A resposta do documento principal: se a carga não terminar, o goto não a devolve e é preciso verificá-la na mesma
+  page.on('response', (r) => { try { const q = r.request(); if (q.isNavigationRequest() && q.frame() === page.mainFrame()) s.resposta = r; } catch (e) { /* sem moldura */ } });
 }
 
 // Relógio da página, instalado antes dos scripts dela: regista os temporizadores e os pedidos de frame que ela faz, sem lhes mudar o efeito.
@@ -221,22 +234,30 @@ async function injetarSessao(alvo, pagina) {
 async function carregar(page, pagina) {
   vigiar(page);
   if (pagina.html) { await page.setContent(pagina.html, { waitUntil: 'load' }); return estabilizar(page, pagina); }
-  const resp = await abrir(page, pagina.url), limite = await estabilizar(page, pagina);
+  const resp = await abrir(page, pagina.url), limite = limiteDe(page, await estabilizar(page, pagina));
   await conferir(page, resp, pagina); return (await cookies.tratar(page, pagina)) ? repor(page, pagina) : limite;
 }
 
 // O clique no aviso levou a outra página: volta-se à pedida, com a verificação completa
-async function repor(page, pagina) { const resp = await abrir(page, pagina.url), limite = await estabilizar(page, pagina); await conferir(page, resp, pagina); return limite; }
+async function repor(page, pagina) { const resp = await abrir(page, pagina.url), limite = limiteDe(page, await estabilizar(page, pagina)); await conferir(page, resp, pagina); return limite; }
+
+// Um só aviso por carga. O de a página não ter acabado de carregar explica os outros
+const semFim = (page) => !!(emCurso.get(page) || {}).semFim, NAO_CARREGOU = /^carga: a página não terminou de carregar/;
+// De dois avisos de carga da mesma página fica um: não ter acabado de carregar diz mais do que não ter estabilizado
+const piorCarga = (a, b) => (!a || (b && NAO_CARREGOU.test(b) && !NAO_CARREGOU.test(a)) ? b || null : a);
+const limiteDe = (page, limite) => (semFim(page) ? `carga: a página não terminou de carregar em ${prazos.carga / 1000} s; foi analisada como estava e pode faltar conteúdo` : limite);
 
 async function abrir(page, url) {
   vigiar(page);
+  const s = emCurso.get(page); s.semFim = false;
   let resp;
-  try { resp = await page.goto(url, { waitUntil: 'load', timeout: 45000 }); }
+  try { resp = await page.goto(url, { waitUntil: 'load', timeout: prazos.carga }); }
   catch (e) {
     // Sites com pedidos que nunca terminam: se o DOM já existe, a auditoria pode continuar
     if (!/Timeout/i.test(e.message)) throw new ErroPagina('ligacao', curto(e));
     const pronto = await page.evaluate(() => document.readyState !== 'loading' && !!document.body && document.body.childElementCount > 0 && location.href !== 'about:blank').catch(() => false);
-    if (!pronto) throw new ErroPagina('ligacao', 'tempo esgotado / tiempo agotado: 45 s');
+    if (!pronto) throw new ErroPagina('ligacao', `tempo esgotado / tiempo agotado: ${prazos.carga / 1000} s`);
+    s.semFim = true; resp = s.resposta;
   }
   return resp;
 }
@@ -244,7 +265,7 @@ async function abrir(page, url) {
 // Confirma que se recebeu a página e não um erro ou um ecrã de bloqueio. Vale para todas as cargas: o site pode aceitar a primeira e recusar as seguintes
 async function conferir(page, resp, pagina = {}) {
   const titulo = ((await page.title().catch(() => '')) || '').trim();
-  if (BLOQUEIO_TITULO.test(titulo) || (resp && resp.headers()['cf-mitigated'] === 'challenge')) throw new ErroPagina('bloqueio', titulo.slice(0, 80));
+  if (BLOQUEIO_TITULO.test(titulo) || (resp && resp.headers()['cf-mitigated'] === 'challenge') || (BLOQUEIO_DUVIDA.test(titulo) && await quaseVazia(page) === true)) throw new ErroPagina('bloqueio', titulo.slice(0, 80));
   if (resp && resp.status() >= 400) throw new ErroPagina('http', resp.status());
   if (await sessaoPerdida(page, pagina)) throw new ErroPagina('sessao');
   const tipo = resp ? resp.headers()['content-type'] || '' : '';
@@ -254,10 +275,10 @@ async function conferir(page, resp, pagina = {}) {
 
 // Verificação antes de qualquer motor. Devolve o endereço final, para avisar de redirecionamentos.
 async function verificar(page, pagina) {
-  const resp = await abrir(page, pagina.url); let limite = await estabilizar(page, pagina), titulo = await conferir(page, resp, pagina);
-  if (await cookies.tratar(page, pagina, { primeira: true })) { delete pagina.carga; const r = await abrir(page, pagina.url); limite = await estabilizar(page, pagina); titulo = await conferir(page, r, pagina); await cookies.tratar(page, pagina); }
+  const resp = await abrir(page, pagina.url); let limite = limiteDe(page, await estabilizar(page, pagina)), titulo = await conferir(page, resp, pagina);
+  if (await cookies.tratar(page, pagina, { primeira: true })) { delete pagina.carga; const r = await abrir(page, pagina.url); limite = limiteDe(page, await estabilizar(page, pagina)); titulo = await conferir(page, r, pagina); await cookies.tratar(page, pagina); }
   else if (pagina.cookies) delete pagina.carga; // contava também os elementos do aviso
   return { urlFinal: page.url(), titulo, limite };
 }
 
-module.exports = { FONTE_CALMA, assentar, mudarVista, abrir, carregar, estabilizar, vigiar, injetarSessao, opcoesSessao, semParametros, mesmoEndereco, desvio, conferir, verificar, motivo, ErroPagina, curto, repor };
+module.exports = { FONTE_CALMA, assentar, mudarVista, abrir, carregar, estabilizar, vigiar, injetarSessao, opcoesSessao, semParametros, mesmoEndereco, desvio, conferir, verificar, motivo, ErroPagina, curto, repor, semFim, NAO_CARREGOU, piorCarga, prazos };

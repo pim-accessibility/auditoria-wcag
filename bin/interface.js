@@ -1,9 +1,11 @@
 #!/usr/bin/env node
 'use strict';
 // Servidor da interface local (normalmente arrancado pelo launcher bin/iniciar.js)
-const { iniciar } = require('../src/interface/servidor');
+const { iniciar, PORTA, DADOS } = require('../src/interface/servidor');
+const trinco = require('../src/interface/trinco');
 
-iniciar().then(({ url, dados }) => {
+// Primeiro a pasta, depois a porta: arrumar os restos de uma utilização anterior só é seguro com a pasta reservada
+trinco.obter(DADOS, PORTA).then(iniciar).then(({ url, dados }) => {
   console.log(`Interface de auditoria em ${url} (só acessível a partir deste computador)`);
   console.log(`Auditorias guardadas em ${dados}`);
 }).catch((e) => {

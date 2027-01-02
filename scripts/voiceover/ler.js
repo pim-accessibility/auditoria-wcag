@@ -107,7 +107,7 @@ async function lerPagina({ page, voiceOver, navegar, tecla, pagina, recarregar =
     tab.push(!i && (!f || /\bMarca\b/.test(f)) ? '(anúncio não captado)' : f || '(silêncio)'); // no Chrome, a primeira frase ainda pode ser a do campo provisório
   }
   const faltam = titulos.frases.length < (ha.titulos || 0) || (ha.tab && !tab.length);
-  return { url, cortado: leitura.cortado || titulos.cortado || !tudo || !!faltam || !!pagina.avisoAberto, leitura: leitura.frases, titulos: titulos.frases, tab };
+  return { url, cortado: leitura.cortado || titulos.cortado || !tudo || !!faltam || !!pagina.avisoAberto || carregar.semFim(page), leitura: leitura.frases, titulos: titulos.frases, tab };
 }
 
 // «paginas»: [{ url, nome, login… }]. «lancar» abre o browser, à vista: o VoiceOver só lê janelas visíveis
@@ -166,4 +166,4 @@ if (require.main === module && process.argv[2] === '--ipc') {
   (async () => principal(JSON.parse(fs.readFileSync(ent, 'utf8')), browser, gravar))()
     .then(gravar, (e) => { console.error(e); gravar({ erro: curto(e), paginas: [] }); }).then(() => process.exit(0));
 }
-module.exports = { recolher, lerPagina, lerTodas, semAjuda, teclaDe, irParaConteudo, APLICACAO };
+module.exports = { HA, FIM, porFim, tirarFim, recolher, lerPagina, lerTodas, semAjuda, teclaDe, irParaConteudo, APLICACAO };

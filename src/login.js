@@ -5,6 +5,7 @@ const crypto = require('crypto');
 const readline = require('readline');
 const { chromium } = require('playwright');
 const carregar = require('./carregar');
+const { NOME_SECRETO, EM_ENDERECO } = require('./segredos');
 
 const FECHADO = 'O Chrome do login foi fechado antes de continuar. Nenhuma página foi analisada.';
 const arrancar = (chrome, headless) => chromium.launch({ headless, ...(chrome ? { executablePath: chrome } : {}) });
@@ -40,8 +41,7 @@ async function provar({ chrome, pagina, login, prazo }) {
 // As chaves que a página traz (ligações com «sesskey=», campos escondidos, o próprio cookie no endereço) não podem ir para os resultados.
 // Cada uma é trocada por uma marca própria, «…» e seis letras: chaves iguais dão a mesma marca e chaves diferentes dão marcas diferentes.
 // Assim, a consolidação continua a distinguir o que era diferente. A marca não permite recuperar a chave
-const NOME_SECRETO = '(?:[\\w.\\[\\]-]*(?:token|csrf|xsrf|nonce|sesskey|session_?id|sessid|api_?key|secret|passw(?:or)?d)|(?:[\\w.-]*[_.-])?(?:session|sid|auth|ticket|signature|otp))\\]?';
-const SECRETO = new RegExp(`^${NOME_SECRETO}$`, 'i'), EM_ENDERECO = new RegExp(`([?&;#](?:amp;)?${NOME_SECRETO}=)([^&;?#"'\\s<>]+)`, 'gi');
+const SECRETO = new RegExp(`^${NOME_SECRETO}$`, 'i');
 const VALOR = (nome) => new RegExp(`(\\s${nome}\\s*=\\s*)(?:"([^"]*)("|$)|'([^']*)('|$)|([^\\s>"']+))`, 'gi');
 const CAMPO = /<(?:input|meta)\b[^>]*/gi, OCULTO = /\stype\s*=\s*["']?(?:hidden|password)\b/i, BOTAO = /\stype\s*=\s*["']?(?:submit|button|reset|image|checkbox|radio)\b/i;
 const EM_CAMPO = VALOR('(?:value|content)'), EM_DADOS = VALOR('data-[\\w-]*(?:token|csrf|nonce|secret|session)');

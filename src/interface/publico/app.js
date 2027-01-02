@@ -31,6 +31,7 @@
     return [f && `${f.tipo === 'zip' ? 'ZIP' : f.tipo === 'html' ? 'HTML' : 'Pasta'} ${f.nome} (${f.n} ${f.n === 1 ? 'ficheiro' : 'ficheiros'})`, e.login && 'Páginas com login'].filter(Boolean).join(' · ');
   }
   const resumoCurto = (a) => `confirmados: ${(a.resumen.entradas || a.resumen.patrones).confirmado} · por confirmar: ${(a.resumen.entradas || a.resumen.patrones).validar}`;
+  const deQuantas = (r) => `${r.feitas} de ${r.total} ${r.total === 1 ? 'página' : 'páginas'}`;
   const incompleta = (a) => (a && a.resumen && a.resumen.incompleta) || null;
   // Primeiro a auditoria em curso, depois as guardadas
   function linhas() {
@@ -40,7 +41,7 @@
   }
   function desenharHistorico() {
     const l = linhas(), n = auditorias.filter((a) => a.estado !== 'em-curso').length;
-    window.Comum.tabela($('#historico'), l, n, `${n} ${n === 1 ? 'auditoria guardada' : 'auditorias guardadas'}${l.length > n ? ' e 1 em curso' : ''}, da mais recente para a mais antiga`);
+    window.Comum.tabela($('#historico'), l, auditorias.filter((a) => a.estado !== 'em-curso' && !a.ilegivel).length, `${n} ${n === 1 ? 'auditoria guardada' : 'auditorias guardadas'}${l.length > n ? ' e 1 em curso' : ''}, da mais recente para a mais antiga`);
   }
   setInterval(() => { if (!document.hidden) window.Comum.duracoes(linhas()); }, 5000);
   $('#historico').addEventListener('click', async (e) => {
@@ -52,10 +53,12 @@
   // ---------- remover auditorias guardadas
   $('#historico').addEventListener('click', (e) => {
     const b = e.target.closest('[data-remover]'); if (!b) return;
-    const alvo = (b.dataset.remover === 'todas' ? auditorias : auditorias.filter((a) => a.id === b.dataset.remover)).filter((a) => a.estado !== 'em-curso');
+    // As que não se conseguem ler podem ter trabalho por salvar: só se removem uma a uma
+    const todas = b.dataset.remover === 'todas', ficam = todas ? auditorias.filter((a) => a.ilegivel).length : 0;
+    const alvo = (todas ? auditorias.filter((a) => !a.ilegivel) : auditorias.filter((a) => a.id === b.dataset.remover)).filter((a) => a.estado !== 'em-curso');
     if (!alvo.length) { mostrarMensagem('Não é possível remover uma auditoria em curso. Espere que termine ou cancele-a.', true); return; }
     $('#t-confirmar').textContent = alvo.length === 1 ? `Remover «${alvo[0].projeto}»?` : `Remover ${alvo.length} auditorias?`;
-    $('#d-confirmar').innerHTML = '<p>Apaga do computador os relatórios, as capturas, a cópia dos ficheiros analisados e as suas anotações dos testes manuais. Não é possível recuperar.</p>';
+    $('#d-confirmar').innerHTML = `${ficam ? `<p>${ficam === 1 ? 'Fica uma auditoria que não foi possível ler. Se já não precisar dela, remova-a na linha dela.' : `Ficam ${ficam} auditorias que não foi possível ler. Se já não precisar delas, remova-as uma a uma.`}</p>` : ''}<p>Apaga do computador os relatórios, as capturas, a cópia dos ficheiros analisados e as suas anotações dos testes manuais. Não é possível recuperar.</p>`;
     $('#confirmar-sim').onclick = async () => {
       $('#confirmar').close(); let feitas = 0, erro = null;
       for (const a of alvo) { try { await api('DELETE', `/api/auditorias/${encodeURIComponent(a.id)}`); feitas++; window.Validacao.armazem.apagar(a.id).catch(() => {}); if (atual && atual.id === a.id) { atual = null; history.replaceState(null, '', '/'); $('#sec-resultado').hidden = true; $('#resultado').innerHTML = ''; } } catch (x) { erro = x.message; } }
@@ -74,10 +77,11 @@
     const base = `/historico/${encodeURIComponent(a.id)}/`, f = a.fichas.find((x) => x.idioma === lingua) || a.fichas[0], s = a.resumen, ev = a.evidencias || {};
     const linguas = ['es', 'pt'].map((l) => (l !== f.idioma && a.fichas.some((x) => x.idioma === l) ? `<button type="button" class="botao secundario pequeno" data-lingua="${l}">Ver em ${LINGUAS[l]}</button>`
       : `<button type="button" class="botao secundario pequeno" data-regenerar="${l}">${l === f.idioma && f.ficheiros.html ? 'Voltar a gerar' : 'Gerar'} em ${LINGUAS[l]}</button>`)).map((x) => `<li>${x}</li>`).join('');
-    const mais = `<details id="mais-opcoes"><summary>Mais opções</summary>
+    const rec = a.recuperavel;
+    const mais = `${rec ? `<p><button type="button" class="botao" data-recuperar>Gerar relatório com o que foi analisado (${deQuantas(rec)})</button></p>${rec.feitas < rec.total ? '<p class="ajuda">As outras páginas aparecem no relatório como não analisadas. Não repete a análise.</p>' : ''}` : ''}<details id="mais-opcoes"><summary>Mais opções</summary>
       ${s ? `<ul class="acoes">${linguas}</ul><p class="ajuda">Gerar usa os resultados guardados e a configuração atual. Não repete a análise.</p>
       <p>Por página: ${s.problemas.confirmado} confirmados, ${s.problemas.validar} por confirmar e ${s.problemas.descartado} descartados, a partir de ${s.resultadosBrutos} resultados das ferramentas. Problemas distintos descartados: ${s.patrones.descartado}.</p>` : ''}
-      ${ev.total ? `<p>Capturas guardadas: ${ev.guardadas} de ${ev.total}. Nas outras, o elemento não estava visível.</p>` : ''}
+      ${ev.total ? `<p>Capturas guardadas: ${ev.guardadas} de ${ev.total}.${ev.guardadas < ev.total ? ' O relatório diz porque faltam as outras.' : ''}</p>` : ''}
       <p>Pasta da auditoria: ${esc(a.pasta)}</p></details>`;
     $('#resultado').innerHTML = `${a.ultimaRegeneracao && a.ultimaRegeneracao.estado === 'erro' ? `<p class="mensagem erro">A última geração do relatório falhou: ${esc(a.ultimaRegeneracao.erro || '')}</p>` : ''}${window.Comum.resultado(f, { base, nota: nota(a), mais })}`;
     window.Comum.moldura($('#resultado'));
@@ -89,6 +93,12 @@
     const b = e.target.closest('[data-regenerar]'); if (!b || !atual) return;
     if (emCurso) { anunciar('Já há um trabalho em curso. Espere que termine.'); return; }
     try { await api('POST', `/api/auditorias/${encodeURIComponent(atual.id)}/regenerar`, { idioma: b.dataset.regenerar }); } catch (x) { mostrarMensagem(x.message, true); }
+  });
+
+  $('#resultado').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-recuperar]'); if (!b || !atual) return;
+    if (emCurso) { anunciar('Já há um trabalho em curso. Espere que termine.'); return; }
+    try { await api('POST', `/api/auditorias/${encodeURIComponent(atual.id)}/recuperar`); } catch (x) { mostrarMensagem(x.message, true); }
   });
 
   // ---------- progresso em direto
@@ -105,7 +115,7 @@
   function mostrarProgresso(t, focar) {
     emCurso = t;
     $('#sec-progresso').hidden = false;
-    $('#t-progresso').textContent = t.tipo === 'regenerar' ? `A regenerar os relatórios em ${LINGUAS[t.idioma]}` : `Auditoria em curso: ${t.projeto || ''}`;
+    $('#t-progresso').textContent = t.tipo === 'regenerar' ? `A regenerar os relatórios em ${LINGUAS[t.idioma]}` : t.tipo === 'recuperar' ? `A gerar o relatório com o que foi analisado: ${t.projeto || ''}` : `Auditoria em curso: ${t.projeto || ''}`;
     $('#iniciar').setAttribute('aria-disabled', 'true');
     $('#cancelar').hidden = t.tipo === 'regenerar';
     $('#barra').removeAttribute('value'); // cada trabalho começa do zero
@@ -126,9 +136,10 @@
     const noResultado = $('#resultado').contains(foco);
     const livre = !foco || foco === document.body || foco === $('#principal') || $('#sec-progresso').contains(foco);
     if (!emCurso || !emCurso.local) esconderProgresso();
-    const nome = f.tipo === 'regenerar' ? `Geração dos relatórios em ${LINGUAS[f.idioma]}` : 'Auditoria';
+    const nome = f.tipo === 'regenerar' ? `Geração dos relatórios em ${LINGUAS[f.idioma]}` : f.tipo === 'recuperar' ? 'Geração do relatório' : 'Auditoria';
+    const rec = f.tipo === 'auditoria' && f.auditoria && f.auditoria.recuperavel, guardadas = rec ? ` Pode gerar o relatório com o que foi analisado: ${deQuantas(rec)}.` : '';
     const res = f.estado === 'concluida' && f.auditoria && f.auditoria.resumen ? ` ${resumoCurto(f.auditoria)}.` : '';
-    anunciar(f.estado === 'concluida' ? `${nome} concluída${incompleta(f.auditoria) ? ', mas incompleta: parte dos testes não correu' : ''}.${res}` : f.estado === 'cancelada' ? `${nome} cancelada.` : f.estado === 'interrompida' ? `${nome} interrompida.` : `${nome} terminou com um erro.`);
+    anunciar(f.estado === 'concluida' ? `${nome} concluída${incompleta(f.auditoria) ? ', mas incompleta: parte dos testes não correu' : ''}.${res}` : `${f.estado === 'cancelada' ? `${nome} cancelada.` : f.estado === 'interrompida' ? `${nome} interrompida.` : `${nome} terminou com um erro.`}${guardadas}`);
     // Quem está a consultar outra auditoria fica onde está; a nova aparece na lista
     if (f.auditoria && !(noResultado && atual && atual.id !== f.auditoria.id)) mostrarResultado(f.auditoria, livre || noResultado, f.tipo === 'regenerar' ? f.idioma : undefined);
     else if (livre) $('#t-historico').focus();
@@ -139,7 +150,7 @@
     try {
       const a = await api('GET', `/api/auditorias/${encodeURIComponent(t.id)}`);
       if (emCurso !== t) return;
-      const estado = t.tipo === 'regenerar' ? (a.ultimaRegeneracao || {}).estado || 'erro' : a.estado;
+      const estado = t.tipo === 'regenerar' ? (a.ultimaRegeneracao || {}).estado || 'erro' : t.tipo === 'recuperar' && a.estado !== 'concluida' ? (a.ultimaRegeneracao ? 'erro' : 'cancelada') : a.estado;
       terminar({ tipo: t.tipo, idioma: t.idioma, estado, auditoria: a });
     } catch (x) { if (emCurso === t) { esconderProgresso(); anunciar('O trabalho em curso já terminou.'); carregarHistorico(); } }
   }

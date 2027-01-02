@@ -10,7 +10,7 @@ const { afirmativa } = require('./afirmativas');
 const { descrever, zona } = require('./elemento');
 const { observacoes, traduzir, limpo } = require('./observacoes');
 const { QUEM_POR_ID, TESTES, VE_SE, TEMAS, curta } = require('./fichas');
-const { limites: traduzirLimites } = require('./limites');
+const { limites: traduzirLimites, traduzir: traduzirLimite } = require('./limites');
 const { POR_ID } = require('../mapeo');
 const { textoProprio } = require('../decisao');
 const GUIA = require('../../config/guia.json');
@@ -83,8 +83,11 @@ function modelo({ datos, paginas, idioma, evidencias: ev = {} }) {
 
   // Uma captura por problema. A mesma imagem não se repete: diz-se onde está
   const usadas = new Map();
+  // Sem captura, o motivo é o do índice. Havendo vários, conta primeiro o que não diz nada sobre o elemento: a auditoria ter parado
+  const semCaptura = (ms) => (ms.some((m) => /parou antes desta captura/.test(m)) ? r.semCapturaParou : ms.length && ms.every((m) => /^elemento não visível/.test(m)) ? r.semCapturaVisivel : r.semCaptura);
   const captura = (e, id) => {
-    if ((e.principal.motivos || []).every((k) => k === 'texto-no-leido') && (e.principal.motivos || []).length) return { archivo: null, explica: r.semCaptura };
+    const motivos = e.ocs.flatMap((o) => (o.paginas || []).map((p) => ev[claveEvidencia(p, o.grupo, o.xpath)])).filter((x) => x && !x.archivo && x.motivo).map((x) => String(x.motivo));
+    if ((e.principal.motivos || []).every((k) => k === 'texto-no-leido') && (e.principal.motivos || []).length) return { archivo: null, explica: motivos.length ? semCaptura(motivos) : r.semCapturaTexto };
     let noutra = null; const ve = [...e.regras].some((x) => VE_SE.has(curta(x)));
     for (const o of e.ocs) for (const p of o.paginas || []) {
       const inteira = !/\/body\[1\]\/|>>>/.test(o.xpath || ''), reflow = e.regras.has('playwright:reflow-320'); if (inteira && !reflow) continue;
@@ -93,7 +96,7 @@ function modelo({ datos, paginas, idioma, evidencias: ev = {} }) {
       usadas.set(k, id); const vista = (reg.vista || '').replace('×', ' × ');
       return { archivo: reg.archivo, texto: r.captura(inteira ? (I ? 'página' : 'página') : elemento(e, o), nomPag(p), vista), explica: inteira ? (e.estado === 'confirmado' ? r.capturaInteiraProva : r.capturaInteira) : ve ? r.capturaProva : r.capturaLocal };
     }
-    return { archivo: null, explica: noutra || (e.ocs.every((o) => !/\/body\[1\]\/|>>>/.test(o.xpath || '')) ? r.semCapturaPagina : r.semCaptura) };
+    return { archivo: null, explica: noutra || (e.ocs.every((o) => !/\/body\[1\]\/|>>>/.test(o.xpath || '')) ? r.semCapturaPagina : semCaptura(motivos)) };
   };
 
   const testado = (e) => {
@@ -195,7 +198,7 @@ function modelo({ datos, paginas, idioma, evidencias: ev = {} }) {
   const as = [...anuncios.values()].sort((a, b) => (a.fonte === r.simulador) - (b.fonte === r.simulador) || b.n - a.n);
   const leitor = prova(r.leitor, unir(leituras.map((x) => x.pagina)), unir(leituras.filter((x) => x.cortado).map((x) => x.pagina), unir(lr.flatMap((q) => q.sem), [])),
     [...comFicha(donos), ...as.slice(0, MAX_INDICIOS).map((a) => indicio(`${a.lido ? r.indicioComTexto(descrever(a.html, idioma)) : r.indicios[a.indicio]} (${r.vezes(a.n)}; ${emPaginas([...a.paginas].sort((x, y) => x - y))})`, { fonte: a.fonte, anuncio: a.frase, ...(a.lido ? { classe: 'alarme', estado: r.estados.alarme } : {}) }))],
-    lr.length ? lr.flatMap(({ nome, dados: nv, lidas: comNvda, sem }) => [...(comNvda.length ? [r.leitorLeu(nome, comNvda.length, comNvda.reduce((n, p) => n + p.lectura.length + p.tabulacion.length, 0), comNvda.reduce((n, p) => n + [...p.lectura, ...p.tabulacion].filter((f) => f.indicio).length, 0))] : []), ...(nv.erro ? [`${r.leitorErro(nome)}: ${nv.erro}`] : []), ...nv.paginas.filter((p) => p.erro).map((p) => `${r.leitorErro(nome)}: ${nomPag(p.pagina)} (${p.erro})`), ...(sem.length ? [r.semLeitor(nome, nomes(sem))] : [])]) : [virtuais.length ? r.soSimulador : t.extra.nvn], as.length > MAX_INDICIOS ? r.maisAnuncios(as.length - MAX_INDICIOS, t.leitor.l) : null);
+    lr.length ? lr.flatMap(({ nome, dados: nv, lidas: comNvda, sem }) => [...(comNvda.length ? [r.leitorLeu(nome, comNvda.length, comNvda.reduce((n, p) => n + p.lectura.length + p.tabulacion.length, 0), comNvda.reduce((n, p) => n + [...p.lectura, ...p.tabulacion].filter((f) => f.indicio).length, 0))] : []), ...(nv.erro ? [`${r.leitorErro(nome)}: ${traduzirLimite(nv.erro, idioma)}`] : []), ...nv.paginas.filter((p) => p.erro).map((p) => `${r.leitorErro(nome)}: ${nomPag(p.pagina)} (${p.erro})`), ...(sem.length ? [r.semLeitor(nome, nomes(sem))] : [])]) : [virtuais.length ? r.soSimulador : t.extra.nvn], as.length > MAX_INDICIOS ? r.maisAnuncios(as.length - MAX_INDICIOS, t.leitor.l) : null);
 
   // ---------- critérios: os 55, cada um num só estado
   const fichasDe = (id) => problemas.filter((p) => p.idsCriterios.includes(id));
@@ -214,7 +217,7 @@ function modelo({ datos, paginas, idioma, evidencias: ev = {} }) {
   const naPagina = (l, i) => l.flatMap((p) => p.e.gs.filter((g) => g.paginas.includes(i)).map((g) => g.id)), linhaPagina = (nome, i) => ({ nome, confirmados: naPagina(confirmados, i), validar: naPagina(validar, i), alarmes: naPagina(alarmes, i) });
   const porPagina = analisadas.map((i) => linhaPagina(nomPag(i), i)); if (problemas.some((p) => p.paginas.includes(null))) porPagina.push(linhaPagina(r.entrePaginas, null));
   // Limites: iguais em várias páginas dizem-se uma vez
-  const limites = traduzirLimites((datos.avisosPagina || []).flatMap((a) => (a.limites || []).map((x) => ({ pagina: a.pagina, texto: x }))), idioma).map((l) => ({ onde: emPaginas(l.paginas), texto: l.texto }));
+  const limites = traduzirLimites([...(datos.avisosPagina || []).flatMap((a) => (a.limites || []).map((x) => ({ pagina: a.pagina, texto: x }))), ...(datos.limitesGenerales || []).map((x) => ({ pagina: null, texto: x }))], idioma).map((l) => ({ onde: emPaginas(l.paginas), texto: l.texto }));
 
   // ---------- conclusão
   const C = r.conclusao, nPag = analisadas.length, incompleta = !!datos.resumen.incompleta;

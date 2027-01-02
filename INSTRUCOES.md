@@ -8,7 +8,40 @@
 
 Em **macOS antigo** (por exemplo, macOS 13), instale primeiro o **Google Chrome**: a ferramenta usa-o em vez do Chromium, que já não se instala nesses sistemas.
 
-No fim aparece o atalho **Auditoria WCAG** no ambiente de trabalho. Não volta a precisar do terminal.
+No fim aparece o atalho **Auditoria WCAG** no ambiente de trabalho. Só volta a precisar do terminal para atualizar.
+
+Em **Linux**, siga antes os passos seguintes.
+
+## Instalar em Linux
+
+1. **Abra o Terminal** (procure «Terminal» no menu de aplicações), escreva `node --version` e carregue em Enter.
+   - Se aparecer `v20` ou um número maior, passe ao passo 2.
+   - Se não, abra [nodejs.org/en/download](https://nodejs.org/en/download), escolha **Linux**, uma versão **LTS** e **nvm**, e copie para o Terminal os comandos que a página mostra. Feche o Terminal, abra-o outra vez e confirme com `node --version`.
+2. **Transfira a ferramenta:** na página do projeto no GitHub, carregue em **Code › Download ZIP**. Descompacte o ZIP num sítio fixo, por exemplo em Documentos. Não mude a pasta de sítio depois de instalar.
+3. **Abra um terminal dentro dessa pasta:** no gestor de ficheiros, carregue na pasta com o botão direito do rato e escolha **Abrir no Terminal**.
+4. Escreva `npm run instalar` e espere. Demora alguns minutos.
+5. **Se disser que faltam bibliotecas do sistema**, escreva `npx playwright install-deps chromium`. O sistema pede a palavra-passe de administrador, que não se vê enquanto a escreve. No fim, volte a escrever `npm run instalar`. Este comando serve para Ubuntu, Debian e semelhantes. Noutro Linux, instale o [Google Chrome](https://www.google.com/chrome/) e repita `npm run instalar`.
+6. **Abra a ferramenta:** procure **Auditoria WCAG** no menu de aplicações.
+
+Se também houver um atalho no ambiente de trabalho e ele não abrir, carregue nele com o botão direito do rato e escolha **Permitir executar** (**Allow Launching**). Só é preciso uma vez.
+
+Em Linux não há NVDA nem VoiceOver: para ler as páginas com eles, use a página do GitHub. O resto funciona da mesma maneira.
+
+## Atualizar
+
+Em todos os sistemas:
+
+1. Feche a ferramenta com o botão **Fechar a ferramenta**.
+2. Mude o nome da pasta antiga, por exemplo para `auditoria-wcag-antiga`.
+3. Ponha a pasta da versão nova no mesmo sítio e com o nome que a antiga tinha.
+4. Abra um terminal dentro dela e escreva `npm run instalar`.
+5. Abra a ferramenta pelo atalho. Quando confirmar que funciona, pode apagar a pasta antiga.
+
+As suas auditorias continuam lá: ficam na pasta `Auditorias-WCAG`, à parte. Em Mac, se usa o VoiceOver, escreva também `npm run preparar-voiceover`.
+
+## Confirmar que está tudo bem
+
+Num terminal, na pasta da ferramenta, escreva `npm run verificar`. Não muda nada. Cada linha começa por **OK**, **AVISO** (funciona, com limites) ou **FALTA** (é preciso resolver) e diz o que fazer.
 
 ## Abrir
 
@@ -73,16 +106,24 @@ As suas decisões nos testes manuais ficam ligadas a cada problema e mantêm-se 
 
 Cada auditoria fica numa pasta própria em `Auditorias-WCAG`, na sua pasta pessoal. Lá estão os ficheiros analisados, os resultados, as capturas de ecrã e os relatórios.
 
+## Se a auditoria parar a meio
+
+As páginas já analisadas ficam guardadas, mesmo que cancele ou que o computador se desligue. Abra a auditoria na lista e carregue em **Gerar relatório com o que foi analisado**. As outras páginas aparecem como não analisadas e o relatório diz que está incompleto. Para as analisar, faça outra auditoria só com elas.
+
 ## Fechar
 
 Botão **Fechar a ferramenta**, no topo da página.
 
 ## Se algo falhar
 
+- **Não sabe o que falhou:** escreva `npm run verificar` num terminal, na pasta da ferramenta.
 - **O atalho não abre nada:** veja o ficheiro `Auditorias-WCAG/interface.log`.
+- **Atualizou o Node.js e o atalho deixou de abrir:** escreva `npm run atalho` num terminal, na pasta da ferramenta.
+- **A ferramenta abriu, mas o browser não:** escreva `http://127.0.0.1:4787/` no browser.
+- **Aviso de que a ferramenta não responde:** espere um minuto e volte a tentar. Se continuar, reinicie o computador.
 - **Aviso de porta ocupada:** outro programa está a usar a porta 4787. Feche-o e volte a tentar.
 - **«Auditoria incompleta»:** uma página não abriu ou uma parte, por exemplo o QualWeb, falhou. Podem faltar problemas: repita a auditoria.
-- **A instalação para sem browser:** instale o Google Chrome e volte a correr `npm run instalar`.
+- **A instalação diz que nenhum browser abre:** siga o que ela indica. Em geral, basta instalar o Google Chrome e voltar a correr `npm run instalar`.
 - **Uma auditoria termina com erro:** a mensagem aparece no resultado. O registo completo está em `auditoria.log`, na pasta dessa auditoria.
 
 A ferramenta nunca declara um critério como conforme. A validação final é sempre do auditor.

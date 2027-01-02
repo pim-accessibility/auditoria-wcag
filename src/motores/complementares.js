@@ -77,7 +77,7 @@ window.__u = {
     return out; }
 };`;
 
-const MAX_OYENTES = 1500, MAX_HOVER = 5000;
+const MAX_OYENTES = 1500, MAX_HOVER = 5000, MAX_NAV = 200;
 async function oyentes(ctx, page) {
   const cdp = await ctx.newCDPSession(page);
   const de = async (expr, prof) => { const o = await cdp.send('Runtime.evaluate', { expression: expr }); return (await cdp.send('DOMDebugger.getEventListeners', { objectId: o.result.objectId, ...(prof ? { depth: -1, pierce: true } : {}) })).listeners; };
@@ -132,7 +132,7 @@ async function percorrerTeclado(abrir, pagina, viewport) {
  * ({ p, saltos | erro }, null ou uma Promise); sem ele, faz-se aqui. A ampliação só entra na fila quando «depois» terminar. Seja qual for a ordem de chegada, os resultados juntam-se pela ordem das etapas.
  */
 async function analizar({ abrir, pagina, viewport, r, ej: ejFora, avisos: avisosFora, limites: limitesFora = avisosFora, correr = limitador(1), recorrido = null, depois = null }) {
-  const out = { teclado: null, escala: null, navegacion: null, capturas: [] };
+  const out = { teclado: null, escala: null, navegacion: null, lengua: null, capturas: [] };
   // Uma etapa que não chega ao fim deixa um aviso e não perde as outras
   const salvar = (nombre, x) => x.catch((e) => { const c = caderno(r); c.avisos.push(`${nombre}: ${curto(e)}`); return c; });
   const interacao = Promise.resolve(depois).then(() => interagir({ abrir, pagina, viewport, util: UTIL, oyentes, correr }, () => ({ ...caderno(r), r }))); // é a mais longa: pede lugar antes da ampliação
@@ -151,8 +151,8 @@ async function analizar({ abrir, pagina, viewport, r, ej: ejFora, avisos: avisos
 function caderno(r) {
   const res = [], ejs = [], avisos = [], limites = [], ej = (...x) => { ejs.push(x); };
   const paso = async (nombre, fn) => { try { return await fn(); } catch (e) { const a = `${nombre}: ${String(e.message).split('\n')[0].slice(0, 120)}`; if (!avisos.includes(a)) avisos.push(a); return null; } };
-  const anotar = (regla, items, mensaje, max = 25) => { for (const i of items.slice(0, max)) res.push(r(regla, { veredicto: i.veredicto || 'revisar', ...(i.probable ? { probable: true } : {}), mensaje: typeof mensaje === 'function' ? mensaje(i) : mensaje, elemento: { xpath: i.xpath, html: i.html } })); };
-  const decidir = (regla, items, mensaje, hayContenido = true, n = {}) => { anotar(regla, items, mensaje); if (items.length > 25) limites.push(`${regla}: só se listam os primeiros 25 de ${items.length} casos`); ej(regla, items.some((i) => i.veredicto === 'fallo') ? 'failed' : items.length || n.truncado ? 'warning' : hayContenido ? 'passed' : 'inapplicable', { candidatos: items.length, ...n }); };
+  const anotar = (regla, items, mensaje, max = 25) => { for (const i of items.slice(0, max)) res.push(r(regla, { veredicto: i.veredicto || 'revisar', ...(i.probable ? { probable: true } : {}), mensaje: typeof mensaje === 'function' ? mensaje(i) : mensaje, elemento: { xpath: i.xpath, html: i.html } })); if (items.length > max) limites.push(`${regla}: só se listam os primeiros ${max} de ${items.length} casos`); };
+  const decidir = (regla, items, mensaje, hayContenido = true, n = {}) => { anotar(regla, items, mensaje); ej(regla, items.some((i) => i.veredicto === 'fallo') ? 'failed' : items.length || n.truncado ? 'warning' : hayContenido ? 'passed' : 'inapplicable', { candidatos: items.length, ...n }); };
 
   return { res, ejs, avisos, limites, ej, paso, anotar, decidir };
 }
@@ -192,7 +192,7 @@ async function etapaPagina({ abrir, pagina, viewport, r, out }) {
           auto: todo(media.filter((m) => m.autoplay && !m.muted)), sens: todo(vis('body *').filter((e) => sens.test(textoPropio(e)))), orden: todo(orden), campos: campos.length, flojos, mov: todo(mov),
           imagenes: vis('img,svg,canvas,[role=img]').length, formas, gen: todo([...titulos, ...etiquetas].filter((e) => gen.test(u.nombre(e)))), titulos: titulos.length + etiquetas.length,
           formulario: campos.filter((e) => e.type !== 'search' && !e.closest('[role=search],search')).length,
-          nav: [...document.querySelectorAll('nav a[href],[role=navigation] a[href],header a[href]')].map((a) => ({ n: u.nombre(a), h: a.href.split('#')[0] })).filter((a) => a.n && /^https?:/.test(a.h)).slice(0, 200)
+          nav: [...document.querySelectorAll('nav a[href],[role=navigation] a[href],header a[href]')].map((a) => ({ n: u.nombre(a), h: a.href.split('#')[0] })).filter((a) => a.n && /^https?:/.test(a.h)), lengua: document.documentElement.lang || ''
         };
       });
       const m = c.media, todos = [...m.v, ...m.ext];
@@ -212,7 +212,8 @@ async function etapaPagina({ abrir, pagina, viewport, r, out }) {
       decidir('encabezado-generico', c.gen, 'El texto no describe el tema o la finalidad.', c.titulos > 0, { revisados: c.titulos });
       ej('formulario', c.formulario ? 'warning' : 'inapplicable', { campos: c.formulario });
       ej('mensajes-estado', 'warning', {});
-      out.navegacion = c.nav;
+      if (c.nav.length > MAX_NAV) limites.push(`navegação: só se compararam as primeiras ${MAX_NAV} de ${c.nav.length} ligações dos menus`);
+      out.navegacion = c.nav.slice(0, MAX_NAV); out.lengua = c.lengua;
     });
 
     await paso('eventos', async () => {

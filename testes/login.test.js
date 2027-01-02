@@ -145,3 +145,8 @@ test('auditoria completa com login: usa a sessão, não a grava e não a deixa n
   const tudo = []; const ver = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) e.isDirectory() ? ver(path.join(d, e.name)) : tudo.push(path.join(d, e.name)); }; ver(saida);
   for (const s of [SEGREDO, LOCAL, SEPARADOR, SENHA, 'chave998877', 'oculto-5566']) { assert.ok(!texto.includes(s)); for (const x of tudo) assert.ok(!fs.readFileSync(x).includes(s), `${s} em ${x}`); }
 });
+
+test('testes.yml: o grupo login corre com ecrã em Linux, para não saltar os testes que abrem janelas', () => {
+  const y = fs.readFileSync(path.join(__dirname, '..', '.github/workflows/testes.yml'), 'utf8');
+  assert.match(y, /run: xvfb-run -a node --test testes\/login\.test\.js\n\s+if: matrix\.grupo == 'login'/);
+});

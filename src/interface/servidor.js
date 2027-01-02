@@ -11,6 +11,8 @@ const JSZip = require('jszip');
 const FicheiroHtml = require('../../site/ficheiro-html');
 const voiceover = require('../motores/voiceover');
 const { motivo } = require('../carregar');
+const { gravar } = require('../gravar');
+const { limparEnderecos } = require('../segredos');
 
 const RAIZ = path.join(__dirname, '..', '..');
 const AUDITAR = path.join(RAIZ, 'bin', 'auditar.js');
@@ -24,7 +26,9 @@ const SUBIDAS = path.join(DADOS, '.subidas');
 const LIMITE_FICHEIRO = 400 * 1024 * 1024;
 const HOSTS = new Set([`127.0.0.1:${PORTA}`, `localhost:${PORTA}`]);
 
-fs.mkdirSync(SUBIDAS, { recursive: true });
+// Os relatórios podem ter dados de clientes: as pastas que a ferramenta cria são só desta pessoa (em Windows, o modo não conta). As que já existem ficam como estão
+const PRIVADA = { recursive: true, mode: 0o700 };
+fs.mkdirSync(SUBIDAS, PRIVADA);
 
 // ---------- utilitários
 const json = (res, codigo, obj) => { res.writeHead(codigo, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
@@ -61,21 +65,38 @@ function relatorios(dir) {
 function ficha(meta, r, rel, idioma) {
   const e = meta.entrada || {}, f = rel[idioma] || {}, feita = meta.estado === 'concluida', local = (u) => !u || /^https?:\/\/(127\.0\.0\.1|localhost)[:/]/.test(u);
   const paginas = (r && r.paginas) || [], nome = (p) => (local(p.url) ? p.nombre : p.url);
-  const erros = { cancelada: 'Foi cancelada.', interrompida: 'Foi interrompida antes de acabar. Inicie-a de novo.' };
+  const rec = meta.recuperavel, guardadas = rec ? ` ${rec.feitas === 1 && rec.total === 1 ? 'A página analisada ficou guardada' : `Ficaram guardadas ${rec.feitas} de ${rec.total} páginas analisadas`}: pode gerar o relatório com o que foi analisado.` : '';
+  const erros = { cancelada: `Foi cancelada.${guardadas}`, interrompida: `Foi interrompida antes de acabar.${guardadas || ' Inicie-a de novo.'}` };
   // O relatório do auditor existe desde a 0.12.0: nas anteriores não falta
   const v = String(meta.versao || '').split('.').map(Number), esperados = ['pdf', 'xlsx', ...(v[0] > 0 || v[1] >= 12 ? ['auditor'] : [])];
   return {
     id: meta.id, projeto: meta.projeto, inicio: meta.criada, criada: meta.terminada || meta.criada, terminada: meta.terminada, idioma, estado: feita && !r ? 'erro' : meta.estado,
-    erro: erros[meta.estado] || (feita && !r ? 'Os resultados já não estão na pasta da auditoria.' : meta.erro || ''),
+    erro: erros[meta.estado] || (feita && !r ? 'Os resultados já não estão na pasta da auditoria.' : meta.erro ? (guardadas ? `${meta.erro.replace(/[\s.]*$/, '.')}${guardadas}` : meta.erro) : ''),
     urls: paginas.length ? paginas.map(nome) : [...(e.urls || []), ...(e.ficheiros ? [e.ficheiros.nome] : [])],
     resumen: r ? r.resumen : null, falhadas: paginas.filter((p) => p.falha).map((p) => ({ url: nome(p), motivo: p.falha.codigo ? motivo(p.falha, 'pt') : String(p.falha) })),
     ficheiros: { ...f, zip: 'relatorio.zip' }, emFalta: feita && f.html ? esperados.filter((x) => !f[x]) : []
   };
 }
+// Uma auditoria que não chegou ao fim pode ter páginas já analisadas: { feitas, total }. O ficheiro pode ser grande: só se volta a ler se mudar
+const parciais = new Map();
+function recuperavel(dir, meta) {
+  if (!['cancelada', 'interrompida', 'erro'].includes(meta.estado)) return null;
+  const f = path.join(dir, 'parcial.json'); let s; try { s = fs.statSync(f); } catch (e) { parciais.delete(f); return null; }
+  const k = `${s.mtimeMs}|${s.size}`, antes = parciais.get(f); if (antes && antes.k === k) return antes.r;
+  const l = lerJson(f), r = l && Array.isArray(l.porPagina) && Array.isArray(l.paginas) && l.porPagina.length ? { feitas: l.porPagina.length, total: l.paginas.length } : null;
+  parciais.set(f, { k, r }); return r;
+}
+function ilegivel(id, dir) {
+  let criada = ''; try { criada = fs.statSync(path.join(dir, 'auditoria.json')).mtime.toISOString(); } catch (e) { /* sem data */ }
+  const meta = { id, projeto: id, criada, estado: 'ilegivel', ilegivel: true, idioma: 'pt', erro: `Não foi possível ler os dados desta auditoria. Os ficheiros continuam na pasta ${dir}.` };
+  return { ...meta, pasta: dir, relatorios: {}, resumen: null, evidencias: { guardadas: 0, total: 0 }, fichas: [{ ...ficha(meta, null, {}, 'pt'), ficheiros: {}, ilegivel: true, manuais: false }] };
+}
 function auditoria(id) {
   const dir = path.join(DADOS, id);
-  const meta = lerJson(path.join(dir, 'auditoria.json'));
-  if (!meta) return null;
+  const lida = lerJson(path.join(dir, 'auditoria.json'));
+  // Estragado ou de outra coisa: a pasta aparece na lista, para não parecer que se perdeu, mas sem nada que se possa fazer com ela
+  if (!lida || typeof lida !== 'object' || Array.isArray(lida)) return fs.existsSync(path.join(dir, 'auditoria.json')) ? ilegivel(id, dir) : null;
+  const meta = { ...lida, id, recuperavel: recuperavel(dir, lida) };
   const r = lerJson(path.join(dir, 'resultados.json'));
   const ev = lerJson(path.join(dir, 'evidencias', 'indice.json'), {}), rel = relatorios(dir), linguas = [...new Set([meta.idioma, 'es', 'pt'])].filter((l) => (rel[l] || {}).html);
   return {
@@ -93,7 +114,7 @@ function historico() {
 function gravarMeta(id, mudancas) {
   const f = path.join(DADOS, id, 'auditoria.json');
   const m = { ...(lerJson(f) || {}), ...mudancas };
-  fs.writeFileSync(f, JSON.stringify(m, null, 1));
+  gravar(f, JSON.stringify(m, null, 1));
   return m;
 }
 // Restos de uma utilização anterior: auditorias a meio (por exemplo, computador desligado) e carregamentos por usar.
@@ -122,16 +143,17 @@ function executar(t, { id, tipo, idioma, projeto, args }) {
   const dir = path.join(DADOS, id);
   const log = fs.createWriteStream(path.join(dir, 'auditoria.log'), { flags: 'a' });
   log.on('error', () => {}); // a pasta pode ter sido apagada à mão
-  log.write(`\n=== ${new Date().toISOString()} · ${tipo} · node bin/auditar.js ${args.map((a, i) => (args[i - 1] === '--login' ? a.split(/[?#]/)[0] : a)).join(' ')}\n`);
+  log.write(`\n=== ${new Date().toISOString()} · ${tipo} · node bin/auditar.js ${args.map((a, i) => limparEnderecos(args[i - 1] === '--login' ? a.split(/[?#]/)[0] : a)).join(' ')}\n`);
   const filho = spawn(process.execPath, [AUDITAR, ...args], { cwd: RAIZ, env: { ...process.env, AUDITAR_PROGRESO: '1' }, windowsHide: true });
   Object.assign(t, { id, tipo, idioma, projeto, filho });
   emitir('estado', resumoTrabalho());
   filho.stdin.on('error', () => {}); // o processo pode sair antes de ler
-  let resto = '';
-  const tratar = (texto) => {
-    resto += texto;
-    const partes = resto.split(/\r?\n/); resto = partes.pop();
-    for (const l of partes) {
+  // Cada canal tem o seu resto: uma linha a meio num não se cola à do outro
+  const restos = { out: '', err: '' };
+  const tratar = (canal, texto) => {
+    const partes = (restos[canal] + texto).split(/\r?\n/); restos[canal] = partes.pop();
+    for (const crua of partes) {
+      const l = crua.startsWith('@@PROGRESO ') ? crua : limparEnderecos(crua); // as linhas vão para o registo
       if (l.startsWith('@@PROGRESO ')) {
         try { t.progresso = JSON.parse(l.slice(11)); t.paginas = Progresso.paginasDe(t.progresso) || t.paginas; emitir('progresso', t.progresso); } catch (e) { /* linha incompleta */ }
       } else if (l.trim()) {
@@ -140,17 +162,21 @@ function executar(t, { id, tipo, idioma, projeto, args }) {
       }
     }
   };
-  filho.stdout.on('data', (d) => tratar(d.toString()));
-  filho.stderr.on('data', (d) => tratar(d.toString()));
-  filho.on('error', (e) => tratar(`Erro: ${e.message}\n`));
+  // setEncoding: um carácter partido entre dois blocos não se estraga
+  for (const [canal, s] of [['out', filho.stdout], ['err', filho.stderr]]) { s.setEncoding('utf8'); s.on('data', (d) => tratar(canal, d)); }
+  filho.on('error', (e) => tratar('err', `Erro: ${e.message}\n`));
   filho.on('close', (codigo) => {
-    if (resto.trim()) tratar('\n');
+    for (const canal of ['out', 'err']) if (restos[canal].trim()) tratar(canal, '\n');
     const cancelado = t.cancelado;
     const estado = cancelado ? 'cancelada' : codigo === 0 ? 'concluida' : 'erro';
     const ultimo = t.linhas.filter((l) => /Erro/.test(l)).pop() || t.linhas[t.linhas.length - 1] || '';
     try {
       if (tipo === 'auditoria') gravarMeta(id, { estado, terminada: new Date().toISOString(), erro: estado === 'erro' ? ultimo : undefined });
-      else gravarMeta(id, { ultimaRegeneracao: { idioma, estado, data: new Date().toISOString(), erro: estado === 'erro' ? ultimo : undefined } });
+      else if (tipo === 'recuperar') {
+        // Se correu bem, passa a ser uma auditoria como as outras; o resumo dos resultados diz que está incompleta. Se não, continua como estava
+        if (estado === 'concluida') gravarMeta(id, { estado, recuperada: true, terminada: new Date().toISOString(), erro: undefined, ultimaRegeneracao: undefined });
+        else if (estado === 'erro') gravarMeta(id, { ultimaRegeneracao: { idioma, estado, data: new Date().toISOString(), erro: ultimo } });
+      } else gravarMeta(id, { ultimaRegeneracao: { idioma, estado, data: new Date().toISOString(), erro: estado === 'erro' ? ultimo : undefined } });
     } catch (e) { console.error(`Não foi possível gravar o estado de ${id}: ${e.message}`); }
     log.end(`=== fim: ${estado} (código ${codigo})\n`);
     t.estado = estado;
@@ -245,7 +271,7 @@ async function novaAuditoria(corpo, t) {
   const carimbo = `${agora.getFullYear()}-${String(agora.getMonth() + 1).padStart(2, '0')}-${String(agora.getDate()).padStart(2, '0')}_${String(agora.getHours()).padStart(2, '0')}${String(agora.getMinutes()).padStart(2, '0')}`;
   let id = `${carimbo}_${slug(projeto)}`; for (let k = 2; fs.existsSync(path.join(DADOS, id)); k++) id = `${carimbo}_${slug(projeto)}-${k}`;
   const dir = path.join(DADOS, id);
-  fs.mkdirSync(dir, { recursive: true });
+  fs.mkdirSync(dir, PRIVADA);
 
   const args = [];
   const entrada = { urls, ficheiros: null, ...(comLogin ? { login: true } : {}) };
@@ -335,7 +361,7 @@ async function tratar(req, res) {
 
   if (req.method === 'POST' && p === '/api/subidas') {
     const id = crypto.randomBytes(9).toString('hex');
-    fs.mkdirSync(path.join(SUBIDAS, id), { recursive: true });
+    fs.mkdirSync(path.join(SUBIDAS, id), PRIVADA);
     return json(res, 200, { id });
   }
   let m = /^\/api\/subidas\/([a-f0-9]{18})\/ficheiro$/.exec(p);
@@ -374,12 +400,25 @@ async function tratar(req, res) {
     if (trabalho) return erro(res, 409, 'Já há um trabalho em curso. Espere que termine.');
     const a = idValido(m[1]) && auditoria(m[1]);
     if (!a) return erro(res, 404, 'Auditoria não encontrada.');
+    if (a.ilegivel) return erro(res, 400, 'Não foi possível ler os dados desta auditoria.');
     if (!fs.existsSync(path.join(a.pasta, 'brutos.json'))) return erro(res, 400, 'Esta auditoria não tem resultados brutos para regenerar.');
     const corpo = JSON.parse((await lerCorpo(req)).toString('utf8') || '{}');
     const idioma = corpo.idioma === 'pt' ? 'pt' : 'es';
     const t = reservar({ id: a.id, tipo: 'regenerar', idioma, projeto: a.projeto });
     if (!t) return erro(res, 409, 'Já há um trabalho em curso. Espere que termine.');
     try { executar(t, { id: a.id, tipo: 'regenerar', idioma, projeto: a.projeto, args: ['--regenerar', path.join(a.pasta, 'resultados.json'), '--idioma', idioma] }); } catch (e) { libertar(t); throw e; }
+    return json(res, 200, { id: a.id });
+  }
+  // Gerar o relatório de uma auditoria que não chegou ao fim, com as páginas já analisadas
+  m = /^\/api\/auditorias\/([^/]+)\/recuperar$/.exec(p);
+  if (m && req.method === 'POST') {
+    if (trabalho) return erro(res, 409, 'Já há um trabalho em curso. Espere que termine.');
+    const a = idValido(m[1]) && auditoria(m[1]);
+    if (!a) return erro(res, 404, 'Auditoria não encontrada.');
+    if (!a.recuperavel) return erro(res, 400, 'Esta auditoria não tem páginas analisadas para recuperar.');
+    const idioma = a.idioma === 'pt' ? 'pt' : 'es', t = reservar({ id: a.id, tipo: 'recuperar', idioma, projeto: a.projeto });
+    if (!t) return erro(res, 409, 'Já há um trabalho em curso. Espere que termine.');
+    try { executar(t, { id: a.id, tipo: 'recuperar', idioma, projeto: a.projeto, args: ['--recuperar', a.pasta, '--idioma', idioma] }); } catch (e) { libertar(t); throw e; }
     return json(res, 200, { id: a.id });
   }
   // «Já entrei»: a auditoria está à espera do login na janela do Chrome
