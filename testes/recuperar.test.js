@@ -67,8 +67,35 @@ test('recuperações seguidas: as capturas que já existiam nunca se perdem, mes
     fs.writeFileSync(path.join(dir, 'parcial.json'), parcial); await correr(); const i = ler(dir, 'evidencias', 'indice.json');
     assert.strictEqual(i[claves[0]].archivo, JPG, `recuperação ${vez}`); assert.strictEqual(i[claves[1]].archivo, null); assert.strictEqual(fs.readFileSync(path.join(dir, JPG), 'utf8'), 'imagem da área privada'); assert.ok(fs.readFileSync(path.join(dir, 'informe-pt.html'), 'utf8').includes(JPG));
   }
+  // O motivo que já se sabia também se conserva
+  const indice = path.join(dir, 'evidencias', 'indice.json'), repor = (brutos, mais = {}) => { fs.writeFileSync(path.join(dir, 'parcial.json'), JSON.stringify({ ...JSON.parse(parcial), ...mais })); fs.writeFileSync(path.join(dir, 'brutos.json'), JSON.stringify({ porPagina, nvda: null, voiceover: null, ...brutos })); };
+  const comMotivo = () => fs.writeFileSync(indice, JSON.stringify({ [claves[0]]: { pagina: 0, archivo: JPG }, [claves[1]]: { pagina: 0, archivo: null, motivo: 'elemento não visível' } }));
+  for (const vez of [1, 2]) { if (vez === 1) comMotivo(); repor({ fecha }); await correr(); assert.strictEqual(ler(indice)[claves[1]].motivo, 'elemento não visível', `motivo, recuperação ${vez}`); }
+  // No mesmo minuto, é o identificador que diz de quem é; brutos.json sem ele ainda se reconhece pela data
+  for (const [brutos, nossa] of [[{ id: 'a', fecha }, true], [{ fecha }, true], [{ id: 'b', fecha }, false]]) { comMotivo(); repor(brutos, { id: 'a' }); await correr(); assert.strictEqual(ler(indice)[claves[0]].archivo, nossa ? JPG : null, JSON.stringify(brutos)); assert.strictEqual(ler(dir, 'brutos.json').id, 'a'); }
+  // Também sem capturas: o índice de outra auditoria não fica a parecer desta
+  comMotivo(); repor({ id: 'b', fecha }, { id: 'a', semEvidencias: true }); await correr(); assert.deepStrictEqual(ler(indice), {}); assert.ok(!fs.readFileSync(path.join(dir, 'informe-pt.html'), 'utf8').includes(JPG)); assert.ok(fs.existsSync(path.join(dir, JPG)), 'a imagem não se apaga');
   // O índice de outra auditoria na mesma pasta não passa por ser desta
   fs.writeFileSync(path.join(dir, 'parcial.json'), parcial); fs.writeFileSync(path.join(dir, 'brutos.json'), JSON.stringify({ fecha: '2020-01-01 10:00', porPagina })); await correr(); assert.ok(Object.values(ler(dir, 'evidencias', 'indice.json')).every((x) => x.archivo === null));
+});
+test('morta a meio das capturas: as já feitas ficam no índice e no relatório, e as outras dizem que a auditoria parou', { skip: WIN, timeout: 240000 }, async () => {
+  // Durante as capturas, a segunda página deixa de responder: a primeira acaba e a auditoria está de certeza a meio
+  const dir = path.join(tmp, 'meio-capturas'), brutos = path.join(dir, 'brutos.json'), IND = path.join(dir, 'evidencias', 'indice.json'), CORPO = { '/1': '<img src="data:," width="40" height="40">', '/2': '<p><input type="text"></p>' }; let pedidos = 0, out = '', f = null;
+  const srv = http.createServer((q, r) => { pedidos++; if (q.url === '/2' && fs.existsSync(brutos)) return; r.writeHead(200, { 'content-type': 'text/html' }).end(doc(CORPO[q.url] || '')); }), base = await ouvir(srv);
+  const lancar = (...a) => { out = ''; f = spawn(process.execPath, [CLI, ...a, ...(chrome ? ['--chrome', chrome] : [])]); for (const s of [f.stdout, f.stderr]) s.on('data', (d) => { out += d; }); };
+  const indice = () => { try { return Object.values(ler(IND)); } catch (e) { return []; } };
+  try {
+    lancar('--url', `${base}/1`, '--url', `${base}/2`, '--idioma', 'pt', '--projeto', 'Teste', '--paralelo', '2', '--sem-leitor', '--formatos', 'html', '--saida', dir);
+    await ate(() => fs.existsSync(brutos) || f.exitCode !== null, 150000, () => `não consolidou: ${out}`);
+    await ate(() => indice().some((x) => x.pagina === 0 && x.archivo), 25000, 'as capturas da primeira página não ficaram no índice'); f.kill('SIGKILL'); await fim(f);
+    const meio = indice(), feitas = meio.filter((x) => x.archivo).map((x) => x.archivo).sort(); assert.ok(meio.some((x) => x.pagina === 1)); for (const x of meio.filter((y) => y.pagina === 1)) { assert.strictEqual(x.archivo, null); assert.match(x.motivo, /parou antes desta captura/); }
+    const parcial = ler(dir, 'parcial.json'); assert.ok(parcial.id); assert.strictEqual(ler(brutos).id, parcial.id);
+    // Como se as duas páginas fossem com login: já não se podem abrir
+    fs.writeFileSync(path.join(dir, 'parcial.json'), JSON.stringify({ ...parcial, semCapturas: [0, 1] })); const bytes = feitas.map((x) => fs.readFileSync(path.join(dir, x), 'base64')); pedidos = 0;
+    lancar('--recuperar', dir, '--formatos', 'html'); assert.strictEqual(await fim(f), 0, out); assert.strictEqual(pedidos, 0, 'nenhuma página se voltou a abrir');
+    assert.deepStrictEqual(indice().filter((x) => x.archivo).map((x) => x.archivo).sort(), feitas); assert.deepStrictEqual(feitas.map((x) => fs.readFileSync(path.join(dir, x), 'base64')), bytes);
+    const h = fs.readFileSync(path.join(dir, 'informe-pt.html'), 'utf8'); assert.ok(feitas.some((x) => h.includes(`<img src="${x}"`)), 'a captura está no relatório'); assert.match(h, /Sem captura: a auditoria parou antes desta captura\./); assert.doesNotMatch(h, /o elemento não estava visível/);
+  } finally { if (f) f.kill('SIGKILL'); srv.closeAllConnections(); srv.close(); }
 });
 test('parou antes de consolidar: a leitura pedida com --nvda entra na recuperação; se o ficheiro já não existir, o relatório di-lo', { timeout: 120000 }, async () => {
   const leitura = path.join(tmp, 'nvda.json'), porPagina = [{ indice: 0, qw: { resultados: [], correctos: [], ejecucion: [{ pagina: 0, herramienta: 'qualweb', regla: 'qualweb:x', act: null, criteriosPropios: ['3.1.1'], resultado: 'passed', n: {} }] }, nav: { resultados: [], correctos: [], ejecucion: [], xpaths: {}, medidas: {}, ayuda: [], avisos: [] } }];

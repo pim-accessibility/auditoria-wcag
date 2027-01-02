@@ -72,6 +72,8 @@ async function capturar({ datos, paginas, chrome, saida, progreso = () => {}, na
   const ordenados = [...porModo.values()].flat(), registos = new Map();
   // O que já cá estava não se repete nem se substitui: os nomes novos saltam os que estão em uso
   const antes = leer(saida), guardados = Object.fromEntries(Object.entries(antes).filter(([, v]) => v && (conservar || semCapturas.includes(v.pagina)) && v.archivo && fs.existsSync(path.join(saida, v.archivo)))), usados = new Set(Object.values(guardados).map((v) => v.archivo));
+  // Um motivo já conhecido também se conserva enquanto não houver outro melhor
+  const motivoAntes = (a) => { const v = antes[a.clave]; return v && (conservar || semCapturas.includes(a.pagina)) && !v.archivo && v.motivo ? v : null; };
   let num = 0; for (const a of ordenados) { do a.nome = `p${String(a.pagina + 1).padStart(2, '0')}-${String(++num).padStart(4, '0')}.jpg`; while (usados.has(`evidencias/${a.nome}`)); }
   const porTirar = ordenados.filter((a) => !guardados[a.clave]);
   // Uma só carga por página e dimensão: primeiro as capturas normais e depois as que dão o foco, que pode alterar a página
@@ -90,7 +92,7 @@ async function capturar({ datos, paginas, chrome, saida, progreso = () => {}, na
   let feitas = 0;
   const anotar = (a, reg) => { registos.set(a.clave, reg); progreso({ fase: 'evidencias', i: ++feitas, n: porTirar.length }); };
   const fotografar = async (grupo) => {
-    if (semCapturas.includes(grupo[0].pagina)) { for (const a of grupo) anotar(a, { pagina: a.pagina, regla: a.grupo, xpath: a.xpath, archivo: null, motivo: 'a auditoria parou antes desta captura e a página já não se pode abrir como foi analisada' }); return; }
+    if (semCapturas.includes(grupo[0].pagina)) { for (const a of grupo) anotar(a, motivoAntes(a) || { pagina: a.pagina, regla: a.grupo, xpath: a.xpath, archivo: null, motivo: 'a auditoria parou antes desta captura e a página já não se pode abrir como foi analisada' }); return; }
     const p0 = paginas[grupo[0].pagina], pg = grupo[0].noAviso ? { ...p0, manterCookies: true, consentimento: null, carga: null } : p0;
     let ctx = null, t = null, expirou = false; const porque = (e, n) => (expirou ? `sem resposta em ${PRAZO / 1000} s` : e.message.split('\n')[0].slice(0, n));
     const renovar = () => { clearTimeout(t); t = setTimeout(() => { expirou = true; ctx.close().catch(() => {}); }, PRAZO); };
@@ -135,9 +137,16 @@ async function capturar({ datos, paginas, chrome, saida, progreso = () => {}, na
       for (const a of grupo) if (!registos.has(a.clave)) anotar(a, { pagina: a.pagina, regla: a.grupo, xpath: a.xpath, archivo: null, motivo: `página: ${porque(e, 100)}` });
     } finally { clearTimeout(t); if (ctx) await ctx.close().catch(() => {}); }
   };
-  try { await Promise.all([...grupos.values()].map((g) => correr(() => fotografar(g)))); } finally { if (proprio) await proprio.close(); }
-  const indice = { ...guardados, ...Object.fromEntries(ordenados.map((a) => [a.clave, guardados[a.clave] || registos.get(a.clave)])) };
-  gravar(path.join(dir, 'indice.json'), JSON.stringify(indice, null, 1));
+  // O índice grava-se antes de começar e no fim de cada grupo: se a auditoria parar, as capturas já feitas contam e as outras têm o motivo.
+  // Construir e gravar não tem esperas pelo meio: dois grupos em paralelo nunca escrevem por cima um do outro
+  const indexar = () => {
+    const indice = { ...guardados, ...Object.fromEntries(ordenados.map((a) => [a.clave, guardados[a.clave] || registos.get(a.clave) || motivoAntes(a) || { pagina: a.pagina, regla: a.grupo, xpath: a.xpath, archivo: null, motivo: 'a auditoria parou antes desta captura' }])) };
+    gravar(path.join(dir, 'indice.json'), JSON.stringify(indice, null, 1)); return indice;
+  };
+  const aMeio = () => { try { indexar(); } catch (e) { /* as capturas continuam; no fim volta a gravar-se e aí a falha é dita */ } };
+  aMeio();
+  try { await Promise.all([...grupos.values()].map((g) => correr(async () => { await fotografar(g); aMeio(); }))); } finally { if (proprio) await proprio.close(); }
+  const indice = indexar();
   return { total: lista.length, guardadas: ordenados.filter((a) => indice[a.clave].archivo).length };
 }
 

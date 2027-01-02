@@ -65,6 +65,18 @@ test('relatório: no máximo uma captura por problema, sem repetir a mesma, com 
   for (const p of ps) p.ocurrencias.forEach((o, i) => { ev[clave(0, p.grupo, o.xpath)] = { archivo: `evidencias/${p.id}-${i}.jpg` }; });
   const h = inf(dados(ps), 'pt', { evidencias: ev }), imgs = [...h.matchAll(/<img src="([^"]+)" alt="([^"]+)"/g)]; assert.strictEqual(imgs.length, 1); assert.ok(imgs[0][2].length > 10); assert.match(h, /Ficheiro: evidencias\/G001-0\.jpg/); assert.doesNotMatch(h, /file:/);
 });
+test('relatório: sem captura, diz o motivo guardado no índice e só fala em elemento não visível quando o índice o diz', () => {
+  const PAROU = ['a auditoria parou antes desta captura', 'la auditoría se detuvo antes de esta captura'], VISIVEL = ['o elemento não estava visível', 'el elemento no estaba visible'], FALHOU = ['não se conseguiu fotografar', 'no se pudo fotografiar'];
+  const longo = 'a auditoria parou antes desta captura e a página já não se pode abrir como foi analisada', casos = [[['a auditoria parou antes desta captura'], PAROU], [[longo], PAROU], [['elemento não visível', longo], PAROU], [['elemento não visível'], VISIVEL], [['elemento não visível', 'elemento não encontrado'], FALHOU], [['sem resposta em 120 s'], FALHOU], [['página: net::ERR_FAILED'], FALHOU], [[undefined], FALHOU], [null, FALHOU]];
+  for (const [motivos, esperado] of casos) for (const [i, l] of ['pt', 'es'].entries()) {
+    const p = pat(1, 'confirmado', ['1.1.1'], 'axe:image-alt', (motivos || [1]).map(() => ({}))), ev = motivos ? Object.fromEntries(p.ocurrencias.map((o, n) => [clave(0, p.grupo, o.xpath), { archivo: null, ...(motivos[n] && { motivo: motivos[n] }) }])) : {};
+    const a = arts(inf(dados([p]), l, { evidencias: ev }), 'confirmados')[0]; for (const t of [PAROU, VISIVEL, FALHOU]) assert.strictEqual(a.includes(`${l === 'pt' ? 'Sem captura: ' : 'Sin captura: '}${t[i]}.`), t === esperado, `${l} ${motivos}: ${t[i]}`);
+    assert.doesNotMatch(a, /estava escondido|estaba oculto/);
+  }
+  // O texto que não se leu não se fotografa; mas, se a auditoria parou, é isso que se diz
+  const s = pat(1, 'validar', ['2.4.4'], 'axe:link-name', undefined, { motivos: ['texto-no-leido'] }), k = clave(0, s.grupo, s.ocurrencias[0].xpath);
+  assert.match(inf(dados([s]), 'pt', { evidencias: { [k]: { archivo: 'evidencias/x.jpg' } } }), /Sem captura: o texto do elemento estava escondido ou a mudar/); assert.match(inf(dados([s]), 'es', { evidencias: { [k]: { archivo: null, motivo: longo } } }), /Sin captura: la auditoría se detuvo/);
+});
 test('testes feitos: só o que se encontrou, com o resultado de cada um; o que não correu nunca parece limpo', () => {
   const S = (d) => seccao(inf(d), 'pruebas'), nomes = [...S(dados()).matchAll(/<h3>([^<]+)/g)].map((m) => m[1]), [TECL, AMPL, LEIT] = [/teclado/i, /amplia|zoom/i, /leitor/i].map((x) => nomes.find((n) => x.test(n)));
   const estado = (s, nome) => new RegExp(`<h3>${nome}</h3><p>[^<]*<strong class="sello sello-(\\w+)"`).exec(s)[1], tres = (s) => [TECL, AMPL, LEIT].map((n) => estado(s, n));

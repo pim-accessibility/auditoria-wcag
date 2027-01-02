@@ -83,8 +83,11 @@ function modelo({ datos, paginas, idioma, evidencias: ev = {} }) {
 
   // Uma captura por problema. A mesma imagem não se repete: diz-se onde está
   const usadas = new Map();
+  // Sem captura, o motivo é o do índice. Havendo vários, conta primeiro o que não diz nada sobre o elemento: a auditoria ter parado
+  const semCaptura = (ms) => (ms.some((m) => /parou antes desta captura/.test(m)) ? r.semCapturaParou : ms.length && ms.every((m) => /^elemento não visível/.test(m)) ? r.semCapturaVisivel : r.semCaptura);
   const captura = (e, id) => {
-    if ((e.principal.motivos || []).every((k) => k === 'texto-no-leido') && (e.principal.motivos || []).length) return { archivo: null, explica: r.semCaptura };
+    const motivos = e.ocs.flatMap((o) => (o.paginas || []).map((p) => ev[claveEvidencia(p, o.grupo, o.xpath)])).filter((x) => x && !x.archivo && x.motivo).map((x) => String(x.motivo));
+    if ((e.principal.motivos || []).every((k) => k === 'texto-no-leido') && (e.principal.motivos || []).length) return { archivo: null, explica: motivos.length ? semCaptura(motivos) : r.semCapturaTexto };
     let noutra = null; const ve = [...e.regras].some((x) => VE_SE.has(curta(x)));
     for (const o of e.ocs) for (const p of o.paginas || []) {
       const inteira = !/\/body\[1\]\/|>>>/.test(o.xpath || ''), reflow = e.regras.has('playwright:reflow-320'); if (inteira && !reflow) continue;
@@ -93,7 +96,7 @@ function modelo({ datos, paginas, idioma, evidencias: ev = {} }) {
       usadas.set(k, id); const vista = (reg.vista || '').replace('×', ' × ');
       return { archivo: reg.archivo, texto: r.captura(inteira ? (I ? 'página' : 'página') : elemento(e, o), nomPag(p), vista), explica: inteira ? (e.estado === 'confirmado' ? r.capturaInteiraProva : r.capturaInteira) : ve ? r.capturaProva : r.capturaLocal };
     }
-    return { archivo: null, explica: noutra || (e.ocs.every((o) => !/\/body\[1\]\/|>>>/.test(o.xpath || '')) ? r.semCapturaPagina : r.semCaptura) };
+    return { archivo: null, explica: noutra || (e.ocs.every((o) => !/\/body\[1\]\/|>>>/.test(o.xpath || '')) ? r.semCapturaPagina : semCaptura(motivos)) };
   };
 
   const testado = (e) => {

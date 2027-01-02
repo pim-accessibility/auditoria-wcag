@@ -61,11 +61,21 @@ test('trinco: abandonado, com o pid reutilizado ou estragado não prende; um viv
   const l2 = await trinco.obter(p, 2); escrever(p, 'de outro'); l2(); assert.ok(fs.existsSync(path.join(p, trinco.NOME)));
 });
 test('trinco: um processo vivo que não se consegue identificar prende, e a mensagem diz como sair', async () => {
-  const p = path.join(tmp, 'incerto'), t = { pid: process.pid, porta: 4321, inicio: 1, marca: 'x' }, sem = { marca: () => null, quem: async () => ({ tipo: 'livre' }) }; escrever(p, t);
+  const p = path.join(tmp, 'incerto'), t = { pid: process.pid, porta: 4321, inicio: Date.now(), marca: 'x' }, sem = { marca: () => null, quem: async () => ({ tipo: 'livre' }) }; escrever(p, t);
   const d = await trinco.dono(p, sem); assert.strictEqual(d.pid, process.pid); assert.strictEqual(d.incerto, true);
   await assert.rejects(trinco.obter(p, 2, { prazo: 200, ...sem }), (e) => e.code === 'EM_USO' && e.message.includes(path.join(p, trinco.NOME)) && /não foi possível confirmar/.test(e.message) && /apague o ficheiro/.test(e.message));
   assert.deepStrictEqual(JSON.parse(fs.readFileSync(path.join(p, trinco.NOME))), t, 'fica como estava');
   escrever(p, { ...t, marca: null }); assert.strictEqual((await trinco.dono(p, { ...sem, marca: () => 'Sat Jan  2 10:00:00 2027' })).incerto, true, 'guardado sem marca'); assert.strictEqual(await trinco.dono(p, { ...sem, vivo: () => false }), null);
+});
+test('trinco: um de antes de o computador ter sido ligado está abandonado; a instância que responde ou que se reconhece nunca o perde', async () => {
+  const p = path.join(tmp, 'reinicio'), arranque = Date.now() - 3600000, MIN = 60000, sem = { marca: () => null, quem: async () => ({ tipo: 'livre' }), ligado: () => arranque }, t = { pid: process.pid, porta: 4321, marca: 'x' };
+  for (const [inicio, marca, preso] of [[arranque - 10 * MIN, 'x', false], [arranque - 10 * MIN, null, false], [arranque - 2 * MIN, 'x', true], [arranque + MIN, 'x', true], [Date.now() + 1e9, 'x', true], [undefined, 'x', true]]) { escrever(p, { ...t, inicio, marca }); const d = await trinco.dono(p, sem); assert.strictEqual(d && d.incerto, preso || null, `${inicio} ${marca}`); }
+  // Relógio acertado para a frente ou para trás: uma instância viva parece mais antiga do que o computador
+  escrever(p, { ...t, inicio: 1 }); const responde = { ...sem, quem: async () => ({ tipo: 'nossa', pid: process.pid }) }; assert.strictEqual((await trinco.dono(p, responde)).responde, true); await assert.rejects(trinco.obter(p, 2, { prazo: 200, ...responde }), { code: 'EM_USO' });
+  assert.strictEqual((await trinco.dono(p, { ...sem, marca: () => 'x' })).pid, process.pid, 'a marca é a dela');
+  (await trinco.obter(p, 2, { prazo: 200, ...sem }))(); assert.ok(!fs.existsSync(path.join(p, trinco.NOME)));
+  // Com o arranque verdadeiro desta máquina
+  const { ligado, ...real } = sem; escrever(p, { ...t, inicio: Date.now() - os.uptime() * 1000 - 3600000 }); assert.strictEqual(await trinco.dono(p, real), null); escrever(p, { ...t, inicio: Date.now() }); assert.strictEqual((await trinco.dono(p, real)).incerto, true);
 });
 test('launcher: a pasta de dados que cria é só desta pessoa; uma que já existe não muda', { skip: WIN, timeout: 60000 }, async () => {
   for (const [nome, existe, modo] of [['nova', false, 0o700], ['velha', true, 0o755]]) {

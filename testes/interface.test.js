@@ -117,6 +117,15 @@ test('interface local: mostra o relatório do auditor; sem ele, o automático', 
     assert.match(await ver(), /informe-es-auditor\.html$/); assert.strictEqual(await page.locator('#resultado a[href$="informe-es.html"]').count(), 1, 'o automático continua à mão'); assert.deepStrictEqual(erros, []);
   } finally { fs.rmSync(f, { force: true }); await ctx.close(); }
 });
+test('interface local: as capturas em falta remetem para o relatório, sem inventar o motivo', { timeout: 60000 }, async () => {
+  const d = path.join(dados, HIST.id, 'evidencias'); fs.mkdirSync(d);
+  try {
+    for (const [segunda, texto] of [[null, 'Capturas guardadas: 1 de 2. O relatório diz porque faltam as outras.'], ['b.jpg', 'Capturas guardadas: 2 de 2.']]) {
+      fs.writeFileSync(path.join(d, 'indice.json'), JSON.stringify({ a: { archivo: 'a.jpg' }, b: { archivo: segunda, motivo: 'a auditoria parou antes desta captura' } }));
+      const { ctx, page } = await aberta(1366, `${url}?auditoria=${HIST.id}`, '#resultado .resumo'); assert.ok((await page.locator('#mais-opcoes p').allTextContents()).includes(texto), texto); await ctx.close();
+    }
+  } finally { fs.rmSync(d, { recursive: true }); }
+});
 test('o resultado e a tabela são iguais na versão instalada e na página do GitHub', { timeout: 60000 }, async () => {
   const ler = (page) => page.evaluate(() => { const v = (e) => e.textContent.replace(/\s+/g, ' ').trim(), r = document.querySelector('#resultado').cloneNode(true); r.querySelectorAll('#mais-opcoes, .mensagem').forEach((x) => x.remove());
     return { titulos: [...r.querySelectorAll('h3')].map(v), botoes: [...r.querySelectorAll('a.botao')].map((e) => `${v(e)} [${e.className}]`), resumos: [...r.querySelectorAll('summary, dt')].map((e) => v(e).replace(/\(\d+\)$/, '')) , cabecalho: [...document.querySelectorAll('#historico thead th')].map(v), acoes: [...document.querySelectorAll('#historico button')].map((e) => v(e).split(' ').slice(0, 2).join(' ')).slice(0, 1), estilo: getComputedStyle(document.querySelector('#form button[type=submit]')).backgroundColor }; });

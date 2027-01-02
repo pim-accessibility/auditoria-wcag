@@ -2,6 +2,7 @@
 // Trinco da pasta de dados: duas instâncias, mesmo em portas diferentes, nunca mexem nas mesmas auditorias.
 // Guarda o pid e a hora de arranque do processo. Só com o pid, um programa que o recebesse depois prenderia a ferramenta para sempre.
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const { execFileSync } = require('child_process');
 const { estado } = require('./porta');
@@ -25,8 +26,9 @@ const existe = (pid) => { try { process.kill(pid, 0); return true; } catch (e) {
 const lerTexto = (f) => { try { return fs.readFileSync(f, 'utf8'); } catch (e) { return null; } };
 function interpretar(texto) { try { const t = JSON.parse(texto); return Number.isInteger(t.pid) && t.pid > 0 ? t : null; } catch (e) { return null; } }
 
+const MARGEM = 5 * 60000; // acertos do relógio entre o arranque do computador e agora
 // Quem tem a pasta: null se ninguém (ou se quem a tinha já não existe). «responde» diz se o servidor dele atende
-async function dono(pasta, { marca = arranque, vivo = existe, quem = estado } = {}) {
+async function dono(pasta, { marca = arranque, vivo = existe, quem = estado, ligado = () => Date.now() - os.uptime() * 1000 } = {}) {
   const f = path.join(pasta, NOME), texto = lerTexto(f); if (texto === null) return null;
   const t = interpretar(texto);
   if (!t) { let idade = Infinity; try { idade = Date.now() - fs.statSync(f).mtimeMs; } catch (e) { /* já saiu */ } return Math.abs(idade) < 3000 ? { pid: null, porta: null, responde: false } : null; } // pode estar a ser escrito agora
@@ -34,8 +36,9 @@ async function dono(pasta, { marca = arranque, vivo = existe, quem = estado } = 
   const e = t.porta ? await quem(t.porta) : {}, responde = e.tipo === 'nossa' && e.pid === t.pid;
   if (responde) return { ...t, responde };
   const m = marca(t.pid); // só se pergunta ao sistema quando o servidor não atende: no Windows demora
-  // O processo existe e não se sabe se é a ferramenta: não se toma a pasta, que podia estar em uso. «explicar» diz como sair daqui
-  if (m === null || (!t.marca && Number.isNaN(Number(m)))) return { ...t, responde, incerto: true };
+  // O processo existe e não se sabe se é a ferramenta. Um trinco de antes de o computador ter sido ligado está abandonado: nenhum processo dura tanto.
+  // Os outros não se tomam, que a pasta podia estar em uso: «explicar» diz como sair daqui
+  if (m === null || (!t.marca && Number.isNaN(Number(m)))) return Number.isFinite(t.inicio) && t.inicio < ligado() - MARGEM ? null : { ...t, responde, incerto: true };
   const mesmo = t.marca ? m === t.marca : Math.abs(Number(m) - t.inicio) < 5000;
   return mesmo ? { ...t, responde } : null;
 }

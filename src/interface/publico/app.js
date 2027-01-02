@@ -81,7 +81,7 @@
     const mais = `${rec ? `<p><button type="button" class="botao" data-recuperar>Gerar relatório com o que foi analisado (${deQuantas(rec)})</button></p>${rec.feitas < rec.total ? '<p class="ajuda">As outras páginas aparecem no relatório como não analisadas. Não repete a análise.</p>' : ''}` : ''}<details id="mais-opcoes"><summary>Mais opções</summary>
       ${s ? `<ul class="acoes">${linguas}</ul><p class="ajuda">Gerar usa os resultados guardados e a configuração atual. Não repete a análise.</p>
       <p>Por página: ${s.problemas.confirmado} confirmados, ${s.problemas.validar} por confirmar e ${s.problemas.descartado} descartados, a partir de ${s.resultadosBrutos} resultados das ferramentas. Problemas distintos descartados: ${s.patrones.descartado}.</p>` : ''}
-      ${ev.total ? `<p>Capturas guardadas: ${ev.guardadas} de ${ev.total}. Nas outras, o elemento não estava visível.</p>` : ''}
+      ${ev.total ? `<p>Capturas guardadas: ${ev.guardadas} de ${ev.total}.${ev.guardadas < ev.total ? ' O relatório diz porque faltam as outras.' : ''}</p>` : ''}
       <p>Pasta da auditoria: ${esc(a.pasta)}</p></details>`;
     $('#resultado').innerHTML = `${a.ultimaRegeneracao && a.ultimaRegeneracao.estado === 'erro' ? `<p class="mensagem erro">A última geração do relatório falhou: ${esc(a.ultimaRegeneracao.erro || '')}</p>` : ''}${window.Comum.resultado(f, { base, nota: nota(a), mais })}`;
     window.Comum.moldura($('#resultado'));

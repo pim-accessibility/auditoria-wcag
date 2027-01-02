@@ -3,6 +3,7 @@
 // auditar: auditoria WCAG 2.2 A/AA assistida. Interface em português; relatório em espanhol por omissão.
 const fs = require('fs');
 const path = require('path');
+const { randomUUID } = require('crypto');
 const { chromium } = require('playwright');
 const { chromeDisponivel } = require('../src/chrome');
 const servidor = require('../src/servidor');
@@ -351,16 +352,16 @@ async function regenerar(o) {
 }
 
 // Consolida uma só vez, tira as capturas e gera os relatórios. Serve a execução única e a junção de lotes
-async function concluir({ o, t0, fecha, saida, paginas, porPagina, base, proyecto, chrome, browser, limite, vers = versiones, leituras = null, semCapturas = [] }) {
+async function concluir({ o, t0, id, fecha, saida, paginas, porPagina, base, proyecto, chrome, browser, limite, vers = versiones, leituras = null, semCapturas = [] }) {
   if (!porPagina.length) throw new Error(`Nenhuma página pôde ser analisada. ${[...new Set(paginas.map((p) => carregar.motivo(p.falha, 'pt')))].join(' ')}`);
   progreso({ fase: 'consolidar' });
   const cfg = lerConfig();
   const leituraNvda = o.nvda ? nvda.leer(o.nvda) : (leituras || {}).nvda || null, leituraVo = o.voiceover ? nvda.leer(o.voiceover, nvda.indicioVO) : (leituras || {}).voiceover || null;
   const datos = consolidar({ paginas, porPagina, sensibles: cfg.sensibles, descartes: cfg.descartes, base, nvda: leituraNvda, voiceover: leituraVo });
   const configTexto = cfg.texto;
-  // Antes de brutos.json: quando ele existe com esta data, o índice das capturas também é desta auditoria
-  if (!o.semEvidencias && !leituras) evidencias.esvaziar(saida);
-  gravar(path.join(saida, 'brutos.json'), JSON.stringify({ fecha, base, porPagina, nvda: leituraNvda, voiceover: leituraVo }));
+  // Antes de brutos.json, e também com --sem-evidencias: quando ele existe com este identificador, o índice das capturas também é desta auditoria
+  if (!leituras) evidencias.esvaziar(saida);
+  gravar(path.join(saida, 'brutos.json'), JSON.stringify({ id, fecha, base, porPagina, nvda: leituraNvda, voiceover: leituraVo }));
   const limpo = { proyecto, fecha, idioma: o.idioma, versiones: vers, configuracion: configTexto, paginas: limparPaginas(paginas), ...datos };
   gravar(path.join(saida, 'resultados.json'), JSON.stringify(limpo, null, 1));
   gravarValidacao(saida, limpo);
@@ -391,17 +392,17 @@ function prepararSaida(o) {
   const fecha = dataLocal();
   const saida = path.resolve(o.saida || `relatorio-${fecha.slice(0, 16).replace(/[: ]/g, '-')}`);
   fs.mkdirSync(saida, { recursive: true, mode: 0o700 }); // só para as pastas novas: pode ter dados de clientes
-  return { saida, fecha };
+  return { saida, fecha, id: randomUUID() };
 }
 
 async function juntar(o) {
-  const t0 = Date.now(), { paginas, porPagina, lotes } = lerLotes(o.juntar), chrome = chromeDisponivel(o.chrome), { saida, fecha } = prepararSaida(o);
+  const t0 = Date.now(), { paginas, porPagina, lotes } = lerLotes(o.juntar), chrome = chromeDisponivel(o.chrome), { saida, fecha, id } = prepararSaida(o);
   o.idioma = o.idioma || lotes[0].idioma;
   console.log(`A juntar ${lotes.length} de ${lotes[0].lote.n} lote(s): ${porPagina.length} de ${paginas.length} página(s) com resultados.`);
   for (const l of lotes) for (const p of doLote(l.paginas, l.lote)) for (const e of p.escala || []) { const de = path.join(l.dir, 'evidencias', path.basename(e.archivo)); if (fs.existsSync(de)) { fs.mkdirSync(path.join(saida, 'evidencias'), { recursive: true }); fs.copyFileSync(de, path.join(saida, 'evidencias', path.basename(e.archivo))); } }
   // Um só browser para as capturas e o PDF. Se não abrir, cada passo tenta o seu e comunica a falha
   const browser = porPagina.length ? await chromium.launch({ headless: true, ...(chrome ? { executablePath: chrome } : {}) }).catch(() => null) : null;
-  try { await concluir({ o, t0, fecha, saida, paginas, porPagina, base: null, proyecto: o.projeto || lotes[0].proyecto, chrome, browser, limite: limitador(capacidad(o.paralelo)) }); } finally { if (browser) await browser.close(); }
+  try { await concluir({ o, t0, id, fecha, saida, paginas, porPagina, base: null, proyecto: o.projeto || lotes[0].proyecto, chrome, browser, limite: limitador(capacidad(o.paralelo)) }); } finally { if (browser) await browser.close(); }
 }
 
 // Relatórios de uma auditoria que parou a meio, na própria pasta. Não volta a analisar: as páginas em falta ficam como não analisadas
@@ -414,7 +415,7 @@ async function recuperar(o) {
   if (l.emFalta) juntarEmFalta(l.emFalta, paginas, porPagina);
   // Se parou já depois de consolidar, as leituras de ecrã e as capturas desta auditoria estão feitas: não se perdem nem se repetem
   const ler = (n) => { try { return JSON.parse(fs.readFileSync(path.join(saida, n), 'utf8')); } catch (e) { return null; } };
-  const b = ler('brutos.json'), leituras = b && b.fecha === l.fecha ? b : null;
+  const b = ler('brutos.json'), leituras = b && (l.id && b.id ? b.id === l.id : b.fecha === l.fecha) ? b : null; // a data só vai ao minuto; as auditorias antigas não têm identificador
   if (l.semEvidencias) o.semEvidencias = true;
   if (l.comVoiceover && !leituras && !o.voiceover) o.voiceover = { erro: 'A auditoria parou antes de terminar a leitura com o VoiceOver.', paginas: [] };
   // As leituras pedidas com --nvda e --voiceover estão em ficheiros da pessoa: usam-se se ainda lá estiverem; se não, o relatório di-lo
@@ -423,7 +424,7 @@ async function recuperar(o) {
     try { nvda.leer(f); o[k] = f; } catch (e) { o[k] = { erro: `O ficheiro da leitura já não se consegue ler (${path.basename(f)}).`, paginas: [] }; console.error(`ATENÇÃO: não foi possível ler ${f}. O relatório sai sem essa leitura e di-lo.`); }
   }
   const browser = await chromium.launch({ headless: true, ...(chrome ? { executablePath: chrome } : {}) }).catch(() => null);
-  try { await concluir({ o, t0, fecha: l.fecha, saida, paginas, porPagina, base: l.base || null, proyecto: o.projeto || l.proyecto, chrome, browser, limite: limitador(capacidad(o.paralelo)), vers: l.versiones, leituras, semCapturas: l.semCapturas || [] }); } finally { if (browser) await browser.close(); }
+  try { await concluir({ o, t0, id: l.id, fecha: l.fecha, saida, paginas, porPagina, base: l.base || null, proyecto: o.projeto || l.proyecto, chrome, browser, limite: limitador(capacidad(o.paralelo)), vers: l.versiones, leituras, semCapturas: l.semCapturas || [] }); } finally { if (browser) await browser.close(); }
 }
 
 // Uma página sem o CSS ou as imagens dela não se vê como na realidade: o relatório di-lo
@@ -443,7 +444,7 @@ async function principal() {
   if (o.ajuda || (!o.url.length && !o.html && !o.htmlTexto && !o.pasta)) { console.log(AJUDA); process.exit(o.ajuda ? 0 : 1); }
   o.idioma = o.idioma || 'es';
   const chrome = chromeDisponivel(o.chrome);
-  const t0 = Date.now(), { saida, fecha } = prepararSaida(o);
+  const t0 = Date.now(), { saida, fecha, id } = prepararSaida(o);
 
   // ---- Páginas
   let srv = null, paginas = [], sessao = null, proyecto = o.projeto || '';
@@ -496,7 +497,7 @@ async function principal() {
   let avisado = false;
   const parcial = (porPagina) => {
     try {
-      gravarLote(saida, { lote: { k: 1, n: 1 }, idioma: o.idioma, proyecto, fecha, versiones, base: srv ? srv.url : null, emFalta: srv ? srv.emFalta : null, semEvidencias: !!o.semEvidencias, comVoiceover: !!o.comVoiceover, leitores, semCapturas, paginas, porPagina }, PARCIAL);
+      gravarLote(saida, { lote: { k: 1, n: 1 }, id, idioma: o.idioma, proyecto, fecha, versiones, base: srv ? srv.url : null, emFalta: srv ? srv.emFalta : null, semEvidencias: !!o.semEvidencias, comVoiceover: !!o.comVoiceover, leitores, semCapturas, paginas, porPagina }, PARCIAL);
       guardado = { saida, feitas: porPagina.length, total: paginas.length };
     } catch (e) { if (!avisado) console.error(`ATENÇÃO: não foi possível guardar o que já foi analisado (${carregar.curto(e)}). Se a auditoria parar, perde-se.`); avisado = true; } // a análise continua
   };
@@ -519,7 +520,7 @@ async function principal() {
       (o.voiceover.paginas || []).forEach((x, i) => { if (lidas[i]) x.url = lidas[i].mostrar || lidas[i].url; });
     }
     // O browser da análise fica aberto para as capturas e o PDF
-    await concluir({ o, t0, fecha, saida, paginas, porPagina, base: srv ? srv.url : null, proyecto, chrome, browser: nav.navegador, limite });
+    await concluir({ o, t0, id, fecha, saida, paginas, porPagina, base: srv ? srv.url : null, proyecto, chrome, browser: nav.navegador, limite });
   } finally { if (qw) await qw.cerrar(); if (nav) await nav.cerrar(); if (srv) await srv.cerrar(); }
 }
 
