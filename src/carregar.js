@@ -6,6 +6,9 @@ const { limparEnderecos } = require('./segredos');
 // se houver, o nome do serviço de proteção ou do domínio a seguir a um separador («| Cloudflare»)
 const PROTECAO = '(?:.*\\b(?:cloudflare|sucuri|akamai|imperva|incapsula|ddos-guard|datadome|perimeterx)\\b.*|[\\w-]+(?:\\.[\\w-]+)*\\.[a-z]{2,})';
 const BLOQUEIO_TITULO = new RegExp(`^(?:(?:403 forbidden|request rejected|bot verification|are you a robot|pardon our interruption)\\b|(?:just a moment|un momento|um momento|attention required|access denied|acceso denegado|acesso negado|forbidden|security check)(?:,? (?:please|por favor))?[\\s.…!]*(?:[|·:–—-]\\s*${PROTECAO})?$)`, 'i');
+// Com outro nome a seguir («Access denied - Empresa»), só o título não chega: conta como bloqueio se a página quase não tiver texto
+const BLOQUEIO_DUVIDA = /^(?:just a moment|un momento|um momento|attention required|access denied|acceso denegado|acesso negado|forbidden|security check)\b/i, POUCO_TEXTO = 600;
+const quaseVazia = (page) => page.evaluate((max) => !!document.body && document.body.innerText.trim().length < max, POUCO_TEXTO).catch(() => false);
 // Tempo para a página acabar de carregar. Só os testes o mudam
 const prazos = { carga: 45000 };
 
@@ -260,7 +263,7 @@ async function abrir(page, url) {
 // Confirma que se recebeu a página e não um erro ou um ecrã de bloqueio. Vale para todas as cargas: o site pode aceitar a primeira e recusar as seguintes
 async function conferir(page, resp, pagina = {}) {
   const titulo = ((await page.title().catch(() => '')) || '').trim();
-  if (BLOQUEIO_TITULO.test(titulo) || (resp && resp.headers()['cf-mitigated'] === 'challenge')) throw new ErroPagina('bloqueio', titulo.slice(0, 80));
+  if (BLOQUEIO_TITULO.test(titulo) || (resp && resp.headers()['cf-mitigated'] === 'challenge') || (BLOQUEIO_DUVIDA.test(titulo) && await quaseVazia(page) === true)) throw new ErroPagina('bloqueio', titulo.slice(0, 80));
   if (resp && resp.status() >= 400) throw new ErroPagina('http', resp.status());
   if (await sessaoPerdida(page, pagina)) throw new ErroPagina('sessao');
   const tipo = resp ? resp.headers()['content-type'] || '' : '';

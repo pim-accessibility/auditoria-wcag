@@ -337,9 +337,10 @@ test('carga que nunca acaba: a página é analisada com aviso no relatório; um 
   } finally { carregar.prazos.carga = antes; s.closeAllConnections(); s.close(); }
 });
 test('bloqueio pelo título: os ecrãs conhecidos são recusados, um título normal que começa igual não', async () => {
-  const ver = (t) => carregar.conferir({ title: async () => t, url: () => 'https://x.pt/' }, null, {}).then(() => 'passa', (e) => e.codigo);
+  const ver = (t, curta = false) => carregar.conferir({ title: async () => t, url: () => 'https://x.pt/', frames: () => [], evaluate: async () => curta }, null, {}).then(() => 'passa', (e) => e.codigo);
   for (const t of ['Just a moment...', 'Just a moment…', 'Um momento…', 'Un momento, por favor...', 'Attention Required! | Cloudflare', 'Access Denied', 'Acesso negado', 'Access denied | www.exemplo.pt used Cloudflare to restrict access', 'Access denied - exemplo.pt', '403 Forbidden', 'Forbidden', 'Request Rejected', 'Security check', 'Are you a robot?', 'Pardon Our Interruption']) assert.strictEqual(await ver(t), 'bloqueio', t);
   for (const t of ['Um momento para si | Spa do Porto', 'Un momento para ti', 'Just a moment of peace: podcast', 'Access denied: a história dos direitos digitais', 'Security check-up dos serviços', 'Forbidden City, guia de viagem', 'Acesso negado à habitação | Jornal']) assert.strictEqual(await ver(t), 'passa', t);
+  assert.strictEqual(await ver('Access denied - Nome da Empresa', true), 'bloqueio', 'título suspeito numa página quase sem texto'); assert.strictEqual(await ver('Início', true), 'passa', 'pouco texto, sem título suspeito, não é bloqueio');
 });
 test('listas cortadas: o total fica registado e é dito (elementos largos, exceções e ligações dos menus)', { timeout: 180000 }, async () => {
   const r = await reflow(Array.from({ length: 30 }, (_, i) => `<div style="width:${800 + i}px">largo ${i}</div>`).join('') + `<table><tr>${LARGA}</tr></table>`.repeat(28)); assert.deepStrictEqual([r.fallos.length, r.totalFallos, r.excepciones.length, r.totalExcepciones], [25, 30, 25, 28]);

@@ -106,6 +106,10 @@ As suas decisões nos testes manuais ficam ligadas a cada problema e mantêm-se 
 
 Cada auditoria fica numa pasta própria em `Auditorias-WCAG`, na sua pasta pessoal. Lá estão os ficheiros analisados, os resultados, as capturas de ecrã e os relatórios.
 
+## Se a auditoria parar a meio
+
+As páginas já analisadas ficam guardadas, mesmo que cancele ou que o computador se desligue. Abra a auditoria na lista e carregue em **Gerar relatório com o que foi analisado**. As outras páginas aparecem como não analisadas e o relatório diz que está incompleto. Para as analisar, faça outra auditoria só com elas.
+
 ## Fechar
 
 Botão **Fechar a ferramenta**, no topo da página.

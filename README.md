@@ -209,6 +209,12 @@ Se um formato falhar, os outros são gerados na mesma e a falha aparece no termi
 
 `--html-texto` avalia o código tal como está, sem CSS nem JS externos. Serve para fragmentos, mas o contraste e o foco deixam de ser fiáveis.
 
+### Auditorias interrompidas
+
+Cada página analisada fica logo em `parcial.json`, sem a sessão do login. Se a auditoria parar, `node bin/auditar.js --recuperar <pasta>` gera os relatórios com o que há, e as páginas em falta contam como não analisadas. Na interface é o botão **Gerar relatório com o que foi analisado**. O ficheiro apaga-se quando os relatórios ficam prontos. A análise das páginas em falta não é retomada.
+
+`--regenerar` atualiza todas as línguas e formatos que já existem na pasta, e o relatório indica a versão que analisou e a que o gerou de novo. A data é a do computador, com o fuso; nas auditorias anteriores à 0.15.0 está em UTC.
+
 ### Páginas em paralelo
 
 Várias páginas são analisadas ao mesmo tempo. O número de lugares depende do processador e da memória. Muda-se com `--paralelo N` (1 a 8) ou com a variável `AUDITAR_PARALELO`. É um máximo para toda a auditoria: cada etapa que carrega ou testa uma página ocupa um lugar, por isso o site nunca recebe mais do que N cargas de página em simultâneo. Uma página já verificada, ou à espera do QualWeb, pode ficar aberta sem ocupar lugar: a memória usada pode ser superior à de N páginas. A ordem das páginas e os identificadores não dependem deste número. Se o site for lento ou limitar pedidos, use `--paralelo 1`.
