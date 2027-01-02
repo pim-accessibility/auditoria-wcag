@@ -54,8 +54,9 @@ const DESMARCAR = () => { const d = document.getElementById('__evidencia_marco')
 // Uma página que deixa de responder não prende as outras capturas
 const PRAZO = 120000, MAX_POR_CARGA = 60;
 
+// «semCapturas»: páginas que já não se podem abrir como foram analisadas; ficam no índice com o motivo.
 // «navegador»: browser já aberto (só se abre outro se faltar). «limite»: função correr partilhada pela auditoria (ver paralelo.js)
-async function capturar({ datos, paginas, chrome, saida, progreso = () => {}, navegador = null, limite: correr = limitador(1) }) {
+async function capturar({ datos, paginas, chrome, saida, progreso = () => {}, navegador = null, limite: correr = limitador(1), semCapturas = [] }) {
   const dir = path.join(saida, 'evidencias');
   fs.mkdirSync(dir, { recursive: true });
   const lista = alvos(datos);
@@ -84,6 +85,7 @@ async function capturar({ datos, paginas, chrome, saida, progreso = () => {}, na
   let feitas = 0;
   const anotar = (a, reg) => { registos.set(a.clave, reg); progreso({ fase: 'evidencias', i: ++feitas, n: lista.length }); };
   const fotografar = async (grupo) => {
+    if (semCapturas.includes(grupo[0].pagina)) { for (const a of grupo) anotar(a, { pagina: a.pagina, regla: a.grupo, xpath: a.xpath, archivo: null, motivo: 'a auditoria parou antes desta captura e a página já não se pode abrir como foi analisada' }); return; }
     const p0 = paginas[grupo[0].pagina], pg = grupo[0].noAviso ? { ...p0, manterCookies: true, consentimento: null, carga: null } : p0;
     let ctx = null, t = null, expirou = false; const porque = (e, n) => (expirou ? `sem resposta em ${PRAZO / 1000} s` : e.message.split('\n')[0].slice(0, n));
     const renovar = () => { clearTimeout(t); t = setTimeout(() => { expirou = true; ctx.close().catch(() => {}); }, PRAZO); };

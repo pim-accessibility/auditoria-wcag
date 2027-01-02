@@ -1,6 +1,7 @@
 'use strict';
 // Limites da análise em palavras simples, nas duas línguas. A ferramenta guarda-os em português. O que não tiver tradução mostra-se como está.
 const L = [
+  [/^carga: a página não terminou de carregar em (.+) s;.*$/, 'Carga: la página no terminó de cargar en $1 s. Se analizó como estaba y puede faltar contenido.', 'Carga: a página não terminou de carregar em $1 s. Foi analisada como estava e pode faltar conteúdo.'],
   [/^indicador de foco: só foram verificados os primeiros (.+) elementos de (.+)$/, 'Cambio visual al llegar con el teclado: solo se comprobaron $1 de $2 elementos.', 'Mudança visual ao chegar com o teclado: só se verificaram $1 de $2 elementos.'],
   [/^indicador de foco: (.+) elementos não puderam ser avaliados.*$/, 'Cambio visual al llegar con el teclado: $1 elementos quedaron sin probar (ocultos o sin recibir el foco).', 'Mudança visual ao chegar com o teclado: $1 elementos ficaram sem teste (escondidos ou sem receber o foco).'],
   [/^hover: só se experimentaram os primeiros (.+) elementos de (.+)$/, 'Contenido que aparece al pasar el ratón: solo se probaron $1 de $2 elementos.', 'Conteúdo que aparece ao passar o rato: só se experimentaram $1 de $2 elementos.'],
@@ -19,6 +20,9 @@ const L = [
   [/^atalhos: ao carregar nas teclas.*$/, 'Atajos de teclado: la página pidió datos al servidor. La petición se bloqueó y no se vio qué haría.', 'Atalhos de teclado: a página pediu dados ao servidor. O pedido foi bloqueado e não se viu o que faria.'],
   [/^contraste: só foram medidos os primeiros (.+) textos sobre imagem$/, 'Contraste: solo se midieron los primeros $1 textos sobre imagen.', 'Contraste: só se mediram os primeiros $1 textos sobre imagem.'],
   [/^reflow: só se listam os primeiros (.+) de (.+) conteúdos cortados$/, 'Pantalla estrecha: solo se listan $1 de $2 contenidos cortados.', 'Ecrã estreito: só se listam $1 de $2 conteúdos cortados.'],
+  [/^reflow: só se listam os primeiros (.+) de (.+) elementos que alargam a página$/, 'Pantalla estrecha: solo se listan $1 de $2 elementos que ensanchan la página.', 'Ecrã estreito: só se listam $1 de $2 elementos que alargam a página.'],
+  [/^reflow: só se listam os primeiros (.+) de (.+) conteúdos com possível exceção$/, 'Pantalla estrecha: solo se listan $1 de $2 contenidos que pueden tener excepción.', 'Ecrã estreito: só se listam $1 de $2 conteúdos que podem ter exceção.'],
+  [/^navegação: só se compararam as primeiras (.+) de (.+) ligações dos menus$/, 'Menús: solo se compararon entre páginas los primeros $1 de $2 enlaces.', 'Menus: só se compararam entre páginas as primeiras $1 de $2 ligações.'],
   [/^ampliação e espaçamento: só foram medidos os primeiros (.+) textos$/, 'Ampliación y espaciado: solo se midieron los primeros $1 textos.', 'Ampliação e espaçamento: só se mediram os primeiros $1 textos.'],
   [/^eventos: só foram vistos os primeiros (.+) elementos com eventos$/, 'Acciones de ratón: solo se vieron los primeros $1 elementos.', 'Ações de rato: só se viram os primeiros $1 elementos.'],
   [/^percurso de teclado: (.+)$/, 'Recorrido con el teclado: $1', 'Percurso com o teclado: $1'], [/^percurso com Tab a (.+?): (.+)$/, 'Recorrido con Tab a $1: $2', 'Percurso com Tab a $1: $2'],

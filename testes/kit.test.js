@@ -98,9 +98,10 @@ test('nvda: deteta o fim da página, os indícios e a janela errada', async () =
   for (const x of ['link, ver mais', 'graphic, bullet, Killer bees., link, Click here, dot', 'link, Read More...', 'Click here, link']) assert.strictEqual(iN(x), 'nome-generico', x);
   assert.strictEqual(iN('link, Unlabeled graphic, nav home'), 'sem-nome'); assert.strictEqual(iN('link, Annotations'), null); assert.strictEqual(iN('News, link'), null);
   const falso = (frases) => { let i = -1, log = []; return { next: async () => { i = Math.min(i + 1, frases.length - 1); log = [frases[i]]; }, nextHeading: async () => { log = ['no next heading']; }, press: async () => {}, perform: async () => {}, clearSpokenPhraseLog: async () => { log = []; }, spokenPhraseLog: async () => log, lastSpokenPhrase: async () => 'Teste - Google Chrome for Testing' }; };
-  const n = falso(['um', 'dois', 'dois', 'fim']);
-  assert.deepStrictEqual(await recolher(n, () => n.next(), 50, Date.now() + 5000), { frases: ['um', 'dois', 'dois', 'fim'], cortado: false });
-  const page = { goto: async () => ({ status: () => 200 }), waitForTimeout: async () => {}, title: async () => 'Teste', bringToFront: async () => {}, evaluate: async (fn) => (/innerText/.test(String(fn)) ? ['horário', 'atendimento'] : null) };
+  const n = falso(['um', 'dois', 'dois', 'fim']), falsoFim = falso(['um', ...Array(8).fill('link, ver mais'), 'dois', 'Fim da leitura da página']);
+  assert.deepStrictEqual(await recolher(n, () => n.next(), 50, Date.now() + 5000), { frases: ['um', 'dois', 'dois', 'fim'], cortado: true }, 'parou por repetição: não se sabe se chegou ao fim');
+  assert.deepStrictEqual(await recolher(falsoFim, () => falsoFim.next(), 50, Date.now() + 5000, (f) => f.includes('Fim da leitura')), { frases: ['um', ...Array(8).fill('link, ver mais'), 'dois'], cortado: false }, 'frases iguais seguidas são da página');
+  const page = { on() {}, goto: async () => ({ status: () => 200, headers: () => ({}) }), waitForTimeout: async () => {}, title: async () => 'Teste', bringToFront: async () => {}, evaluate: async (fn) => (/innerText/.test(String(fn)) ? ['horário', 'atendimento'] : null) };
   const C = {}, k = {}; const ler = (fr) => lerPagina({ page, nvda: falso(fr), C, teclas: k, mod: k, url: 'u' });
   assert.match((await ler(['desktop', 'recycle bin'])).erro, /não chegou/); assert.strictEqual((await ler(['heading, Horário'])).leitura.length, 1);
 });

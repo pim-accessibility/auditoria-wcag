@@ -23,6 +23,7 @@ const carregar = require('../src/carregar');
 const login = require('../src/login');
 const nvda = require('../src/motores/nvda');
 const { capacidad, limitador } = require('../src/paralelo');
+const { gravar } = require('../src/gravar');
 
 // Eventos de progresso legíveis pela interface local (só quando AUDITAR_PROGRESO=1)
 const progreso = (ev) => { if (process.env.AUDITAR_PROGRESO === '1') console.log('@@PROGRESO ' + JSON.stringify(ev)); };
@@ -60,6 +61,8 @@ Opções:
                            na pasta de --saida, sem relatórios. Cada lote pode correr numa máquina diferente
   --juntar <pasta>         Junta os lotes que estão na pasta ou nas suas subpastas e gera o resultado como o de uma
                            execução única. As páginas de um lote em falta aparecem como não analisadas
+  --recuperar <pasta>      Gera os relatórios de uma auditoria que parou a meio, com as páginas que já tinham sido analisadas
+                           (ficheiro parcial.json da pasta). As outras aparecem como não analisadas
   --ajuda                  Mostra esta ajuda
 
 A ferramenta nunca declara um critério como conforme: a validação final é do auditor.
@@ -91,6 +94,7 @@ function args(argv) {
       case '--paralelo': o.paralelo = Number(v); if (!/^\d+$/.test(v || '') || o.paralelo < 1 || o.paralelo > MAX_PARALELO) throw new Error(`--paralelo: indique um número inteiro de 1 a ${MAX_PARALELO}.`); i++; break;
       case '--lote': { const m = /^(\d+)\/(\d+)$/.exec(v || ''); o.lote = m && { k: +m[1], n: +m[2] }; if (!m || o.lote.k < 1 || o.lote.k > o.lote.n || o.lote.n > MAX_LOTES) throw new Error(`--lote: indique k/n, por exemplo 2/3, com n até ${MAX_LOTES}.`); i++; break; }
       case '--juntar': if (!v || v.startsWith('--')) throw new Error('--juntar: indique a pasta com os lotes.'); o.juntar = v; i++; break;
+      case '--recuperar': if (!v || v.startsWith('--')) throw new Error('--recuperar: indique a pasta da auditoria que parou.'); o.recuperar = v; i++; break;
       case '--manter-cookies': o.manterCookies = true; break;
       case '--com-voiceover': o.comVoiceover = true; break;
       case '--sem-leitor': o.semLeitor = true; break;
@@ -103,6 +107,7 @@ function args(argv) {
   // Um lote só leva endereços: a sessão e os ficheiros locais não saem da máquina onde estão
   if (o.lote && (o.html || o.htmlTexto || o.pasta || o.paginas || !o.url.length)) throw new Error('--lote só funciona com endereços (--url).');
   if (o.juntar && (o.lote || o.regenerar || o.url.length || o.html || o.htmlTexto || o.pasta)) throw new Error('--juntar não se combina com --lote, --regenerar nem com páginas: elas vêm dos lotes.');
+  if (o.recuperar && (o.lote || o.juntar || o.regenerar || o.login || o.comVoiceover || o.saida || o.url.length || o.html || o.htmlTexto || o.pasta)) throw new Error('--recuperar não se combina com --saida, --lote, --juntar, --regenerar, --login, --com-voiceover nem com páginas: usa o que ficou na pasta.');
   if (o.login) {
     if (!o.url.length || o.juntar || o.regenerar) throw new Error('--login só funciona com endereços (--url).');
     if (o.lote) throw new Error('--login não se combina com --lote: a sessão não sai da máquina onde está.');
@@ -137,13 +142,17 @@ async function capturarSessao(base, sessao, chrome) {
 // Relatórios desta geração por terminar: cada função apaga o que se escreveu e repõe o anterior
 const porDesfazer = new Set();
 
+// O que já ficou guardado desta auditoria, para quem a cancela saber que o pode recuperar: { saida, feitas, total }
+let guardado = null;
+const comoRecuperar = () => (guardado && guardado.feitas ? `Ficaram guardadas ${guardado.feitas} de ${guardado.total} página(s) já analisadas. Para gerar o relatório com elas: node bin/auditar.js --recuperar "${guardado.saida}"` : '');
+
 // Cancelar: sai logo, de forma síncrona, para nada mais começar (o Playwright só fecharia os browsers, e cada motor voltaria a tentar).
 // Ao sair, o próprio Playwright mata os seus browsers e apaga as pastas temporárias; o servidor local acaba com o processo.
 const SINAIS = { SIGHUP: 129, SIGINT: 130, SIGTERM: 143 };
 function tratarSinais() {
   for (const [s, codigo] of Object.entries(SINAIS)) process.on(s, () => {
     for (const fn of porDesfazer) try { fn(); } catch (e) { /* sai na mesma */ }
-    try { console.error('\nCancelado: não foram gerados relatórios.'); } catch (e) { /* terminal fechado */ }
+    try { console.error(`\nCancelado: não foram gerados relatórios.${guardado && guardado.feitas ? ` ${comoRecuperar()}` : ''}`); } catch (e) { /* terminal fechado */ }
     process.exit(codigo);
   });
 }
@@ -183,8 +192,8 @@ async function gerarRelatorios({ datos, paginas, idioma, proyecto, fecha, vers, 
 
 // Comunica o que falhou. O código de saída só é 0 com os dados gravados e o HTML gerado, se foi pedido, e pelo menos um dos formatos pedidos
 function comunicarFalhas(falhas, formatos) {
-  for (const f of falhas) console.error(`ATENÇÃO: não foi possível gerar ${f.formato === 'evidencias' ? 'as capturas de ecrã' : f.formato === 'auditor' ? 'o relatório do auditor' : `o ficheiro ${f.formato.toUpperCase()}`} (${f.motivo}).`);
-  const falhou = (x) => falhas.some((f) => f.formato === x);
+  for (const f of falhas) console.error(`ATENÇÃO: não foi possível gerar ${f.formato === 'evidencias' ? 'as capturas de ecrã' : f.formato === 'auditor' ? 'o relatório do auditor' : `o ficheiro ${f.formato.toUpperCase()}`}${f.idioma ? ` na outra língua (${f.idioma})` : ''} (${f.motivo}).`);
+  const falhou = (x) => falhas.some((f) => f.formato === x && !f.idioma); // a outra língua não muda o resultado do que foi pedido
   if (falhou('html') || formatos.every(falhou)) process.exitCode = 1;
 }
 
@@ -197,17 +206,18 @@ function comunicarIncompleta(datos, paginas) {
 
 // Corre os dois motores. Se só um falhar, conserva os resultados do outro e regista o que faltou; se falharem ambos, a página não foi analisada
 // O QualWeb corre ao mesmo tempo que o navegador, que recebe a promessa e só espera por ela quando precisa dos resultados
+const semSegredos = (p, x) => (p.login ? login.ocultarSegredos(x, p.login) : x);
 async function analisarPagina(p, qw, nav) {
   const pq = (async () => {
     let rq; try { rq = await qw.evaluar(p); } catch (e) { rq = qwVazio(carregar.curto(e)); }
     if (!rq.falha && !rq.ejecucion.length) rq.falha = qwVazio().falha;
-    if (rq.falha) p.semQualweb = rq.falha = carregar.curto(rq.falha);
+    if (rq.falha) p.semQualweb = rq.falha = semSegredos(p, carregar.curto(rq.falha));
     return rq;
   })();
   let rn, erro = null;
   try { rn = await nav.analizar(p, pq); } catch (e) { erro = e; }
   const rq = await pq;
-  if (erro) { if (rq.falha) throw erro; rn = navVazio(carregar.curto(erro)); }
+  if (erro) { if (rq.falha) throw erro; rn = navVazio(semSegredos(p, carregar.curto(erro))); }
   return { rq, rn };
 }
 
@@ -238,7 +248,7 @@ async function analisarPaginas({ paginas, total = paginas.length, qw, nav, n = 1
       escrever(`${cab}QualWeb ${rq.resultados.length}, axe/Playwright ${rn.resultados.length} resultados (${((Date.now() - t) / 1000).toFixed(1)} s)${rq.falha ? ` · SEM QUALWEB: ${p.semQualweb}` : ''}${rn.falha ? ` · SEM AXE/PLAYWRIGHT: ${rn.falha}` : ''}${rn.avisos.length ? ' · avisos: ' + rn.avisos.join('; ') : ''}`);
       evento('pagina-concluida', p);
     } catch (e) {
-      p.falha = { codigo: e.codigo || 'analise', detalhe: e.codigo ? e.detalhe : carregar.curto(e) };
+      p.falha = semSegredos(p, { codigo: e.codigo || 'analise', detalhe: e.codigo ? e.detalhe : carregar.curto(e) });
       feitas++; falhadas++; emCurso.delete(p);
       escrever(`${cab}NÃO ANALISADA. ${carregar.motivo(p.falha, 'pt')}`);
       evento('pagina-falhada', p, { motivo: carregar.motivo(p.falha, 'pt') });
@@ -256,19 +266,21 @@ const doLote = (paginas, { k, n }) => paginas.filter((p, i) => i % n === k - 1);
 const limparPaginas = (paginas) => paginas.map(({ html: _h, almacenamiento: _a, login: _l, consentimento: _s, axeAviso: _x, avisoAberto: _b, duvidaLogin: _d, carga: _c, ...r }) => r);
 
 // Grava-se depois de cada página: se o lote for interrompido, as que já terminaram não se perdem
-function gravarLote(saida, dados) {
-  const f = path.join(saida, 'lote.json');
-  fs.writeFileSync(`${f}.tmp`, JSON.stringify({ v: 1, ...dados, paginas: limparPaginas(dados.paginas) })); fs.renameSync(`${f}.tmp`, f);
+function gravarLote(saida, dados, nome = 'lote.json') {
+  gravar(path.join(saida, nome), JSON.stringify({ v: 1, ...dados, paginas: limparPaginas(dados.paginas) }));
 }
+// Uma auditoria sem lotes grava o mesmo, como lote único, até ter os relatórios. Os segredos das páginas com login já saíram de tudo o que aqui chega
+const PARCIAL = 'parcial.json';
 
 // Lê os lotes de uma pasta. As páginas sem resultado nem motivo (lote falhado ou interrompido) ficam como não analisadas
-function lerLotes(dir) {
-  const raiz = path.resolve(dir), pastas = fs.existsSync(raiz) ? [raiz, ...fs.readdirSync(raiz, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => path.join(raiz, e.name)).sort()] : [];
+function lerLotes(dir, parcial = false) {
+  const raiz = path.resolve(dir), nome = parcial ? PARCIAL : 'lote.json', pastas = parcial ? [raiz] : fs.existsSync(raiz) ? [raiz, ...fs.readdirSync(raiz, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => path.join(raiz, e.name)).sort()] : [];
   const lotes = [];
   for (const d of pastas) {
-    const f = path.join(d, 'lote.json'); if (!fs.existsSync(f)) continue;
+    const f = path.join(d, nome); if (!fs.existsSync(f)) continue;
     try { const l = JSON.parse(fs.readFileSync(f, 'utf8')); if (l.v !== 1) throw new Error('versão desconhecida'); lotes.push({ ...l, dir: d }); } catch (e) { console.error(`ATENÇÃO: lote ignorado (${path.relative(raiz, f)}: ${carregar.curto(e)}).`); }
   }
+  if (!lotes.length && parcial) throw new Error(`Não há nada para recuperar nesta pasta: falta o ficheiro ${PARCIAL} ou não se consegue ler.`);
   if (!lotes.length) throw new Error('Nenhum lote da análise terminou: não há resultados para juntar.');
   const chave = (l) => JSON.stringify([l.lote.n, l.paginas.map((p) => p.url)]);
   if (lotes.some((l) => chave(l) !== chave(lotes[0])) || new Set(lotes.map((l) => l.lote.k)).size !== lotes.length) throw new Error('Os lotes não são da mesma auditoria.');
@@ -279,7 +291,7 @@ function lerLotes(dir) {
   }
   porPagina.sort((a, b) => a.indice - b.indice);
   const com = new Set(porPagina.map((x) => x.indice));
-  for (const p of paginas) if (!p.falha && !com.has(p.indice)) p.falha = { codigo: 'analise', detalhe: 'o lote não terminou / el lote no terminó' };
+  for (const p of paginas) if (!p.falha && !com.has(p.indice)) p.falha = parcial ? { codigo: 'interrompida' } : { codigo: 'analise', detalhe: 'o lote não terminou / el lote no terminó' };
   return { paginas, porPagina, lotes };
 }
 
@@ -291,7 +303,19 @@ function lerConfig() {
 }
 
 // O que a página dos testes manuais (site/validar.html) precisa de saber desta auditoria
-function gravarValidacao(saida, r) { fs.writeFileSync(path.join(saida, 'validacao.json'), JSON.stringify(dadosValidacao(r))); }
+function gravarValidacao(saida, r) { gravar(path.join(saida, 'validacao.json'), JSON.stringify(dadosValidacao(r))); }
+
+// Data e hora desta máquina, com o fuso: «2027-01-02 09:30 (UTC+01:00)». O início é igual ao das auditorias antigas, que não o diziam e eram em UTC
+function dataLocal(d = new Date()) {
+  const dois = (n) => String(n).padStart(2, '0'), f = -d.getTimezoneOffset(), a = Math.abs(f);
+  return `${d.getFullYear()}-${dois(d.getMonth() + 1)}-${dois(d.getDate())} ${dois(d.getHours())}:${dois(d.getMinutes())} (UTC${f < 0 ? '-' : '+'}${dois(Math.floor(a / 60))}:${dois(a % 60)})`;
+}
+// Línguas e formatos que já têm relatório numa pasta: { pt: ['html', 'pdf'] }
+function existentes(dir) {
+  const out = {};
+  for (const f of fs.readdirSync(dir)) { const m = /^informe-(es|pt)\.(html|pdf|xlsx)$/.exec(f); if (m) (out[m[1]] = out[m[1]] || []).push(m[2]); }
+  return out;
+}
 
 // Volta a consolidar os resultados brutos com a configuração atual (regras sensíveis, descartes) e gera os relatórios
 async function regenerar(o) {
@@ -303,49 +327,58 @@ async function regenerar(o) {
   fs.mkdirSync(saida, { recursive: true });
   const cfg = lerConfig();
   const datos = consolidar({ paginas: r.paginas, porPagina: brutos.porPagina, sensibles: cfg.sensibles, descartes: cfg.descartes, base: brutos.base, nvda: brutos.nvda, voiceover: brutos.voiceover });
-  const limpo = { ...r, idioma, configuracion: cfg.texto, ...datos };
+  // Os números mudam para todas as línguas: as que já têm relatório na pasta voltam a sair, nos formatos que tinham, para nenhum ficar com os antigos
+  const havia = existentes(saida), regeneracion = { fecha: dataLocal(), herramienta: versiones.herramienta };
+  const limpo = { ...r, idioma, configuracion: cfg.texto, ...datos, regeneracion };
   const migracao = migrarIds(r, datos.patrones); if (migracao) limpo.migracao = migracao;
-  fs.writeFileSync(path.join(saida, 'resultados.json'), JSON.stringify(limpo, null, 1));
+  gravar(path.join(saida, 'resultados.json'), JSON.stringify(limpo, null, 1));
   gravarValidacao(saida, limpo);
   if (saida !== dir) {
     fs.copyFileSync(path.join(dir, 'brutos.json'), path.join(saida, 'brutos.json'));
     if (fs.existsSync(path.join(dir, 'evidencias'))) fs.cpSync(path.join(dir, 'evidencias'), path.join(saida, 'evidencias'), { recursive: true });
   }
   // O browser só é preciso para o PDF: sem ele, o HTML e o Excel saem na mesma
-  const falhas = await gerarRelatorios({ datos, paginas: r.paginas, idioma, proyecto: r.proyecto, fecha: r.fecha, vers: r.versiones, saida, formatos: o.formatos, chrome: () => chromeDisponivel(o.chrome), configTexto: cfg.texto, migracao });
+  const falhas = [];
+  for (const l of [idioma, ...Object.keys(havia).filter((x) => x !== idioma)]) {
+    const formatos = FORMATOS.filter((f) => (l === idioma && o.formatos.includes(f)) || (havia[l] || []).includes(f));
+    const mal = await gerarRelatorios({ datos, paginas: r.paginas, idioma: l, proyecto: r.proyecto, fecha: r.fecha, vers: { ...r.versiones, regeneracion }, saida, formatos, chrome: () => chromeDisponivel(o.chrome), configTexto: cfg.texto, migracao });
+    falhas.push(...mal.map((f) => (l === idioma ? f : { ...f, idioma: l })));
+  }
   const s = datos.resumen;
-  console.log(`Relatórios gerados em ${saida} (${idioma}) com a configuração atual: ${s.entradas.confirmado} problemas confirmados pela ferramenta, ${s.entradas.validar} situações por confirmar, ${s.entradas.alarmes} prováveis falsos alarmes, ${s.patrones.descartado} descartados (problemas distintos).`);
+  console.log(`Relatórios gerados em ${saida} (${[idioma, ...Object.keys(havia).filter((x) => x !== idioma)].join(', ')}) com a configuração atual: ${s.entradas.confirmado} problemas confirmados pela ferramenta, ${s.entradas.validar} situações por confirmar, ${s.entradas.alarmes} prováveis falsos alarmes, ${s.patrones.descartado} descartados (problemas distintos).`);
   comunicarIncompleta(datos, r.paginas); comunicarFalhas(falhas, o.formatos);
   progreso({ fase: 'fin', resumen: s, saida, idioma, falhas });
 }
 
 // Consolida uma só vez, tira as capturas e gera os relatórios. Serve a execução única e a junção de lotes
-async function concluir({ o, t0, fecha, saida, paginas, porPagina, base, proyecto, chrome, browser, limite }) {
+async function concluir({ o, t0, fecha, saida, paginas, porPagina, base, proyecto, chrome, browser, limite, vers = versiones, leituras = null, semCapturas = [] }) {
   if (!porPagina.length) throw new Error(`Nenhuma página pôde ser analisada. ${[...new Set(paginas.map((p) => carregar.motivo(p.falha, 'pt')))].join(' ')}`);
   progreso({ fase: 'consolidar' });
   const cfg = lerConfig();
-  const leituraNvda = o.nvda ? nvda.leer(o.nvda) : null, leituraVo = o.voiceover ? nvda.leer(o.voiceover, nvda.indicioVO) : null;
+  const leituraNvda = o.nvda ? nvda.leer(o.nvda) : (leituras || {}).nvda || null, leituraVo = o.voiceover ? nvda.leer(o.voiceover, nvda.indicioVO) : (leituras || {}).voiceover || null;
   const datos = consolidar({ paginas, porPagina, sensibles: cfg.sensibles, descartes: cfg.descartes, base, nvda: leituraNvda, voiceover: leituraVo });
   const configTexto = cfg.texto;
-  fs.writeFileSync(path.join(saida, 'brutos.json'), JSON.stringify({ base, porPagina, nvda: leituraNvda, voiceover: leituraVo }));
-  const limpo = { proyecto, fecha, idioma: o.idioma, versiones, configuracion: configTexto, paginas: limparPaginas(paginas), ...datos };
-  fs.writeFileSync(path.join(saida, 'resultados.json'), JSON.stringify(limpo, null, 1));
+  gravar(path.join(saida, 'brutos.json'), JSON.stringify({ fecha, base, porPagina, nvda: leituraNvda, voiceover: leituraVo }));
+  const limpo = { proyecto, fecha, idioma: o.idioma, versiones: vers, configuracion: configTexto, paginas: limparPaginas(paginas), ...datos };
+  gravar(path.join(saida, 'resultados.json'), JSON.stringify(limpo, null, 1));
   gravarValidacao(saida, limpo);
   const falhas = [];
   if (!o.semEvidencias) {
     // Capturas dos problemas já consolidados; não altera resultados nem decisões
     console.log('A guardar as capturas de ecrã dos problemas…');
     try {
-      const ev = await evidencias.capturar({ datos, paginas, chrome, saida, progreso, navegador: vivo(browser), limite });
+      const ev = await evidencias.capturar({ datos, paginas, chrome, saida, progreso, navegador: vivo(browser), limite, semCapturas });
       console.log(`Evidências: ${ev.guardadas} de ${ev.total} capturas guardadas em ${path.join(saida, 'evidencias')}`);
     } catch (e) { falhas.push({ formato: 'evidencias', motivo: carregar.curto(e) }); }
   }
-  falhas.push(...await gerarRelatorios({ datos, paginas, idioma: o.idioma, proyecto, fecha, vers: versiones, saida, formatos: o.formatos, chrome, configTexto, navegador: vivo(browser) }));
+  falhas.push(...await gerarRelatorios({ datos, paginas, idioma: o.idioma, proyecto, fecha, vers, saida, formatos: o.formatos, chrome, configTexto, navegador: vivo(browser) }));
 
   const r = datos.resumen;
   console.log(`\nConcluído em ${((Date.now() - t0) / 1000).toFixed(0)} s. ${r.resultadosBrutos} resultados brutos → ${r.entradas.confirmado} problemas confirmados pela ferramenta, ${r.entradas.validar} situações por confirmar, ${r.entradas.alarmes} prováveis falsos alarmes, ${r.patrones.descartado} descartados (problemas distintos; ${r.problemas.confirmado + r.problemas.validar + r.problemas.descartado} por página); ${r.buenasPracticas} de boas práticas.`);
   console.log(`Critérios: ${Object.entries(r.criterios).map(([k, v]) => `${TEXTOS.pt.estadosCriterio[k]} ${v}`).join(' · ')}`);
   comunicarIncompleta(datos, paginas); comunicarFalhas(falhas, o.formatos);
+  // Só agora se pode dispensar o que se guardou pelo caminho. Sem relatório, fica para outra tentativa
+  if (!process.exitCode) { guardado = null; for (const f of [PARCIAL, `${PARCIAL}.tmp`]) fs.rmSync(path.join(saida, f), { force: true }); }
   console.log(`Resultados em ${saida}`);
   progreso({ fase: 'fin', resumen: r, saida, idioma: o.idioma, falhas });
 }
@@ -353,10 +386,10 @@ async function concluir({ o, t0, fecha, saida, paginas, porPagina, base, proyect
 const vivo = (b) => (b && b.isConnected() ? b : undefined);
 
 function prepararSaida(o) {
-  const agora = new Date();
-  const saida = path.resolve(o.saida || `relatorio-${agora.toISOString().slice(0, 16).replace(/[:T]/g, '-')}`);
-  fs.mkdirSync(saida, { recursive: true });
-  return { saida, fecha: agora.toISOString().slice(0, 16).replace('T', ' ') };
+  const fecha = dataLocal();
+  const saida = path.resolve(o.saida || `relatorio-${fecha.slice(0, 16).replace(/[: ]/g, '-')}`);
+  fs.mkdirSync(saida, { recursive: true, mode: 0o700 }); // só para as pastas novas: pode ter dados de clientes
+  return { saida, fecha };
 }
 
 async function juntar(o) {
@@ -367,6 +400,23 @@ async function juntar(o) {
   // Um só browser para as capturas e o PDF. Se não abrir, cada passo tenta o seu e comunica a falha
   const browser = porPagina.length ? await chromium.launch({ headless: true, ...(chrome ? { executablePath: chrome } : {}) }).catch(() => null) : null;
   try { await concluir({ o, t0, fecha, saida, paginas, porPagina, base: null, proyecto: o.projeto || lotes[0].proyecto, chrome, browser, limite: limitador(capacidad(o.paralelo)) }); } finally { if (browser) await browser.close(); }
+}
+
+// Relatórios de uma auditoria que parou a meio, na própria pasta. Não volta a analisar: as páginas em falta ficam como não analisadas
+async function recuperar(o) {
+  const t0 = Date.now(), saida = path.resolve(o.recuperar), { paginas, porPagina, lotes: [l] } = lerLotes(saida, true), chrome = chromeDisponivel(o.chrome);
+  if (!porPagina.length) throw new Error('Nenhuma página chegou a ser analisada: não há nada para recuperar.');
+  guardado = { saida, feitas: porPagina.length, total: paginas.length };
+  o.idioma = o.idioma || l.idioma;
+  console.log(`A recuperar ${porPagina.length} de ${paginas.length} página(s) já analisadas.`);
+  if (l.emFalta) juntarEmFalta(l.emFalta, paginas, porPagina);
+  // Se parou já depois de consolidar, as leituras de ecrã e as capturas desta auditoria estão feitas: não se perdem nem se repetem
+  const ler = (n) => { try { return JSON.parse(fs.readFileSync(path.join(saida, n), 'utf8')); } catch (e) { return null; } }, quando = (n) => { try { return fs.statSync(path.join(saida, n)).mtimeMs; } catch (e) { return 0; } };
+  const b = ler('brutos.json'), leituras = b && b.fecha === l.fecha ? b : null;
+  if (l.semEvidencias || (leituras && ler('evidencias/indice.json') && quando('evidencias/indice.json') >= quando('brutos.json'))) o.semEvidencias = true;
+  if (l.comVoiceover && !leituras && !o.voiceover) o.voiceover = { erro: 'A auditoria parou antes de terminar a leitura com o VoiceOver.', paginas: [] };
+  const browser = await chromium.launch({ headless: true, ...(chrome ? { executablePath: chrome } : {}) }).catch(() => null);
+  try { await concluir({ o, t0, fecha: l.fecha, saida, paginas, porPagina, base: l.base || null, proyecto: o.projeto || l.proyecto, chrome, browser, limite: limitador(capacidad(o.paralelo)), vers: l.versiones, leituras, semCapturas: l.semCapturas || [] }); } finally { if (browser) await browser.close(); }
 }
 
 // Uma página sem o CSS ou as imagens dela não se vê como na realidade: o relatório di-lo
@@ -382,6 +432,7 @@ async function principal() {
   const o = args(process.argv.slice(2));
   if (o.regenerar) return regenerar(o);
   if (o.juntar) return juntar(o);
+  if (o.recuperar) return recuperar(o);
   if (o.ajuda || (!o.url.length && !o.html && !o.htmlTexto && !o.pasta)) { console.log(AJUDA); process.exit(o.ajuda ? 0 : 1); }
   o.idioma = o.idioma || 'es';
   const chrome = chromeDisponivel(o.chrome);
@@ -432,12 +483,21 @@ async function principal() {
   const escolhidas = o.lote ? doLote(paginas, o.lote) : paginas;
   const lote = o.lote && ((porPagina) => gravarLote(saida, { lote: o.lote, idioma: o.idioma, proyecto, paginas, porPagina }));
   if (lote) lote([]);
+  // As páginas com sessão, as do servidor desta execução e as de código colado não se podem voltar a abrir para as capturas
+  const semCapturas = paginas.filter((p) => p.login || p.almacenamiento || !p.url || (srv && p.url.startsWith(srv.url))).map((p) => p.indice);
+  let avisado = false;
+  const parcial = (porPagina) => {
+    try {
+      gravarLote(saida, { lote: { k: 1, n: 1 }, idioma: o.idioma, proyecto, fecha, versiones, base: srv ? srv.url : null, emFalta: srv ? srv.emFalta : null, semEvidencias: !!o.semEvidencias, comVoiceover: !!o.comVoiceover, semCapturas, paginas, porPagina }, PARCIAL);
+      guardado = { saida, feitas: porPagina.length, total: paginas.length };
+    } catch (e) { if (!avisado) console.error(`ATENÇÃO: não foi possível guardar o que já foi analisado (${carregar.curto(e)}). Se a auditoria parar, perde-se.`); avisado = true; } // a análise continua
+  };
   console.log(`A analisar ${escolhidas.length} página(s)${o.lote ? ` de ${paginas.length} (lote ${o.lote.k} de ${o.lote.n})` : ''} com ${versiones.qualweb}, ${versiones.axeTexto} e ${versiones.playwrightTexto}, com ${n} lugar(es) em paralelo.`);
   let qw = null, nav = null;
   try {
     qw = await qualweb.crear({ chrome, viewport, limite });
     nav = await navegador.crear({ chrome, viewport, leitor: !o.semLeitor, limite });
-    const porPagina = await analisarPaginas({ paginas: escolhidas, total: paginas.length, qw, nav, n, saida, aoConcluir: lote || undefined });
+    const porPagina = await analisarPaginas({ paginas: escolhidas, total: paginas.length, qw, nav, n, saida, aoConcluir: lote || parcial });
     if (qw.errores.length) console.log('Erros do QualWeb:', qw.errores);
     const q = qw; qw = null; await q.cerrar();
     if (lote) { console.log(`Lote ${o.lote.k} de ${o.lote.n} concluído em ${((Date.now() - t0) / 1000).toFixed(0)} s: ${porPagina.length} de ${escolhidas.length} página(s) analisada(s). Resultados em ${saida}`); return; }
@@ -455,5 +515,5 @@ async function principal() {
   } finally { if (qw) await qw.cerrar(); if (nav) await nav.cerrar(); if (srv) await srv.cerrar(); }
 }
 
-if (require.main === module) { tratarSinais(); principal().catch((e) => { console.error('\nErro:', e.message); process.exit(1); }); }
-module.exports = { args, analisarPagina, analisarPaginas, doLote, gravarLote, lerLotes, gerarRelatorios, gravarValidacao, juntarEmFalta, regenerar };
+if (require.main === module) { tratarSinais(); principal().catch((e) => { console.error('\nErro:', e.message); if (guardado && guardado.feitas) console.error(comoRecuperar()); process.exit(1); }); }
+module.exports = { args, analisarPagina, analisarPaginas, doLote, gravarLote, lerLotes, gerarRelatorios, gravarValidacao, juntarEmFalta, regenerar, recuperar, dataLocal };

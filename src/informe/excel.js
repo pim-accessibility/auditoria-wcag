@@ -122,7 +122,8 @@ async function generar({ datos, paginas, idioma, proyecto, fecha, versiones, rut
     ejecucion.map((e) => ({ pag: nomPag(e.pagina), h: e.herramienta, r: e.regla, c: (e.criterios || []).join(', '), res: e.resultado, n: JSON.stringify(e.n || {}) })));
 
   hoja(t.excel.versiones, [['', 'k', 30], ['', 'v', 70]], [
-    { k: 'QualWeb', v: `${versiones.qualweb} · playwright-driver ${versiones.driver}` }, { k: 'axe-core', v: versiones.axe }, { k: 'Playwright', v: versiones.playwright }, { k: 'auditoria-wcag', v: versiones.herramienta }
+    { k: 'QualWeb', v: `${versiones.qualweb} · playwright-driver ${versiones.driver}` }, { k: 'axe-core', v: versiones.axe }, { k: 'Playwright', v: versiones.playwright }, { k: 'auditoria-wcag', v: versiones.herramienta },
+    ...(versiones.regeneracion ? [{ k: `auditoria-wcag (${idioma === 'es' ? 'informe generado de nuevo' : 'relatório gerado de novo'})`, v: `${versiones.regeneracion.herramienta} · ${versiones.regeneracion.fecha}` }] : [])
   ]);
 
   await wb.xlsx.writeFile(ruta);

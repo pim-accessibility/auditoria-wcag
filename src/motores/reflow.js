@@ -13,7 +13,7 @@ const MEDIR = () => {
   const deslocamento = () => Math.max(corta(ox) ? 0 : mover(janela), cs(de).overflowX !== 'visible' && !corta(cs(b).overflowX) ? mover(b) : 0);
   const ancho = Math.max(de.scrollWidth, b.scrollWidth);
   const item = (e, extra) => ({ xpath: window.__xp(e), html: e.outerHTML.slice(0, 200), ...extra });
-  const out = { ancho, visible: vw, desplaza: deslocamento(), fallos: [], excepciones: [], cortados: [], totalCortados: 0 };
+  const MAX = 25, out = { ancho, visible: vw, desplaza: deslocamento(), fallos: [], excepciones: [], cortados: [], totalCortados: 0, totalFallos: 0, totalExcepciones: 0 };
   const rtl = cs(de).direction === 'rtl';
   const passa = (r) => (rtl ? r.left < -MARGEM : r.right > vw + MARGEM);
   // Dentro de um contentor próprio com deslocamento ou corte, o elemento não alarga a página
@@ -37,13 +37,13 @@ const MEDIR = () => {
     const excecao = (e) => (e.tagName === 'TABLE' ? !/^(presentation|none)$/.test(e.getAttribute('role') || '') : e.matches('img,picture,video,iframe,canvas,svg,math,object,embed,[role=img],[role=application],[role=table],[role=grid],[role=treegrid],.leaflet-container,.gm-style,.mapboxgl-map,.maplibregl-map,.ol-viewport'));
     const exterior = (e) => { let x = null; for (let a = e; a && a !== b; a = a.parentElement) if (excecao(a)) x = a; return x; };
     const ex = [...new Set(fora().map(exterior).filter(Boolean))];
-    out.excepciones = ex.slice(0, 25).map((e) => item(e, { derecha: Math.round(e.getBoundingClientRect().right), tag: e.tagName.toLowerCase() }));
+    out.totalExcepciones = ex.length; out.excepciones = ex.slice(0, MAX).map((e) => item(e, { derecha: Math.round(e.getBoundingClientRect().right), tag: e.tagName.toLowerCase() }));
     // Sem o conteúdo excetuado, a página ainda se desloca? Então há outra causa
     const antes = ex.map((e) => [e, e.getAttribute('style')]);
     try {
       for (const e of ex) e.style.setProperty('display', 'none', 'important');
       if (!ex.length || deslocamento() > MARGEM) {
-        const f = fora().slice(0, 5); const l = f.length ? [] : [...linhas(passa)].slice(0, 5);
+        const tf = fora(), tl = tf.length ? [] : [...linhas(passa)], f = tf.slice(0, MAX), l = tl.slice(0, MAX); out.totalFallos = tf.length + tl.length;
         out.fallos = [...f.map((e) => item(e, { derecha: Math.round(e.getBoundingClientRect().right) })), ...l.map(([e, r]) => item(e, { derecha: Math.round(r.right) }))];
         // Só é falha provada se for preciso deslocar para ler texto ou usar um controlo. Um painel guardado de propósito fora do ecrã não conta
         const guardado = (e, r) => contido(e) || escondido(e, r);
@@ -64,7 +64,7 @@ const MEDIR = () => {
     const blocos = new Map();
     for (let [e, r] of l) { const fuera = inteiro(r); if (fuera) for (let p = e.parentElement; p && p !== b; p = p.parentElement) { const q = p.getBoundingClientRect(); if (!q.width || !inteiro(q)) break; e = p; r = q; } blocos.set(e, { izquierda: Math.round(r.left), derecha: Math.round(r.right), fuera }); }
     for (const e of [...blocos.keys()]) for (let p = e.parentElement; p; p = p.parentElement) if (blocos.has(p)) { blocos.delete(e); break; }
-    out.totalCortados = blocos.size; out.cortados = [...blocos].slice(0, 25).map(([e, x]) => item(e, x));
+    out.totalCortados = blocos.size; out.cortados = [...blocos].slice(0, MAX).map(([e, x]) => item(e, x));
   }
   return out;
 };
